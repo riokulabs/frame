@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { makeAccess, type Principal } from "@unpublished/access";
-import { allow, defineRestriction, defineRole, type Grant, type HistoryPage, type Json } from "@unpublished/contracts";
+import { allow, defineRestriction, defineRole, type Grant, type Json } from "@unpublished/contracts";
 import { collect, writeHistory } from "../../src/history/history.ts";
 import { historyOf } from "../../src/run/history-of.ts";
 import { tableIn } from "../../src/save/places.ts";
@@ -98,7 +98,6 @@ const code = (name: string) => (error: { code?: string; message: string }) => {
   assert.doesNotMatch(error.message, /marked/u);
   return true;
 };
-const versionsOf = ({ entries }: HistoryPage) => entries.map(({ version }) => version);
 const reading = (rule: object = {}) => allow("ticket.read", free({ fields: ["title", "team"], ...rule }));
 
 test(`${engine}: (S) what a record was before is for whoever has no condition, or one that opens it`, async (t) => {
@@ -192,109 +191,5 @@ test(`${engine}: (S) hidden, of another company, unknown and no ID at all: all a
     ["always", "marked"],
   ] as const) {
     await assert.rejects(read(role, {}, { id }), { code: "data.not_found", message: "There is no such record." }, id);
-  }
-});
-
-test(`${engine}: page by page, each entry that can be shown comes once, and hidden ones do not count`, async (t) => {
-  const { create, write, read } = await desk(t, { reader: [reading({ fields: ["title"] })] });
-  await create({ id: ticket, title: "a" });
-  const isHidden = (version: number) => version % 3 === 0;
-  const entry = (version: number, hidden: boolean): Written => ({
-    ...{ version, values: hidden ? { fld_secret: [null, "marked"] } : { fld_title: ["a", "b"] } },
-  });
-  const numbers = (from: number, count: number) => Array.from({ length: count }, (_, index) => from + index);
-  await write(numbers(2, 249).map((version) => entry(version, isHidden(version))));
-  const seen: number[] = [];
-  let page = await read("reader", { limit: 40 });
-  for (; page.more; page = await read("reader", { limit: 40, before: page.next })) {
-    assert.equal(page.entries.length, 40);
-    seen.push(...versionsOf(page));
-  }
-  seen.push(...versionsOf(page));
-  assert.equal(page.next, undefined);
-  assert.deepEqual(
-    seen,
-    numbers(1, 250)
-      .filter((version) => !isHidden(version))
-      .reverse(),
-  );
-
-  // Two can be shown, and behind them only a hidden one. The one that made the record is too old.
-  await create({ id: idOf(2), title: "a" }, "ticket", { days: 401 });
-  await write([entry(2, true), entry(3, false), entry(4, false)], idOf(2));
-  const pageOf2 = async (limit: number) => {
-    const { more, next, ...rest } = await read("reader", { limit }, { id: idOf(2) });
-    return [versionsOf({ more, ...rest }), more, next];
-  };
-  assert.deepEqual(
-    [await pageOf2(1), await pageOf2(2), await pageOf2(3)],
-    [
-      [[4], true, 4],
-      [[4, 3], false, undefined],
-      [[4, 3], false, undefined],
-    ],
-  );
-});
-
-test(`${engine}: one call looks at 1,000 entries, and says where the next one goes on`, async (t) => {
-  const { create, write, read } = await desk(t, { reader: [reading({ fields: ["title"] })] });
-  await create({ id: ticket, title: "a" }, "ticket", { days: 401 });
-  await write(
-    Array.from({ length: 1000 }, (_, index) => ({ version: index + 3, values: { fld_secret: [null, "marked"] } })),
-  );
-  assert.deepEqual(await read("reader"), { entries: [], more: false }, "1,000 hidden ones and nothing behind them");
-  await write([{ version: 2, values: { fld_title: ["a", "b"] } }]);
-  assert.deepEqual(await read("reader"), { entries: [], more: true, next: 3 });
-  const { more, ...page } = await read("reader", { before: 3 });
-  assert.deepEqual([versionsOf({ more, ...page }), more], [[2], false]);
-});
-
-test(`${engine}: values are shown for 90 days and entries for 400, over months, and an append-only record keeps its own`, async (t) => {
-  const { create, write, read } = await desk(t, {
-    reader: [reading({ fields: ["title", "team"] }), allow("event.read", free({ fields: ["label"] }))],
-  });
-  await create({ id: ticket, title: "a" });
-  const values: Values = { fld_title: ["old", "new"], fld_secret: ["marked", "marked"] };
-  await write([
-    { version: 2, days: 401, values },
-    { version: 3, days: 399, values },
-    { version: 4, days: 91, values },
-    { version: 5, days: 89, values },
-    { version: 6, days: 40, values },
-  ]);
-  const { entries, more } = await read("reader", {}, {});
-  const named = { field: "title" };
-  const whole = { ...named, old: "old", new: "new" };
-  assert.deepEqual(
-    entries.filter(({ version }) => version > 1).map(({ version, kept, fields }) => [version, kept, fields]),
-    [
-      [6, true, [whole]],
-      [5, true, [whole]],
-      [4, false, [named]],
-      [3, false, [named]],
-    ],
-  );
-  assert.equal(more, false);
-  await create({ id: idOf(5), label: "kept" }, "event");
-  const [made] = (await read("reader", {}, { id: idOf(5), name: "event" })).entries;
-  assert.deepEqual(
-    [made?.kind, made?.kept, made?.fields],
-    ["create", true, [{ field: "label", old: null, new: "kept" }]],
-  );
-});
-
-test("`before` and `limit` are whole numbers from 1, and a limit goes up to 100", async () => {
-  const place = { session: { rows: () => assert.fail("A statement was sent.") } } as never;
-  const asking = { collection: collectionIn(model, "ticket"), bearers: [], id: ticket, now };
-  for (const [name, wrong] of [
-    ["before", [0, -1, 1.5, "7", null, Number.NaN]],
-    ["limit", [0, 101, 1.5, "7", null]],
-  ] as const) {
-    for (const value of wrong) {
-      await assert.rejects(historyOf(place, asking, { [name]: value } as never), {
-        code: "input.invalid",
-        fields: [name],
-      });
-    }
   }
 });

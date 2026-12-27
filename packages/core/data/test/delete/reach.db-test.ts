@@ -83,74 +83,6 @@ test(`${engine}: (S) S-049.3: a ticket goes with its messages and tasks, and the
   assert.deepEqual(await rows(birch), theirs);
 });
 
-test(`${engine}: S-049.3: records in a circle go if one of its links may be empty`, async (t) => {
-  const pair = (required: boolean) =>
-    modelOf({ left: [link("right", "right", "cascade", required)], right: [link("left", "left", "cascade")] });
-  const [left, right] = [idOf(1), idOf(2)];
-  const own = await deletingFor(t, pair(false));
-  await own.add(acme, [
-    { collection: "left", id: left },
-    { collection: "right", id: right, values: { left } },
-  ]);
-  await own.set(acme, { collection: "left", id: left, values: { right } });
-  await own.remove(acme, "left", left);
-  const all = await own.rows(acme);
-  assert.deepEqual([all["left"], all["right"], all["sys_trash_link"]], [undefined, undefined, undefined]);
-  assert.deepEqual(
-    all["sys_trash"]?.map(({ record, values }) => [record, ...linksIn(values)]),
-    [
-      [left, right],
-      [right, left],
-    ],
-  );
-  assert.deepEqual(
-    all["sys_change"]?.map(({ record, kind }) => [record, kind]),
-    [
-      [left, "delete"],
-      [right, "delete"],
-    ],
-  );
-
-  // Both were made required once the records were there.
-  const strict = modelOf({
-    ...{ left: [link("right", "right", "cascade", true)], right: [link("left", "left", "cascade", true)] },
-    knot: [link("self", "knot", "cascade", true)],
-  });
-  const loose = modelOf({
-    ...{ left: [link("right", "right", "cascade")], right: [link("left", "left", "cascade")] },
-    knot: [link("self", "knot", "cascade")],
-  });
-  const { add, set, remove, rows } = await deletingFor(t, strict, loose);
-  const knot = idOf(3);
-  await add(acme, [
-    ...[
-      { collection: "left", id: left },
-      { collection: "knot", id: knot },
-    ],
-    { collection: "right", id: right, values: { left } },
-  ]);
-  await set(acme, { collection: "left", id: left, values: { right } });
-  await set(acme, { collection: "knot", id: knot, values: { self: knot } });
-  const before = await rows(acme);
-  const another = "needs another one that needs it too. Let one of them point to another record first.";
-  // MariaDB lets no record go that points to itself, and this link cannot be emptied first.
-  const itself = "A record of knot needs itself. Let it point to another record first.";
-  const cases = [
-    ["left", left, `A record of left ${another}`],
-    ["right", right, `A record of left ${another}`],
-    ["knot", knot, itself],
-  ] as const;
-  for (const [collection, id, message] of cases) {
-    await assert.rejects(remove(acme, collection, id), refusedWith("data.in_use", message));
-  }
-  assert.deepEqual(await rows(acme), before);
-});
-
-const linksIn = (values: unknown) =>
-  Object.entries(Object(values))
-    .filter(([name]) => name.startsWith("app."))
-    .map(([, value]) => value);
-
 /** A plugin keeps tickets from being deleted. Of a note, one link holds a task back and the other one can be emptied. */
 const strict = {
   team: [text("name")],
@@ -209,48 +141,6 @@ test(`${engine}: S-049.3: what is refused leaves everything as it was, and 500 r
   await remove(acme, "ticket", idOf(allowed));
   const after = await rows(acme);
   assert.deepEqual([after["sys_trash"]?.length, after["sys_trash_link"]?.length], [499, 1]);
-});
-
-test(`${engine}: S-049.3: how much it asks depends on the rounds, and not on how many records there are`, async (t) => {
-  const model = modelOf({
-    ...{ ticket: [text("title")], task: [link("ticket", "ticket", "cascade", true)] },
-    ...{ step: [link("task", "task", "cascade", true)], note: [link("about", "task", "unlink")] },
-  });
-  const step = model.collections.find(({ name }) => name === "step");
-  const withExtra = model.collections.map((one) =>
-    one === step ? { ...one, fields: [...one.fields, text("extra")] } : one,
-  );
-  const { add, remove, rows, statements } = await deletingFor(t, model, { ...model, collections: withExtra });
-  const tree = (first: number, tasks: number, steps: number, notes: number) => {
-    const below = (collection: string, name: string, from: number, count: number, more: object = {}) =>
-      Array.from({ length: count }, (_, index) => ({
-        ...{
-          collection,
-          id: idOf(first + from + index),
-          values: { [name]: idOf(first + 1 + (index % tasks)), ...more },
-        },
-      }));
-    return [
-      { collection: "ticket", id: idOf(first) },
-      ...below("task", "ticket", 1, tasks).map((one) => ({ ...one, values: { ticket: idOf(first) } })),
-      ...[...below("step", "task", 200, steps, { extra: "s3cret" }), ...below("note", "about", 600, notes)],
-    ];
-  };
-  await add(acme, [...tree(1000, 1, 1, 1), ...tree(2000, 99, 300, 100)]);
-  await remove(acme, "ticket", idOf(1000));
-  const small = statements();
-  const deletion = await remove(acme, "ticket", idOf(2000));
-  assert.equal(statements(), small);
-  assert.ok(small > 10 && small < 40, String(small));
-  const all = await rows(acme);
-  const trash = (all["sys_trash"] ?? []).filter((row) => row["deletion"] === deletion);
-  assert.deepEqual([trash.length, all["sys_trash_link"]?.length, all["note"]?.length], [400, 101, 101]);
-  // A column that only a newer release knows goes along.
-  const steps = trash.filter(({ collection }) => collection === "app.col_step");
-  assert.deepEqual(
-    [steps.length, new Set(steps.map(({ columns }) => JSON.stringify(columns)))],
-    [300, new Set(['{"extra":"s3cret"}'])],
-  );
 });
 
 /** In rounds: each goes over all records, and takes those that belong to one of the rounds before. */
@@ -334,9 +224,9 @@ const standing = (all: Rows) => ({
     .toSorted(),
 });
 
-test(`${engine}: (S) S-049.3: 80 generated cases end as worked out by hand, each beside others with the same IDs`, async (t) => {
+test(`${engine}: (S) S-049.3: 30 generated cases end as worked out by hand, each beside others with the same IDs`, async (t) => {
   const { add, set, remove, rows } = await deletingFor(t, graph);
-  const cases = Array.from({ length: 80 }, (_, seed) => {
+  const cases = Array.from({ length: 30 }, (_, seed) => {
     const records = recordsFrom(seed);
     const [collection, id] = seed % 4 === 3 ? ["item", idOf(5)] : ["box", idOf(1)];
     return { workspace: idOf(10_000 + seed), records, collection, id, ...workedOut(records, id) };

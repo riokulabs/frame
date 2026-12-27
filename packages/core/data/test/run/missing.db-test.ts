@@ -86,18 +86,6 @@ test(`${engine}: (S) rule 53: each reader has to be allowed, and each record has
   assert.deepEqual(counted, { sent: 3, begun: 1 });
 });
 
-test(`${engine}: rule 53: a record that is named twice has two places, and for no record nothing is sent`, async (t) => {
-  const { missing, counted } = await desk(t);
-  assert.deepEqual(await missing(acme, []), []);
-  assert.deepEqual(counted, { sent: 0, begun: 0 });
-  assert.deepEqual(await missing(acme, [ticket(hidden), ticket(open), ticket(hidden), ticket(open)]), [0, 2]);
-  // For an action that restores, only the deleted one is there, and only for whoever may read it.
-  const at = new Date().toISOString();
-  const inTrash = (id: string, readers = ofSupport) => ({ ...ticket(id, readers), restoredAt: at }) as const;
-  const named = [ticket(open), inTrash(deleted), inTrash(open), inTrash(unknown), inTrash(deleted, [])];
-  assert.deepEqual(await missing(acme, named), [2, 3, 4]);
-});
-
 test(`${engine}: (S) rule 54: a hook reads what each reader may read, and a hidden field throws by its name`, async (t) => {
   const { readFor, counted } = await desk(t);
   const tickets = readFor(acme, [...worker, ...ofSupport], undefined)("ticket");

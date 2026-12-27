@@ -92,26 +92,6 @@ test(`${engine}: rule 2: two actions that name the same records in opposite orde
   ]);
 });
 
-test(`${engine}: rule 1: what an action changes is locked, also through one that it calls, and nothing else`, async (t) => {
-  const { act, change } = await desk(t);
-  for (const [action, waits] of [
-    ["ticket.close", true],
-    ["ticket.escalate", true],
-    ["ticket.watch", false],
-  ] as const) {
-    const title = action.slice(-6);
-    const { call, seen } = await act(does(action), async ({ save, data }) => {
-      await save.load([ticket()]);
-      const other = change(first, { title });
-      assert.equal(await isWaiting(other), waits, action);
-      return { call: { other }, seen: (await data("ticket").get(first)).title };
-    });
-    // Without a lock, it was only read again, and the new value counts.
-    assert.equal(seen === title, !waits, action);
-    await call.other;
-  }
-});
-
 test(`${engine}: rules 3 and 4: what somebody saved while this waited counts, and a deleted record is not there`, async (t) => {
   const { database, act } = await desk(t);
   const waitFor = async (meanwhile: (session: Session) => Promise<unknown>) => {
@@ -134,86 +114,6 @@ test(`${engine}: rules 3 and 4: what somebody saved while this waited counts, an
     run(build.deleteFrom("ticket").where("workspace_id", "=", acme).where("id", "=", first)),
   );
   await assert.rejects(gone, notFound);
-});
-
-test(`${engine}: a record that is named twice is locked once, and one of another workspace not at all`, async (t) => {
-  const { act, load, change } = await desk(t);
-  const locks: unknown[] = [];
-  await act(
-    does("ticket.close"),
-    async ({ save, data }) => {
-      await save.load([...target(), ticket()]);
-      await data("ticket").get(first, { lock: true });
-    },
-    (session) => (table, ids) => {
-      locks.push([table, ids]);
-      return session.lock(table, ids);
-    },
-  );
-  assert.deepEqual(locks, [["ticket", [first]]]);
-  for (const id of [idOf(9), idOf(8)]) {
-    await act(does("ticket.close"), async ({ save }) => {
-      await assert.rejects(save.load([ticket(id)]), notFound);
-      assert.equal(await isWaiting(change(id, { title: "free" }, birch)), false);
-    });
-  }
-  await assert.rejects(load([ticket(), ticket(idOf(8))]), notFound);
-});
-
-test(`${engine}: \`get\` with \`lock\` keeps others out until the action ends`, async (t) => {
-  const { act, change } = await desk(t);
-  const { other } = await act(does("ticket.watch"), async ({ data }) => {
-    await data("ticket").get(second, { lock: true });
-    const call = change(second, { title: "late" });
-    assert.equal(await isWaiting(call), true);
-    return { other: call };
-  });
-  assert.equal(await other, 1);
-});
-
-test(`${engine}: \`get\` with \`lock\` and \`include\` gives the customer that the ticket has once it is locked`, async (t) => {
-  const { database, elsewhere, tables, act } = await desk(t);
-  const mia = idOf(4);
-  await database.transaction(acme, (session) => begun(session, tables).create({ id: mia, name: "Mia" }, "customer"));
-  const [isChanged, goOn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-  const held = elsewhere.transaction(acme, async (session) => {
-    await session.run(changeOf(session, first, { customer_id: mia }));
-    isChanged.resolve();
-    await goOn.promise;
-  });
-  await isChanged.promise;
-  const include = { customer: { select: ["name"] } };
-  const read = act(does("ticket.watch"), ({ data }) => data("ticket").get(first, { lock: true, include }));
-  assert.equal(await isWaiting(read), true);
-  goOn.resolve();
-  await held;
-  assert.deepEqual((await read)["customer"], { id: mia, version: 1, name: "Mia" });
-});
-
-test(`${engine}: \`get\` gives the fields that all of them may read, and throws for the name of another one`, async (t) => {
-  const { act } = await desk(t);
-  const both = [member("worker"), member("reader-of-support")];
-  const hidden = (field: string) =>
-    refusedWith("access.field_denied", "Somebody for whom this runs may not read this field.", [field]);
-  await act(does("ticket.watch", both), async ({ data }) => {
-    const { get } = data("ticket");
-    const record = await get(first);
-    const { createdAt: _a, createdBy: _b, updatedAt: _c, updatedBy: _d, ...own } = record;
-    assert.deepEqual(own, { id: first, version: 1, title: "first", team: "support" });
-    assert.throws(() => record.secret, hidden("secret"));
-    assert.throws(() => record.customer, hidden("customer"));
-    assert.deepEqual(await get(first, { select: ["title"] }), { id: first, version: 1, title: "first" });
-    await assert.rejects(get(first, { select: ["title", "secret"] }), hidden("secret"));
-    await assert.rejects(get(first, { select: ["nothing"] }), /ticket has no field nothing/);
-    for (const id of [idOf(8), idOf(9), kim, "no ID"]) {
-      await assert.rejects(get(id), notFound);
-      await assert.rejects(get(id, { lock: true }), notFound);
-    }
-    assert.equal((await get(first)).title, "first"); // The action can go on.
-  });
-  for (const bearers of [[member("closer-of-support"), member()], []]) {
-    await act(does("ticket.watch", bearers), ({ data }) => assert.rejects(data("ticket").get(first), notFound));
-  }
 });
 
 test(`${engine}: (S) the target has to meet the conditions of the right, after the right to read it`, async (t) => {

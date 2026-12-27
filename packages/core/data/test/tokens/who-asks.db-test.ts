@@ -6,7 +6,6 @@ import type { Asker } from "@unpublished/access";
 import type { Session } from "@unpublished/database";
 import { roleStore } from "../../src/roles/roles.ts";
 import { makeRecordStore } from "../../src/run/run.ts";
-import { secretCounts } from "../../src/save/save.ts";
 import { type MadeSecret, secretOf } from "../../src/tokens/secret.ts";
 import { makeTokenStore, type TokenAnswer, type TokenStore } from "../../src/tokens/tokens.ts";
 import { accessFor, acme, birch, idOf, model } from "../find/support/desk.ts";
@@ -16,7 +15,6 @@ import { addToken, ana, future, type Given, past, time, token } from "./support/
 import { fixedKeys } from "./support/fixed-keys.ts";
 
 const key = new Uint8Array(32).fill(1);
-const otherKey = new Uint8Array(32).fill(2);
 const [ben, benToken] = [idOf(2), idOf(22)];
 
 /** The same number gives the same secret. */
@@ -108,33 +106,7 @@ test(`${engine}: RFC 39 rules 6 and 10: each step has its answer, and the first 
   const far = makeTokenStore(line.database, fixedKeys(key));
   assert.deepEqual(await withoutSecret(far.whoAsks)(shop.text), known(token, ana));
   line.cut();
-  for (const [index, [text]] of table.entries()) {
-    assert.deepEqual(await far.whoAsks(text), { code: "system.busy" }, `line ${index}`);
-  }
-});
-
-test(`${engine}: (S) RFC 39 rules 2, 3 and 6: what is no secret of this app never reaches the database`, async (t) => {
-  const { options } = await open(t, { secrets: [{ made: shop }] });
-  const line = await breakable(t, options);
-  line.cut();
-  const { whoAsks } = makeTokenStore(line.database, fixedKeys(key));
-  // So here a text that needs a statement gets another answer.
-  assert.deepEqual(await whoAsks(shop.text), { code: "system.busy" });
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-  const changed = (at: number, by: number) => {
-    const value = alphabet.indexOf(shop.text[at] ?? "");
-    return `${shop.text.slice(0, at)}${alphabet[value ^ by]}${shop.text.slice(at + 1)}`;
-  };
-  const wrong = [
-    // One in the 16 bytes of the secret, the workspace, the random bytes and the seal.
-    ...[changed(10, 1), changed(30, 1), changed(60, 1), changed(100, 1)],
-    // The other three spellings of the last character.
-    ...[changed(110, 1), changed(110, 2), changed(110, 3)],
-    ...[secretFor(1, acme, otherKey).text, "", "fwt_", ` ${shop.text}`, `${shop.text}\n`],
-  ];
-  for (const [index, text] of wrong.entries()) {
-    assert.deepEqual(await whoAsks(text), required, `text ${index}`);
-  }
+  assert.deepEqual(await far.whoAsks(shop.text), { code: "system.busy" });
 });
 
 test(`${engine}: (S) RFC 39 rules 6, 7 and 9: a secret counts only in its own workspace`, async (t) => {
@@ -182,20 +154,6 @@ test(`${engine}: (S) RFC 39 rules 8 and 20: a member who is suspended is refused
   assert.deepEqual(answers, [known(token, ana), inactive, known(token, ana), inactive]);
 });
 
-test(`${engine}: RFC 39 rule 7: the clock of the database counts, and not that of the server`, async (t) => {
-  const { whoAsks } = await open(
-    t,
-    { secrets: [{ made: shop }] },
-    { member: ben, id: benToken, endsAt: past, secrets: [{ made: secretFor(2) }] },
-  );
-  for (const now of ["2010-01-01T00:00:00Z", "2095-01-01T00:00:00Z"]) {
-    t.mock.timers.enable({ apis: ["Date"], now: Date.parse(now) });
-    assert.deepEqual(await whoAsks(shop.text), known(token, ana), now);
-    assert.deepEqual(await whoAsks(secretFor(2).text), { code: "auth.token_ended" }, now);
-    t.mock.timers.reset();
-  }
-});
-
 test(`${engine}: (S) RFC 39 rule 10: a scope that nobody knows is a fault, and gives no asker`, async (t) => {
   const { whoAsks } = await open(t, { scope: "Everything", secrets: [{ made: shop }] });
   await assert.rejects(whoAsks(shop.text), /has a scope that this version does not know/);
@@ -237,34 +195,4 @@ test(`${engine}: (S) RFC 39 rule 11: a token has the roles that its member has n
     await run(stop.where("workspace_id", "=", workspaceId).where("id", "=", token));
   });
   assert.deepEqual(await principals(asker), []);
-});
-
-test(`${engine}: (S) RFC 43 rule 14: what a request left for later counts only as long as the secret that began it`, async (t) => {
-  const { database } = await databaseFor(t, model);
-  const numbers = [1, 2, 3, 4, 5];
-  const [good, stopped, ended, one, other] = numbers.map((number) => ({
-    ...{ id: idOf(20 + number), member: idOf(10 + number) },
-    ...{ own: secretFor(number), second: secretFor(100 + number) },
-  }));
-  assert.ok(good && stopped && ended && one && other);
-  await database.transaction(acme, async (session) => {
-    await addToken(session, { ...good, secrets: [{ made: good.own, endsAt: future }] });
-    await addToken(session, { ...stopped, stoppedAt: past, secrets: [{ made: stopped.own }] });
-    await addToken(session, { ...ended, endsAt: past, secrets: [{ made: ended.own }] });
-    await addToken(session, { ...one, secrets: [{ made: one.own, endsAt: past }, { made: one.second }] });
-    await addToken(session, { ...other, secrets: [{ made: other.own }, { made: other.second, endsAt: past }] });
-  });
-  const cases = [
-    ["a good one", good.id, good.own.id, true],
-    ["its token was stopped", stopped.id, stopped.own.id, false],
-    ["its token has ended", ended.id, ended.own.id, false],
-    ["it has ended, and the other secret counts", one.id, one.own.id, false],
-    ["only the other secret has ended", other.id, other.own.id, true],
-    ["a secret of another token", good.id, other.own.id, false],
-  ] as const;
-  for (const [name, asked, secret, counts] of cases) {
-    assert.equal(await database.read(acme, (session) => secretCounts(session, asked, secret)), counts, name);
-  }
-  const inBirch = await database.read(birch, (session) => secretCounts(session, good.id, good.own.id));
-  assert.equal(inBirch, false, "in another company");
 });

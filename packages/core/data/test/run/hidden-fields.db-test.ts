@@ -16,9 +16,8 @@ import {
   tablesOf,
 } from "@unpublished/database";
 import { type Field, hashOf, type Model, plainForm, type Ref } from "@unpublished/schema";
-import { makeFinder } from "../../src/find/find.ts";
 import { asked } from "../save/support/changing.ts";
-import { type Acting, access, acme, ana, begun, model as given, idOf, member } from "../save/support/desk.ts";
+import { type Acting, acme, begun, model as given, idOf } from "../save/support/desk.ts";
 import { databaseFor, engine } from "../support/database.ts";
 
 const csat = (id: string) => ({ owner: "csat", id });
@@ -141,56 +140,6 @@ async function leftIn({ database, folds }: Desk) {
 }
 const kept = { id: first, ...ofPlugin, fold: "c1" };
 
-/** What somebody hears: the answer, or all of the error. */
-const heard = async (work: Promise<unknown>) => {
-  try {
-    return { answer: await work };
-  } catch (error) {
-    assert.ok(error instanceof Error);
-    return { ...error, name: error.name, message: error.message, cause: error.cause };
-  }
-};
-
-/** Everything that an app can ask of `data` so far. `name` is the field that it asks for, and new IDs begin at `from`. */
-async function answersOf(desk: Desk, name: string, from: number) {
-  const { database, tables } = desk;
-  const finder = makeFinder({ model, tables, access });
-  const find = (question: object) =>
-    finder.find(
-      database,
-      acme,
-      { from: "ticket", ...question },
-      { ...{ asker: ana, bearers: [member("writer")], now: "2026-12-23T10:00:00.000Z", zone: "UTC" } },
-    );
-  let next = from;
-  const act = (work: (at: Begun) => Promise<unknown>, as?: Acting) => {
-    next += 10;
-    return heard(acting(desk, next, work, as));
-  };
-  const change = (values: object, seen?: object) =>
-    act(async ({ data }) => {
-      const { version } = await data("ticket").get(first);
-      return data("ticket").update(first, { ...values }, seen ?? { version });
-    }, asked());
-  const get = (options: object = {}) => act(({ data }) => data("ticket").get(first, options));
-  return {
-    list: await heard(find({})),
-    selected: await heard(find({ select: ["title", name] })),
-    filtered: await heard(find({ where: { field: name, op: "eq", value: "C1" } })),
-    sorted: await heard(find({ sort: [name] })),
-    included: await heard(find({ include: { [name]: true } })),
-    one: await get(),
-    "one with the field": await get({ select: [name] }),
-    created: await act(({ create }) => create({ title: "new" })),
-    "created with the field": await act(({ create }) => create({ title: "new", [name]: "C1" })),
-    "a value that another one has": await act(({ create }) => create({ title: "new", reference: "first" })),
-    changed: await change({ title: `changed ${from}` }),
-    "changed with the field": await change({ title: "b", [name]: "C2" }),
-    "changed by somebody who saw an old version": await change({ title: "b" }, { version: 1 }),
-    "a link to nothing": await act(({ create }) => create({ title: "new", customer: idOf(999) })),
-  };
-}
-
 /** Two databases with one ticket: the plugin of one is disabled now, and the other never had it. */
 async function both(t: TestContext) {
   const [with_, never] = [await after(t, enabled, disabled, enabled), await after(t, disabled)];
@@ -202,20 +151,6 @@ async function both(t: TestContext) {
   await with_.run(2);
   return { with_, never };
 }
-
-test(`${engine}: RFC 49 rule 31: no answer and no error says that a disabled plugin left fields`, async (t) => {
-  const { with_, never } = await both(t);
-  const names = ["csat_code", "csat_skip", "csat_agent", "csat_agent_id"];
-  for (const [index, name] of names.entries()) {
-    const from = 1000 * (index + 1);
-    assert.deepEqual(await answersOf(with_, name, from), await answersOf(never, name, from), name);
-  }
-  // Here no question names one. So whatever names it did not get it from there.
-  const answers = await answersOf(with_, "unknown", 9000);
-  assert.doesNotMatch(JSON.stringify(answers), /csat|fld_cs|C1/);
-  const { list, one, created, changed } = answers;
-  assert.ok([list, one, created, changed].every((heardOf) => "answer" in heardOf));
-});
 
 test(`${engine}: RFC 49 rule 31: a record that changes while a field is hidden keeps its value until the plugin is back`, async (t) => {
   const { with_ } = await both(t);

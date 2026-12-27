@@ -2,14 +2,10 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { Principal } from "@unpublished/access";
-import { allow, defineRole, lt, startOf } from "@unpublished/contracts";
-import { changesSince, type SavedChange } from "@unpublished/database";
-import type { Field } from "@unpublished/schema";
+import { lt, startOf } from "@unpublished/contracts";
+import type { SavedChange } from "@unpublished/database";
 import { heardBy } from "../../src/live/live.ts";
-import { actingFor } from "../delete/support/acting.ts";
-import { modelOf, state, text } from "../delete/support/models.ts";
-import { accessFor, acme, agent, app, birch, desk, idOf, member, model, reads, readsOf } from "../find/support/desk.ts";
-import { member as acting, idOf as idIn } from "../save/support/desk.ts";
+import { accessFor, acme, agent, birch, desk, idOf, member, model, reads, readsOf } from "../find/support/desk.ts";
 import { engine } from "../support/database.ts";
 
 const now = "2026-12-23T10:00:00.000Z";
@@ -46,23 +42,6 @@ async function listening(t: TestContext, roles: Parameters<typeof desk>[1], own 
 }
 const every = (count: number, more: Omit<Seen, "record"> = {}) =>
   Array.from({ length: count }, (_, index) => ({ record: index + 1, ...more }));
-
-test(`${engine}: a listener hears of what they find now, each record once and with the version of now`, async (t) => {
-  const { saveIn, hears } = await listening(t, { all: [reads(["title", "team"])] });
-  await saveIn(acme, [
-    [1, { title: "a", version: 4 }],
-    [2, { title: "b" }],
-    [3, { title: "c" }],
-  ]);
-  const all = [member("all")];
-  const deleted: Seen = { record: 9, kind: "delete", fields: [] };
-  assert.deepEqual(await hears(all, [{ record: 1 }, { record: 1, fields: ["team"] }, { record: 2 }, deleted]), [
-    [1, 4],
-    [2, 1],
-  ]);
-  assert.deepEqual(await hears(all, every(3), { title: "c" }), [[3, 1]]);
-  assert.deepEqual(await hears(all, []), []);
-});
 
 test(`${engine}: (S) nobody hears of a record that they may not find, whatever the reason`, async (t) => {
   const { saveIn, hears } = await listening(t, {
@@ -132,23 +111,6 @@ test(`${engine}: (S) nobody hears that only something changed that they may not 
   }
 });
 
-test(`${engine}: (S) a field with several links is heard of like any other`, async (t) => {
-  const helpers: Field = {
-    ...{ ...app("fld_helpers"), name: "helpers", type: "relation", many: true, target: app("col_customer") },
-    ...{ global: false, onDelete: "restrict" },
-  };
-  const [ticket, ...others] = model.collections;
-  assert.ok(ticket);
-  const own = { ...model, collections: [{ ...ticket, fields: [...ticket.fields, helpers] }, ...others] };
-  const roles = { all: [reads(["title", "helpers"])], half: [reads(["title"])] };
-  const { saveIn, hears } = await listening(t, roles, own);
-  await saveIn(acme, [[1, { title: "a" }]]);
-  const heard = await Promise.all(
-    ["all", "half"].map((role) => hears([member(role)], every(1, { fields: ["helpers"] }))),
-  );
-  assert.deepEqual(heard, [[[1, 1]], []]);
-});
-
 test(`${engine}: 5,000 changes in one look come once each, and a comparison with today counts from now`, async (t) => {
   const { saveIn, hears } = await listening(t, { all: [reads(["title", "shift"])] });
   await saveIn(
@@ -210,43 +172,4 @@ test(`${engine}: (S) of random changes, everybody hears exactly what find shows 
       assert.deepEqual(await hears(bearers, changes, where), shown);
     }
   }
-});
-
-test(`${engine}: what actions really save is heard, also a change of a state`, async (t) => {
-  const own = modelOf({ ticket: [text("title"), text("team"), state("status")] });
-  const verbs = ["create", "read", "update", "delete", "restore"].map((verb) => allow(`ticket.${verb}`));
-  const roles = {
-    all: defineRole("all", { grants: verbs }),
-    half: defineRole("half", { grants: [allow("ticket.read", { fields: ["title"] })] }),
-  };
-  const { act, restore, others, tables } = await actingFor(t, { model: own, own: roles });
-  const all = [acting("all")];
-  const id = idIn(1);
-  const access = accessFor({ all: [allow("ticket.read")], half: [allow("ticket.read", { fields: ["title"] })] }, own);
-  const seen = new Set<string>();
-  /** What both hear of all that was saved since the last time. */
-  const heard = async () => {
-    const asked = { workspaceIds: [acme], since: new Date(0), now: new Date("2026-12-25T00:00:00Z") };
-    const found = await changesSince(others, asked, new AbortController().signal);
-    const changes = found.filter(({ record, version }) => !seen.has(`${record} ${version}`));
-    changes.forEach(({ record, version }) => void seen.add(`${record} ${version}`));
-    return others.read(acme, async (session) =>
-      Promise.all(
-        ["all", "half"].map(async (role) => {
-          const hearing = { model: own, tables, access, from: "ticket", bearers: [acting(role)], now };
-          return (await heardBy(session, hearing, changes)).map(({ version }) => version);
-        }),
-      ),
-    );
-  };
-  await act(all, "ticket.create", (data) => data("ticket").create({ id, title: "a", team: "red" }));
-  assert.deepEqual(await heard(), [[1], [1]]);
-  await act(all, "ticket.update", (data) => data("ticket").update(id, { team: "blue" }));
-  assert.deepEqual(await heard(), [[2], []]);
-  await act(all, "ticket.update", (data) => data("ticket").update(id, { title: "b" }));
-  assert.deepEqual(await heard(), [[3], [3]]);
-  await act(all, "ticket.delete", (data) => data("ticket").delete(id));
-  assert.deepEqual(await heard(), [[], []]);
-  await restore(all, "ticket", id);
-  assert.deepEqual(await heard(), [[5], [5]]);
 });

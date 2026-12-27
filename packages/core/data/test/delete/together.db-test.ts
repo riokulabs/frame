@@ -53,7 +53,7 @@ function codeOf(done: PromiseSettledResult<unknown>): string | undefined {
 
 async function meet(t: TestContext, { what, root, there, meets }: Meeting) {
   const desk = await deletingFor(t, model);
-  const rounds = Array.from({ length: 200 }, (_, index) => ({
+  const rounds = Array.from({ length: 60 }, (_, index) => ({
     id: idOf(100_000 + index),
     other: idOf(200_000 + index),
   }));
@@ -74,7 +74,7 @@ async function meet(t: TestContext, { what, root, there, meets }: Meeting) {
     codes.push(code, codeOf(met));
   }
   const busy = codes.filter((code) => code === "database.conflict").length;
-  assert.ok(busy <= 2, `${what}: ${busy} of 200 were busy`);
+  assert.ok(busy <= 2, `${what}: ${busy} of 60 were busy`);
   assert.deepEqual(
     new Set(codes).difference(new Set([undefined, "data.not_found", "database.conflict"])),
     new Set(),

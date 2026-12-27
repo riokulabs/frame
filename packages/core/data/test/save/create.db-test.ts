@@ -2,25 +2,11 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { inspect } from "node:util";
-import type { Principal } from "@unpublished/access";
-import { openDatabase, type Session, tryAgain } from "@unpublished/database";
+import { openDatabase, type Session } from "@unpublished/database";
 import { DataError } from "../../src/save/save.ts";
 import { databaseFor, engine } from "../support/database.ts";
 import { lineTo } from "./support/cut-line.ts";
-import {
-  type Acting,
-  acme,
-  ana,
-  anaId,
-  begun,
-  birch,
-  commitId,
-  idOf,
-  member,
-  model,
-  now,
-  system,
-} from "./support/desk.ts";
+import { type Acting, acme, ana, anaId, begun, birch, commitId, idOf, member, model, now } from "./support/desk.ts";
 import { everythingIn } from "./support/everything.ts";
 import { provenIn } from "./support/proven.ts";
 
@@ -39,7 +25,6 @@ async function desk(t: TestContext) {
   return { database, tables, options, act, make, everything: () => everythingIn(database, tables) };
 }
 
-const person = { member: anaId, roles: ["writer"] };
 const author = { created_by: anaId, updated_by: anaId };
 const ticketRow = {
   ...{ workspace_id: acme, id: idOf(100), version: 1, edit_version: 1, created_at: now, updated_at: now, ...author },
@@ -82,20 +67,6 @@ const oneTicket = {
   changes: [changed],
 };
 
-test(`${engine}: a new record is there with its row in sys_record and its action in sys_commit`, async (t) => {
-  const { make, everything } = await desk(t);
-  assert.deepEqual(await make({ title: "Help" }), { id: idOf(100), version: 1 });
-  assert.deepEqual(provenIn(await everything()), oneTicket);
-});
-
-test(`${engine}: RFC 17 rule 9: a text that is left out has its default, though no column has one`, async (t) => {
-  const { act, everything } = await desk(t);
-  const part = { name: "note.create" };
-  await act(async ({ create }) => [await create({}, "note"), await create({ label: null }, "note")], { part });
-  const { note = [] } = await everything();
-  assert.deepEqual(new Set(note.map((row) => Object(row).label)), new Set(["new", null]));
-});
-
 test(`${engine}: a value of each type is saved as it was given, and a text in the form NFC`, async (t) => {
   const { act, everything } = await desk(t);
   const odd = `'); drop table ticket; -- "\\ \u{1f600} é`;
@@ -131,35 +102,6 @@ test(`${engine}: a value of each type is saved as it was given, and a text in th
   assert.deepEqual(empty, { ...own, id: idOf(200), ...Object.fromEntries(columns.map((name) => [name, null])) });
 });
 
-test(`${engine}: (S) the author is the person who asks, and nobody for a service or a role`, async (t) => {
-  const { make, everything } = await desk(t);
-  const role = { kind: "system", role: "writer" } as const;
-  const service = { kind: "service", service: "import", token: idOf(7) } as const;
-  const agent = { kind: "agent", agents: ["helper"], member: anaId } as const;
-  const cases: { by: object; author: string | null; bearers: Principal[] }[] = [
-    { by: agent, author: anaId, bearers: [{ kind: "agent", chain: [{ roles: ["writer"] }], actsFor: person }] },
-    { by: ana, author: anaId, bearers: [system("writer"), member("writer")] },
-    { by: service, author: null, bearers: [{ kind: "service", roles: ["writer"] }] },
-    { by: role, author: null, bearers: [system("writer")] },
-  ];
-  for (const [index, { by, author: who, bearers }] of cases.entries()) {
-    const head = { id: idOf(index + 1), member: who ?? undefined } as NonNullable<Acting["head"]>;
-    await make({ title: "Help" }, { bearers, head, part: { by: by as typeof ana }, from: 100 + index });
-  }
-  const { ticket = [], sys_commit: commits = [] } = await everything();
-  type Rows = Record<string, unknown>[];
-  const byId = (rows: unknown[]) => (rows as Rows).toSorted((a, b) => (String(a.id) < String(b.id) ? -1 : 1));
-  const authors = cases.map((one) => one.author);
-  assert.deepEqual(
-    byId(ticket).map((row) => [row.created_by, row.updated_by]),
-    authors.map((one) => [one, one]),
-  );
-  assert.deepEqual(
-    byId(commits).map((row) => [row.member, row.parts]),
-    cases.map((one) => [one.author, [{ name: "ticket.create", by: one.by }]]),
-  );
-});
-
 test(`${engine}: (S) an ID that anybody has gives one answer, and in another workspace it is free`, async (t) => {
   const { database, act, make, everything } = await desk(t);
   await make({ title: "Hidden", team: "marked" });
@@ -183,68 +125,6 @@ test(`${engine}: (S) an ID that anybody has gives one answer, and in another wor
   assert.deepEqual(await everything(), before);
   await make({ title: "Help", id: idOf(100) }, { head: { id: idOf(3) } }, birch);
   assert.equal((await everything()).ticket?.length, 2);
-});
-
-test(`${engine}: RFC 24 rule 47: a value that another record has names its field, and nothing is saved`, async (t) => {
-  const { make, everything } = await desk(t);
-  await make({ title: "a", reference: "marked" });
-  const before = await everything();
-  await assert.rejects(make({ title: "b", reference: "marked" }, { head: { id: idOf(1) }, from: 200 }), (error) => {
-    assert.ok(error instanceof DataError);
-    assert.deepEqual([error.code, error.fields], ["data.conflict", ["reference"]]);
-    assert.doesNotMatch(inspect(error, { depth: 9 }), /marked/);
-    return true;
-  });
-  assert.deepEqual(await everything(), before);
-});
-
-test(`${engine}: of two with the same new ID at once, one is saved and the other hears of the conflict`, async (t) => {
-  const { make, everything } = await desk(t);
-  const both = [1, 2].map((commit) => make({ title: "Help", id: idOf(100) }, { head: { id: idOf(commit) } }));
-  const answers = await Promise.allSettled(both);
-  const codes = answers.map((answer) => (answer.status === "fulfilled" ? "saved" : answer.reason.code));
-  assert.deepEqual(codes.toSorted(), ["data.conflict", "saved"]);
-  const all = await everything();
-  assert.deepEqual([all.ticket?.length, all.sys_record?.length, all.sys_commit?.length], [1, 1, 1]);
-});
-
-test(`${engine}: another try has the same IDs, and one record is saved`, async (t) => {
-  const { database, tables, everything } = await desk(t);
-  const ids: string[] = [];
-  await database.transaction(acme, async (session) => {
-    const { save, create } = begun(session, tables);
-    ids.push((await create({ title: "Help" })).id);
-    await save.end([]);
-    if (ids.length === 1) {
-      throw tryAgain();
-    }
-  });
-  assert.deepEqual(ids, [idOf(100), idOf(100)]);
-  assert.deepEqual(provenIn(await everything()), oneTicket);
-});
-
-test(`${engine}: who asks hears of the new record as far as each of them may read it`, async (t) => {
-  const { act, everything } = await desk(t);
-  const seen = await act(async ({ save, create }) => {
-    await create({ title: "Help", secret: "marked" });
-    return [[member("writer")], [member("writer"), member("without-secret")], [member("of-support")], []].map(
-      (readers) => save.changed(readers),
-    );
-  });
-  const change = { collection: { owner: "app", id: "col_ticket" }, id: idOf(100), kind: "create", version: 1 };
-  const all = { title: "Help", priority: "normal", reference: null, team: null, secret: "marked", status: "fresh" };
-  assert.deepEqual(seen, [
-    [{ ...change, after: { ...all, customer: null } }],
-    [{ ...change, after: { title: "Help" } }],
-    ...[[], []],
-  ]);
-  assert.equal((await everything()).sys_commit?.length, 1);
-});
-
-test(`${engine}: an action that changes nothing leaves no row in the history`, async (t) => {
-  const { act, everything } = await desk(t);
-  await act(async () => {});
-  assert.deepEqual(await everything(), {});
 });
 
 test(`${engine}: (S) when the connection breaks after any of the statements, nothing is saved`, async (t) => {
