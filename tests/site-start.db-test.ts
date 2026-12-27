@@ -36,17 +36,36 @@ test(`${engine}: Getting started does what it says`, { timeout: 120_000 }, async
 
 async function typeIn(reader: Reader, content: string): Promise<string> {
   if (/^LINK=/mu.test(content)) {
-    // Until all that was saved is in the app that answers.
-    while (!/unpaid\.ts[\s\S]* is running again/u.test(reader.terminal?.window ?? "")) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    await until(reader, isUnpaidThere);
   }
   if (/^CODE=/mu.test(content)) {
-    await reader.news();
+    await until(reader, async (window) => window.includes("Your code: "));
   }
   const { output, exitCode } = await reader.does(content);
   assert.equal(exitCode, 0, `${content}\n${output}`);
   return output;
+}
+
+/** `dev` starts the app again after each saved file, and somebody who types slowly does not notice. */
+async function until(reader: Reader, isSo: (window: string) => Promise<boolean>): Promise<void> {
+  const end = Date.now() + 30_000;
+  while (!(await isSo(reader.terminal?.window ?? ""))) {
+    assert.ok(Date.now() < end, `This did not come in 30 seconds. The window:\n${reader.terminal?.window}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/** Asks the app itself: its window does not name every file when many were saved. Nobody is signed in, so it says 401. */
+async function isUnpaidThere(window: string): Promise<boolean> {
+  const [link = "", app] = /(http:\/\/localhost:\d+)\/\.try\/\S+/u.exec(window) ?? [];
+  try {
+    const opened = await fetch(link, { redirect: "manual" });
+    const cookie = opened.headers.getSetCookie().map((one) => one.split(";")[0]);
+    const { status } = await fetch(`${app}/invoices/unpaid`, { headers: { cookie: cookie.join("; ") } });
+    return status === 401;
+  } catch {
+    return false; // Between two starts, nobody answers.
+  }
 }
 
 /** What the page shows as the answer to the commands before it. */
