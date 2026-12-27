@@ -46,30 +46,38 @@ invoice.countLate runs next at 2026-12-28 08:00, 2026-12-29 08:00, 2026-12-30 08
 A run looks, and starts a job for each record. Then one that fails is tried again alone, and the others are done:
 
 ```ts title="jobs/first-reminder.ts"
-import { every, id, job, today } from "@unpublished/sdk";
+import { both, every, gte, id, job, lte } from "@unpublished/sdk";
 import { chat } from "../services/chat.ts";
 
 export const remindOfOne = job("invoice.remindOfOne", {
   input: { invoice: id("invoice", { required: true }) },
   runsAs: "messenger",
   async run({ input, data, use }) {
-    const { customer, status } = await data.invoice.get(input.invoice);
+    const { customer, status, due } = await data.invoice.get(input.invoice);
     if (status === "open") {
-      await use(chat).say(`${customer} had to pay a week ago.`);
+      await use(chat).say(`${customer} had to pay on ${due}.`);
     }
   },
 });
 
+const zone = "Europe/Berlin";
+/** The day a week before this time, in the zone of the team. */
+const weekBefore = (time: string) =>
+  Temporal.Instant.from(time).toZonedDateTimeISO(zone).toPlainDate().subtract({ days: 7 }).toString();
+
 export const remind = every("day at 09:00", "invoice.remind", {
-  zone: "Europe/Berlin",
+  zone,
   runsAs: "messenger",
-  async run({ data, later }) {
-    for await (const { id } of data.invoice.each({ where: { status: "open", due: today("-7 days") } })) {
+  async run({ data, later, due: { first, last } }) {
+    const days = both(gte(weekBefore(first)), lte(weekBefore(last)));
+    for await (const { id } of data.invoice.each({ where: { status: "open", due: days } })) {
       later(remindOfOne, { invoice: id });
     }
   },
 });
 ```
+
+**It asks for all days from `due.first` to `due.last`,** and not for `today()`. On most days these are the same. After a pause, one run stands for several days, and with `today()` everybody whose day was in between would never hear anything.
 
 A run starts 10,000 jobs at most, and 100 with `writes`. For more, let it start one job that takes the first part and starts itself with the place where it stopped.
 
@@ -85,7 +93,7 @@ A run starts 10,000 jobs at most, and 100 with `writes`. For more, let it start 
 | You take it out of the code                | It ends, and nothing fails                                                                          |
 | There are several companies                | Each has a run of its own, with its own records                                                     |
 
-**`due` says for which times a run stands:** `{ first, last }`, two ISO texts in UTC. They differ if some were missed. It is the same in each try, so count from `due.last` and not from now, if the day matters.
+**`due` says for which times a run stands:** `{ first, last }`, two ISO texts in UTC. They differ if some were missed. It is the same in each try, so if the day matters, ask for everything from `first` to `last`, as [above](#many-records), and not for now.
 
 ## Options
 
@@ -137,6 +145,19 @@ test("the team hears each week how many are late, once after a pause", async () 
   });
   assert.deepEqual(await app.settle({ after: "7 days" }), []);
   assert.deepEqual(said, ["Late invoices: 1"]);
+});
+
+test("nobody is forgotten whose day was in the pause", async () => {
+  app.clock.set("2026-03-02T09:00:00Z");
+  const ana = await (await app.workspace()).member({ roles: ["office"] });
+  await ana.run("invoice.create", {
+    customer: "Bridge",
+    email: "bridge@example.com",
+    total: { amount: "80.00", currency: "EUR" },
+    due: "2026-03-01",
+  });
+  await app.settle({ after: "10 days" }); // One run, for the days from 24 February to 5 March.
+  assert.ok(said.includes("Bridge had to pay on 2026-03-01."));
 });
 ```
 
