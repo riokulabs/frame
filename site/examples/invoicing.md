@@ -129,10 +129,10 @@ export const live = route("GET /projects/:project/invoices/live", {
 The page listens, and reads again what a message names:
 
 ```js title="pages/project.js"
-  updates = new EventSource(`/projects/${project}/invoices/live`);
-  updates.addEventListener("ready", () => next(readAll));
-  updates.addEventListener("change", ({ data }) => next(() => readOne(JSON.parse(data).id)));
-  updates.addEventListener("gone", ({ data }) => next(async () => invoices.delete(JSON.parse(data).id)));
+updates = new EventSource(`/projects/${project}/invoices/live`);
+updates.addEventListener("ready", () => next(readAll));
+updates.addEventListener("change", ({ data }) => next(() => readOne(JSON.parse(data).id)));
+updates.addEventListener("gone", ({ data }) => next(async () => invoices.delete(JSON.parse(data).id)));
 ```
 
 - **A message has only an ID.** The page reads the invoice with its own rights, so nobody sees more than before.
