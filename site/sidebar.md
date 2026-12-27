@@ -31,6 +31,14 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 - [Migrations](./data/migrations.md): change the tables while the app runs
 - [Several companies](./data/companies.md): one app for many customers
 
+## People
+
+- [Signing up and in](./people/signing-in.md): address and password, a new password, signing out
+- [Members](./people/members.md): who is in the company, and who gives roles
+- [Roles and grants](./people/roles.md): what a role may do, with which records and fields
+- [Restrictions](./people/restrictions.md): what nobody may do, whatever their role
+- [Tokens](./people/tokens.md): access for a program
+
 ## Work that happens later
 
 - [Jobs](./core/jobs.md): start, retry, change data, test, and find what failed
