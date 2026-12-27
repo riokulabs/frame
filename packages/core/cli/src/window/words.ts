@@ -1,6 +1,6 @@
 // Says in words what the app told the window (RFC 54 rules 10 and 43).
 import { safeText, type WindowEvent } from "@unpublished/contracts";
-import { runningInWords } from "@unpublished/runtime";
+import { restingInWords, runningInWords } from "@unpublished/runtime";
 
 /** For one of the outputs of the window. */
 export interface Said {
@@ -18,7 +18,9 @@ const endsOfJob: Readonly<Record<string, string>> = {
   failed: "has failed, and nobody tries it again",
 };
 
-type Say = (values: Values, app: string, event: WindowEvent) => string;
+/** With the name of the database, if somebody is there to read it. */
+type Told = WindowEvent & { readonly target?: string | undefined };
+type Say = (values: Values, app: string, event: Told) => string;
 
 /** What was asked for. The name of a route begins with its method, which stands before this already. */
 function askedInWords({ kind, name }: Values): string {
@@ -50,7 +52,20 @@ const requestInWords: Say = (values, _, { time, caller, request }) => {
   ];
   return `${parts.join("  ")}\n`;
 };
+const engines: Readonly<Record<string, string>> = { postgres: "PostgreSQL", mariadb: "MariaDB" };
+const withVersion = (name: string, version: Values[string] | undefined) =>
+  version === "none" ? `${name}, without a version` : `${name} ${textOf(version)}`;
+
 const words: Readonly<Record<string, Say>> = {
+  "start.app": ({ app, version, framework, mode }) =>
+    `${withVersion(textOf(app), version)}, framework ${textOf(framework)}, in ${textOf(mode)}\n`,
+  "start.database": ({ engine, version }, _, { target }) =>
+    `Database: ${withVersion(engines[String(engine)] ?? textOf(engine), version)}, ${target ?? "its name is left out, because nobody is there to read it"}\n`,
+  "start.plugin": ({ version }, _, { plugin }) => `Plugin: ${withVersion(textOf(plugin), version)}\n`,
+  "start.sign_up_off": ({ setting }) => `Signing up is off: ${textOf(setting)}\n`,
+  "start.hook_rests": ({ hook, on }) =>
+    restingInWords([{ id: textOf(hook), ...(on !== undefined && { on: String(on) }) }]),
+  "security.allowed": ({ setting }) => `Everybody who reaches this app can sign up: ${textOf(setting)}\n`,
   "app.running": ({ address, milliseconds }, app) =>
     runningInWords(app, { address: String(address), milliseconds: Number(milliseconds) }),
   "window.link": ({ link }) =>
@@ -62,9 +77,12 @@ const words: Readonly<Record<string, Say>> = {
     `Of what the app told this window, ${textOf(dropped)} lines are missing. The first of them came ${textOf(seconds)} seconds ago.\n`,
 };
 
-/** `app` is its name. An event without words of its own is shown by its name. */
-export function inWordsOf(told: WindowEvent, app: string): Said {
+/** `app` is its name, and `target` that of its database, if somebody is there to read it. An event without words of its own is shown by its name. */
+export function inWordsOf(told: WindowEvent, app: string, target?: string): Said {
   const { event, values = {} } = told;
   const say = Object.hasOwn(words, event) ? words[event] : undefined;
-  return { output: event === "app.running" ? 1 : 2, text: say?.(values, app, told) ?? `${safeText(event)}\n` };
+  return {
+    output: event === "app.running" ? 1 : 2,
+    text: say?.(values, app, { ...told, target }) ?? `${safeText(event)}\n`,
+  };
 }

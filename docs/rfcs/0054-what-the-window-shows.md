@@ -82,8 +82,8 @@ His assistant starts it with `start --json`. In place of the line about the data
     | `start.database`    | P   | Rule 18, if the app has one             | `engine`, `version`, and in development `targetLeftOut`                              |
     | `start.plugin`      | P   | Rule 18, for each plugin                | `version`. The entry has `plugin`                                                    |
     | `start.sign_up_off` | P   | Rule 18, if `core.signUp` is `false`    | `setting`: `core.signUp`                                                             |
-    | `start.hook_rests`  | P   | Rule 18, for each hook that rests       | `hook`, `on`                                                                         |
-    | `security.allowed`  | P   | Rule 18, for each risk (RFC 31 rule 25) | `setting`, `entries`: how many                                                       |
+    | `start.hook_rests`  | P   | Rule 18, for each hook that rests       | `hook`, `on` if a plugin of the app would have to bring it                           |
+    | `security.allowed`  | P   | Rule 18, for each risk (RFC 31 rule 25) | `setting`, for a list `entries`: how many                                            |
     | `window.link`       |     | Rule 18                                 | `link`                                                                               |
     | `start.next`        |     | Rules 21 to 23                          | `do`, `command`, `needs`                                                             |
     | `app.running`       | P   | Rule 18                                 | `milliseconds`, and in development `address`                                         |
@@ -192,7 +192,8 @@ export function whoIsThere(database: Database): Promise<"nobody" | "account" | "
 
 ```
 packages/core/cli/src/window/          window.ts  words.ts  printed.ts
-packages/core/runtime/src/observe/     events.ts  log.ts  start-events.ts
+packages/core/runtime/src/observe/     events.ts  log.ts
+packages/core/runtime/src/run/         start-events.ts
 packages/core/http/src/server/         asked-for.ts    
 packages/core/control-plane/src/       who-is-there.ts
 ```

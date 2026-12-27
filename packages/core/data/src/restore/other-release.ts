@@ -2,7 +2,7 @@
 import type { Json } from "@unpublished/contracts";
 import { fromOther, isFromPlugin, storedCollections, type Table } from "@unpublished/database";
 import { type Collection, columnNames, type Field, nameIn, pointsToSeveral } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import { valueFrom } from "../find/find.ts";
 import { asSaved, type NextRecord, type StoredPast, tableIn } from "../save/save.ts";
 
@@ -152,7 +152,7 @@ export function completed({ collection, byKey }: KnownFields, { ofModel }: Pick<
   });
   if (missing.length > 0) {
     const message = `A record of ${collection.name} was deleted without a value that it needs by now.`;
-    throw new DataError("data.conflict", message, missing);
+    throw new RaisedDataError("data.conflict", message, missing);
   }
   return { filled, given };
 }

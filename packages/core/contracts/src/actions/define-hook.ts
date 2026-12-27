@@ -65,9 +65,14 @@ interface ChangeHook<R extends Rounds> extends OfEach<R>, HookEffects {
   readonly runsAs?: string;
   run(ctx: ActionContext<keyof R & string>, call: ChangeCall): Promise<void>;
 }
-export type HookCode<R extends Rounds = Rounds> = BeforeHook<R> | InsideHook<R> | ChangeHook<R>;
+/** Only a before hook runs until now, so the types offer no other one. */
+export type HookCode<R extends Rounds = Rounds> = BeforeHook<R>;
 
-export type HookDefinition = { readonly kind: "hook"; readonly id: string } & HookCode;
+export type HookDefinition = { readonly kind: "hook"; readonly id: string } & (
+  | BeforeHook<Rounds>
+  | InsideHook<Rounds>
+  | ChangeHook<Rounds>
+);
 
 /** `id` is the key of the plugin, or `app`, then a dot and a word of lowercase letters, digits and hyphens. */
 export function defineHook<const R extends Rounds = NoRounds>(id: string, code: HookCode<R>): HookDefinition {

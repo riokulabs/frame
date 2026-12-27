@@ -31,7 +31,7 @@ function answersOf(role: ReturnType<typeof roleWith>, model = modelWith()) {
 }
 
 test("(S) a list gives the same rule for each right as one grant for each, and a right that it does not name stays closed", () => {
-  // So the check warns: a task shows a ticket that the role may not read.
+  // So the check warns: a task shows a ticket that the role may not read. And it may fill in a team and a lead, and read neither.
   const model = modelWithTask((all) =>
     all.map((one) => (one.name === "ticket" ? { ...one, required: true } : one) as Field),
   );
@@ -56,7 +56,7 @@ test("(S) a list gives the same rule for each right as one grant for each, and a
   assert.deepEqual(short, long);
   assert.deepEqual(
     short.warnings.map(([code]) => code),
-    ["access.wide_child"],
+    ["access.cannot_link", "access.cannot_link", "access.wide_child"],
   );
   // Written out, so that a fault in both forms is seen as well.
   const isA = { field: { owner: "app", id: "fld_title" }, op: "eq", form: "text", value: "a" };

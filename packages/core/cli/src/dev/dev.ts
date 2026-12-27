@@ -6,10 +6,12 @@ import { inWords } from "@unpublished/kernel";
 import { asProblem, type CliAnswer, type CliProblem, failed } from "../answer.ts";
 import { modeIn } from "../mode.ts";
 import { program } from "../program.ts";
+import { nameOfTarget } from "../target.ts";
 import { inWordsOf, type Said, Terminal } from "../window/window.ts";
 import { aloneIn } from "./alone.ts";
 import { AppProcess, type StopTimes } from "./app-process.ts";
 import { AppFiles } from "./files.ts";
+import { LastStart } from "./last-start.ts";
 import { Pace } from "./pace.ts";
 import { type Change, Watch } from "./watch.ts";
 
@@ -36,7 +38,7 @@ const clockTime = () => new Date().toTimeString().slice(0, 8);
 const mostShown = 5;
 
 /** Ends when somebody stops it, or when the app is not in development any more. */
-export async function follow(folder: string): Promise<CliAnswer<never>> {
+export async function follow(folder: string, isPersonThere: boolean): Promise<CliAnswer<never>> {
   const read = await modeIn(folder);
   if (read.ok && !read.isDevelopment) {
     return failed([production]);
@@ -46,7 +48,7 @@ export async function follow(folder: string): Promise<CliAnswer<never>> {
     return failed([busy]);
   }
   inspector.close(); // The debugger is for the app, which gets the same port.
-  const follower = new Follower(folder);
+  const follower = new Follower(folder, isPersonThere);
   const onSignal = () => follower.stop();
   const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
   for (const signal of signals) {
@@ -58,6 +60,7 @@ export async function follow(folder: string): Promise<CliAnswer<never>> {
 
 class Follower {
   readonly #folder: string;
+  readonly #isPersonThere: boolean;
   readonly #terminal = new Terminal();
   readonly #link = { link: newSecret(), cookie: newSecret() };
   readonly #pace = new Pace();
@@ -67,12 +70,15 @@ class Follower {
   readonly #all = new Set<AppProcess>();
   /** The one that answers. */
   #running: AppProcess | undefined;
-  #shownLink: string | undefined;
+  readonly #lastStart = new LastStart();
   #hasRun = false;
+  /** The name of the database, if somebody is there to read it. */
+  #target: string | undefined;
   exitCode = 0;
 
-  constructor(folder: string) {
+  constructor(folder: string, isPersonThere: boolean) {
     this.#folder = folder;
+    this.#isPersonThere = isPersonThere;
     this.#watch = new Watch(new AppFiles(folder, process.env["APP_SETTINGS_FILE"]), this.#pace);
   }
 
@@ -119,6 +125,7 @@ class Follower {
     if (!read.isDevelopment) {
       return false;
     }
+    this.#target = await nameOfTarget(this.#folder, this.#isPersonThere);
     await this.#startNext(read.app, change, turn);
     return true;
   }
@@ -178,19 +185,17 @@ class Follower {
 
   #start(app: string, change: Change | undefined): AppProcess {
     const { folder, terminal, link } = { folder: this.#folder, terminal: this.#terminal, link: this.#link };
+    const isNew = this.#lastStart.next(this.#target);
     const next = new AppProcess({
       ...{ folder, terminal, link },
       isBesideAnother: this.#running !== undefined,
       onWait: () => this.#tellWhoAnswers(),
       say: (event): Said | undefined => {
-        const { link: shown } = event.values ?? {};
-        if (event.event === "window.link") {
-          const isNew = shown !== this.#shownLink; // With another port, it is another one.
-          this.#shownLink = String(shown);
-          return isNew ? inWordsOf(event, app) : undefined;
+        if (!isNew(event)) {
+          return undefined;
         }
         if (event.event !== "app.running" || change === undefined || !this.#hasRun) {
-          return inWordsOf(event, app);
+          return inWordsOf(event, app, this.#target);
         }
         const seconds = ((performance.now() - change.since) / 1000).toFixed(1);
         return { output: 1, text: `${clockTime()}  ${safeText(app)} is running again, after ${seconds} seconds\n` };

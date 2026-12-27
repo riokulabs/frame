@@ -3,6 +3,7 @@
 
 import type { Money } from "./amounts/amounts.ts";
 import type { Unavailable } from "./data/data.ts";
+import { type SignedDuration, signedSecondsOf } from "./duration.ts";
 
 type Operator = "lt" | "lte" | "gt" | "gte" | "in" | "contains" | "startsWith" | "ieq" | "icontains" | "istartsWith";
 type Span = "day" | "week" | "month" | "year";
@@ -29,18 +30,43 @@ export class Comparison<T> {
   }
 }
 
+/** What a `Moment` asks for. */
+export type AskedMoment =
+  | { readonly kind: "now"; readonly seconds: number }
+  | { readonly kind: "today"; readonly days: number }
+  | { readonly kind: "startOf"; readonly span: Span };
+
 /** A time that is worked out when the question is asked. It stands where a value stands. */
 export class Moment {
-  readonly #asked: object;
+  readonly #asked: AskedMoment;
 
-  constructor(asked: object) {
+  constructor(asked: AskedMoment) {
     this.#asked = asked;
   }
 
-  /** As a question from outside says it. Nothing if this is no such time. */
-  static askedBy(value: unknown): object | undefined {
+  /** Nothing if this is no such time. */
+  static askedBy(value: unknown): AskedMoment | undefined {
     return typeof value === "object" && value !== null && #asked in value ? value.#asked : undefined;
   }
+}
+
+const secondsOfDay = 86_400;
+const mostDays = 10_000;
+
+/** In seconds, below zero for the past. Throws for whatever is no such length, or goes further than a question may. */
+function lengthOf(name: "now" | "today", add: unknown): number {
+  const seconds = signedSecondsOf(
+    add,
+    name === "today" ? ["day", "week"] : ["second", "minute", "hour", "day", "week"],
+  );
+  if (seconds === undefined || Math.abs(seconds) > mostDays * secondsOfDay) {
+    const example = typeof add === "number" && Number.isInteger(add) && Math.abs(add) > 1 ? `${add} days` : "-7 days";
+    const units = name === "today" ? "days or weeks" : "seconds, minutes, hours, days or weeks";
+    throw new TypeError(
+      `${name}: expected a length of time in words, such as ${name}("${example}"), in ${units} and at most ${mostDays} days.`,
+    );
+  }
+  return seconds;
 }
 
 /** What one of the records that point here has, or none of them. It stands at the name of the relation from the other side. */
@@ -129,12 +155,14 @@ export function both<T>(one: Comparison<T>, other: Comparison<T>): Comparison<T>
   return new Comparison(parts.flatMap((each) => (each ?? []) as readonly ComparisonPart<T>[]));
 }
 
-/** For a field with a day: today, or so many days later. */
-export const today = (days = 0): Moment => new Moment({ today: days });
-/** For a field with a time. */
-export const now = (): Moment => new Moment({ now: true });
+/** Today, or a day before or after it: `today("-7 days")`, `today("1 week")`. Beside a field with a time, the beginning of that day. */
+export const today = (add?: `${number} ${"day" | "week"}${"" | "s"}`): Moment =>
+  new Moment({ kind: "today", days: add === undefined ? 0 : lengthOf("today", add) / secondsOfDay });
+/** This moment, or one before or after it: `now("-2 hours")`. Beside a field with a day, the day of that moment. */
+export const now = (add?: SignedDuration): Moment =>
+  new Moment({ kind: "now", seconds: add === undefined ? 0 : lengthOf("now", add) });
 /** For a field with a time: when this day, week, month or year began. */
-export const startOf = (span: Span): Moment => new Moment({ startOf: span });
+export const startOf = (span: Span): Moment => new Moment({ kind: "startOf", span });
 /** Every record: for `count` and `sum`, if they have options too. */
 export const all = (): Everything => new Everything();
 

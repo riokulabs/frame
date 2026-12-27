@@ -36,7 +36,7 @@ export const markReminded = job("invoice.markReminded", {
 export const remindOfLate = every("day at 08:00", "invoice.remindOfLate", {
   runsAs: "mailer",
   async run({ data, later }) {
-    const isLate = { status: "open", due: lte(today(-7)), remindedAt: empty() };
+    const isLate = { status: "open", due: lte(today("-7 days")), remindedAt: empty() };
     for await (const { id } of data.invoice.each({ where: isLate })) {
       later(markReminded, { invoice: id });
     }
