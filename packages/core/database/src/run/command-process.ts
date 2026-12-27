@@ -4,10 +4,18 @@ import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { type Database, poolOf } from "../connect/connect.ts";
 import type { History, MigrationProblem } from "../plan/plan.ts";
+import { countedOn } from "../transaction/transaction.ts";
 import { announce, withdraw } from "./fits.ts";
 import { askForm } from "./form.ts";
 import { readAsApp } from "./journal.ts";
 import { startSigns } from "./signs.ts";
+
+/**
+ * For what a server writes over another connection than those of `database`, such as its first workspace. Without it, the server would
+ * say that all it began has ended, and `contract` would not wait.
+ */
+export const whileCounted = <T>(database: Database, work: () => Promise<T>): Promise<T> =>
+  countedOn(poolOf(database), work);
 
 /** Gives the reason, and runs nothing, if this version must not use the database. */
 export async function whileCommandRuns<T>(

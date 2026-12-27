@@ -164,7 +164,7 @@ function beginningOf({ forms, reaches }: KnownForms, one: Form, agreed: AgreedLo
 
 /** What of the app or its people goes with this form, in words for a person. */
 export const lossesOf = ({ contract }: Form): readonly string[] =>
-  contract.flatMap((step) => (step.kind === "remove" && step.loses !== undefined ? [step.loses] : []));
+  contract.flatMap((step) => (step.kind === "remove" && step.loses !== "nothing" ? [step.loses.what] : []));
 
 function refuseLoss(one: Form, agreed: AgreedLoss | undefined): void {
   const losses = lossesOf(one);

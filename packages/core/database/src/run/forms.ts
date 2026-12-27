@@ -59,8 +59,11 @@ export type FormStep = OnTable &
     | {
         readonly kind: "remove";
         readonly index?: string;
-        /** What of the app or its people goes for good, such as "the notes about members". Somebody has to agree to it. */
-        readonly loses?: string;
+        /**
+         * What of the app or its people goes for good, such as "the notes about members". Somebody has to agree to it. Never left out,
+         * because nobody would be asked then.
+         */
+        readonly loses: "nothing" | { readonly what: string };
         readonly column?: OldColumn;
       }
   );

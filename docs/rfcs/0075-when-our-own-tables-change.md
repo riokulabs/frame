@@ -77,7 +77,7 @@ The app developer writes nothing. In NestJS, each package with tables of its own
     - **A command that writes,** such as `member add` or `key new`, has a row there too while it runs, and never a `settled_at`: it can open several connections. So `contract` waits until it has ended.
     - **After 4 minutes** `contract` stops with `migration.blocked` and names the process. The next run goes on there.
 17. The forms come before the migrations of the app, the oldest first. If one cannot be contracted yet, `contract` says why, leaves out the later forms, and goes on with the migrations of the app. Neither waits for the other.
-18. Before it asks for the name of the database, it says that no older version can be started afterwards. If a step removes something of the app or its people, it names that and asks for a yes. Where nobody sits at a terminal, `--target` is this yes, as for the name of the database, and `--try` names the loss before.
+18. Before it asks for the name of the database, it says that no older version can be started afterwards. Each step that removes something says what of the app or its people goes with it, or that nothing does. If something goes, `contract` names it and asks for a yes. Where nobody sits at a terminal, `--target` is this yes, as for the name of the database, and `--try` names the loss before.
 19. The journal has both versions, what was removed and when, and whether the yes to a loss came from a terminal or from `--target`. Right before each removal, the run asks whether it still holds the lease.
 
 ### From which version
@@ -135,7 +135,7 @@ export type FormStep =
       // `type` is without NOT NULL. One of both, if the column is required (rule 16).
       readonly column?: { readonly name: string; readonly type?: ForEach; readonly standard?: ForEach };
       readonly index?: string;
-      readonly loses?: string; // what of the app or its people goes, in words (rule 18)
+      readonly loses: "nothing" | { readonly what: string }; // of the app or its people, in words (rule 18)
     };
 ```
 

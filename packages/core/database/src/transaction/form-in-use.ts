@@ -117,3 +117,13 @@ export function trackForms(pool: AnyPool, own: number, isSilent: () => boolean):
   return made;
 }
 export const formsOf = (pool: AnyPool): FormInUse | undefined => inUse.get(pool);
+
+/** Counts `work` as one transaction of this pool, also if it writes over another connection. */
+export async function countedOn<T>(pool: AnyPool, work: () => Promise<T>): Promise<T> {
+  const open = formsOf(pool)?.enter();
+  try {
+    return await work();
+  } finally {
+    open?.left(true);
+  }
+}

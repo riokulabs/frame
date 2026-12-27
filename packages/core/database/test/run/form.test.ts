@@ -37,15 +37,15 @@ test("S-076.2 a step that would hold a large app up, or break the version before
   const expand: FormStep[] = [
     { kind: "index", table: "sys_job", name: "sys_ix_x", on: ["state"] },
     { kind: "fill", table: "sys_change", column: "x", value: both("1"), by: ["id"] },
-    { kind: "remove", table: "sys_member", column: { name: "kind", type: both("text") } },
+    { kind: "remove", table: "sys_member", column: { name: "kind", type: both("text") }, loses: "nothing" },
     { kind: "column", table: "sys_member", name: "a", type: both("integer NOT NULL") },
     { kind: "column", table: "sys_member", name: "b", type: both("integer"), standard: both("random()") },
   ];
   const contract: FormStep[] = [
     { kind: "required", table: "sys_record", column: "x", type: both("integer") },
-    { kind: "remove", table: "sys_member", column: { name: "name", type: both("text") } },
-    { kind: "remove", table: "sys_job", column: { name: "input", type: both("text") } },
-    { kind: "remove", table: "sys_user", index: "sys_ix_y" },
+    { kind: "remove", table: "sys_member", column: { name: "name", type: both("text") }, loses: "nothing" },
+    { kind: "remove", table: "sys_job", column: { name: "input", type: both("text") }, loses: "nothing" },
+    { kind: "remove", table: "sys_user", index: "sys_ix_y", loses: "nothing" },
   ];
   const forms = [{ form: 2, version: "2.0.0", expand, contract }];
   assert.deepEqual(faultsIn({ own: 3, forms, reaches: { form: 1, version: "1.0.0" } }), [
