@@ -2,8 +2,11 @@
 import type { Answer, Engine } from "../connect/connect.ts";
 import { tooSlow } from "./errors.ts";
 
-/** Sends a statement that may take at most `ms`, and never longer than the call allows. Absent: as long as that. */
-export type Ask = (text: string, values: readonly unknown[], ms?: number) => Promise<Answer>;
+/**
+ * Sends a statement that may take at most `ms`, and never longer than the call allows. Absent: as long as that. `isKept`: the same
+ * text comes again and again.
+ */
+export type Ask = (text: string, values: readonly unknown[], ms?: number, isKept?: boolean) => Promise<Answer>;
 
 /** How long each statement may take, if a call says nothing else. */
 export const usualMs = 5000;
@@ -23,13 +26,13 @@ const parts = 50;
 export function sharing(ask: Ask, allMs: number): Ask {
   let left = checkedMs(allMs, "The time of a question");
   const step = Math.max(1, Math.floor(allMs / parts));
-  return async (text, values, ms = allMs) => {
+  return async (text, values, ms = allMs, isKept = false) => {
     if (left <= 0) {
       throw tooSlow();
     }
     const began = performance.now();
     try {
-      return await ask(text, values, Math.min(ms, allMs, Math.ceil(left / step) * step));
+      return await ask(text, values, Math.min(ms, allMs, Math.ceil(left / step) * step), isKept);
     } finally {
       left -= performance.now() - began;
     }
@@ -51,15 +54,15 @@ export function limitsOf(
   let now = usualMs;
   const set = async (ms: number) => {
     if (ms !== now) {
-      await send(settings[engine](ms), [], usualMs);
+      await send(settings[engine](ms), [], usualMs, false);
       now = ms;
     }
   };
   return {
-    ask: (async (text, values, ms = usualMs) => {
+    ask: (async (text, values, ms = usualMs, isKept = false) => {
       const own = Math.min(ms, usualMs);
       await set(own);
-      return send(text, values, own);
+      return send(text, values, own, isKept);
     }) satisfies Ask,
     /** Before saving, which has a time of its own. */
     restore: () => set(usualMs),
