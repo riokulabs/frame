@@ -113,10 +113,10 @@ A request that waits for something else, such as another server, holds no connec
 
 ### Reading beside changing
 
-27. **In a line, neither of the two kinds of work gets more than half of the connections while the other one waits.** The kinds are changing, a transaction that can write, and reading, every other one. If a line gets a connection, and with it the kind of the next in line would have more than half of what the line then has, rounded up, the connection goes to the first of the other kind that waits. So a thousand people who want the same tent do not keep anybody from looking at the list of tents.
+27. **In a line, neither of the two kinds of work gets more than half of the connections while the other one waits.** The kinds are changing, a transaction that can write, and reading, every other one. If a line gets a connection, and with it the kind of the next in line would have more than half of what the line then has, rounded up, the connection goes to the first of the other kind that waits. So a thousand people who want the same tent do not take the list of tents away from everybody else.
 28. Rule 27 comes before "first come, first served" and before rule 9. Within one kind, both still hold.
 29. For the half, a job counts by what its connection does. When it is a job's turn stays as rule 22 says.
-30. The probable wait of rule 13 is worked out for each kind by itself: how many of this kind wait, and how many connections this kind got. Otherwise a long line of changes would make a reader wait shorter, although they are nearly there.
+30. The probable wait of rule 13 is worked out for each kind by itself: how many of this kind wait, and how many connections this kind got since nobody of this kind waited. In the first 200 milliseconds after that, nobody of this kind waits shorter. Otherwise a long line of changes would make a reader wait shorter, although they are nearly there.
 
 ## What it costs
 
@@ -141,6 +141,8 @@ For rule 27, we calculated in the same way, with the code of the lines and 10 co
 
 - **Whoever asks too much pays for it.** In the first case, as many bookings are refused as before. In the third, 33 of 100 lists are, and before it were 32.
 - **A line with one connection** gains nothing by rule 27: there is nothing to divide.
+- **Slow changes still take their time.** No connection is kept free. As soon as nobody waits to read, changes can take all of them again. If each holds its record for 3 seconds, 25 of 100 lists are still refused, and before it were 85. With 300 milliseconds, none is.
+- **A route that changes something looks first who asks,** and counts as reading for that moment. With 900 bookings a second, no list is refused by this either. With 2,500, 37 of 100 are.
 - **The fifth that is kept free is a fifth less for the busy ones.** It stands idle as long as every company that asks has a connection, also with two busy companies. Beside Birch, Acme finished 192 requests a second in place of 240. Without it, a quarter of Birch's requests fail in the third case. This is the most expensive choice on this page, and only a full server pays it. Whoever wants it back sets `core.databaseConnections` from 10 to 13.
 - **In an app with one company, nothing is kept free for a new sign-in.** Somebody signs in nearly every minute, and otherwise the last two would nearly always stand idle. With 240 requests a second and one sign-in every 20 seconds, 16 of 100 requests of the company were refused, and now none. A sign-in gets the next connection that is free, after 10 ms in the middle in place of 5. But if ten people change the same record, 3 seconds each, and hold all ten, a third of the sign-ins are refused after 2 seconds, and other requests of the company as well. With a second company at work, two stay free for the sign-ins too.
 - **A refusal costs time of the processor,** which the calculation above leaves out. Measured at one server whose processor was the limit, a refusal cost about a sixth of an answer: 0.34 of 1.98 ms on PostgreSQL, and 0.37 of 2.31 ms on MariaDB. With a third too much, 97 and 96 of 100 of what it can do were finished. With three times too much, it was 52 and 58, and without these rules 66 and 52. But without them, half of the answers took longer than 2 seconds, and some 20.
@@ -181,7 +183,7 @@ For rule 27, we calculated in the same way, with the code of the lines and 10 co
 - [RFC 16](./0016-connections-and-transactions.md) rule 5: the 2 seconds can be 200 milliseconds (rule 13).
 - [RFC 36](./0036-answering-requests.md) rule 12: step 9 is this page, and its limits for requests come before step 6. Rule 36: `Retry-After` is as in rule 16.
 - [RFC 45](./0045-signing-in-with-a-password.md) rule 26: the secret of a sign-in has a seal (rule 3), made with the key of the tokens. It is still found by its hash. If the key of the seal ends, sign-ins go on: each stands with the strangers once on each server, and is remembered after that. Rule 28 there, and [RFC 39](./0039-tokens.md) rule 8, say that nothing is kept for the next request. What rule 3 keeps is the exception, and it decides about the line alone.
-- An isolated company has its own connections, and [RFC 35](./0035-workspaces.md) rules 25 and 26 stay. Rules 9, 12 to 21 and 23 hold there too.
+- An isolated company has its own connections, and [RFC 35](./0035-workspaces.md) rules 25 and 26 stay. Rules 9, 12 to 21, 23 and 27 to 30 hold there too.
 - Limits by the minute are in [RFC 60](./0060-around.md). Who causes the load, and other limits for one company (S-056.3), come with the numbers of a running app. Limits for records (S-056.4) are a design of their own.
 
 ## Order of building
