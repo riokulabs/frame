@@ -1,6 +1,7 @@
 // Saving a field that points to several records.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Seen } from "@unpublished/contracts";
 import { DataError } from "../../src/save/save.ts";
 import { engine, onceOf } from "../support/database.ts";
 import { acme } from "./support/desk.ts";
@@ -174,7 +175,7 @@ test(`${engine}: (S) of a link and the deletion of its target, the first one cou
 });
 
 test(`${engine}: (S) with a right for services whose devices are all red, nobody changes one with another device, or takes the last one away`, async (t) => {
-  const { make, change, now, link, inAction } = await serviceDesk(t);
+  const { make, change, now, link, set, inAction } = await serviceDesk(t);
   const denied = ["access.denied"];
   const sees = by("keeps-red", "of-red"); // One of them sees only red devices, and the rule counts the others too.
   const rename = (name: string, version: number) =>
@@ -189,6 +190,16 @@ test(`${engine}: (S) with a right for services whose devices are all red, nobody
   assert.deepEqual(await change({ devices: { add: ids(2), remove: ids(1) } }, undefined, "keeps-red"), { version: 3 });
   await link([11]);
   assert.deepEqual(await named(rename("second", 3)), denied);
+
+  // The right holds for a draft. What it is asked of the service that is no draft any more has to know the hidden device too.
+  await set({ name: "draft" });
+  const asDraft = (values: Readonly<Record<string, unknown>>, seen?: Seen) =>
+    inAction({ bearers: by("drafts-or-red", "of-red") }, (data) => data("service").update(service, values, seen));
+  assert.deepEqual(await asDraft({ devices: { add: ids(3) } }), { version: 4 });
+  for (const devices of [{ add: ids(1) }, ids(2, 3)]) {
+    assert.deepEqual(await named(asDraft({ name: "final", devices }, { version: 4 })), denied);
+  }
+  assert.deepEqual(await now(), { links: [2, 3, 11], version: 4, edit: 2 });
 });
 
 test(`${engine}: (S) a rule that comes back to the changed service by a detour meets it as it will be`, async (t) => {

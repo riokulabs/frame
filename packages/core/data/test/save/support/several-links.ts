@@ -94,6 +94,17 @@ const roles = {
     ),
     ...[reads, seesAll],
   ],
+  /** May change a draft, and any other service only while all its devices are of the team red. */
+  "drafts-or-red": [
+    allow("service.update", {
+      fields: given,
+      where: ({ record }) =>
+        related(record, "devices")
+          .every((one) => one.team.eq("red"))
+          .or(record.name.eq("draft")),
+    }),
+    ...[reads, seesAll],
+  ],
   /** May change a service as long as it has no part, or none that shares one with it is called shut. */
   "keeps-open": [
     allow("service.update", {
