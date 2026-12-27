@@ -13,10 +13,8 @@ it where she works on the ticket, and find all tickets that have it. It should f
 
 S-021.5 and S-021.6 say what a plugin may add, and how much. S-025.3 says that nobody has a right to it before a role names it. This spec says what happens then.
 
-Other plugins cannot know the names of my collections: one for drafts works for whatever I want drafts of. There, I name them (S-073.4). In the examples, `drafts` works for collections, and I name `page`. `languages` works
-for fields, and I name `page.title`. A **draft** is a record of `drafts` that belongs to a page.
-
-An **added field** is one that a plugin adds to a collection of another owner. Outside, it is called `csat_skip`: the key of the plugin, an underscore, and its name.
+Other plugins cannot know the names of my collections: one that notes when somebody has checked a page works for whatever I want checked. There, I name them (S-073.4). In the examples, `review` adds the field `review_checked_at` to the
+collections that I name, and forgets its value when a text changes that I name too.
 
 ## Stories
 
@@ -64,37 +62,36 @@ Acceptance criteria:
 - Given disabled plugins left fields in `ticket`, when I plan a migration that adds more, then the plan says how many are still there, and from which plugin: they do not count
   towards the limit, but the table still carries them
 
-### S-073.4: Say what a plugin works for
+### S-073.4: Say what a plugin works for, and what it may do there
 
-As an app developer, I can name the collections or fields for which a plugin works, so that it fits an app that its author has never seen.
-
-Acceptance criteria:
-
-- Given I name `page` for `drafts`, when I plan, migrate and start the app, then pages can have drafts, and every other collection is as before. A second collection that I name later is a migration like any other (S-023)
-- Given I name `page`, when the app starts, then I have agreed by that to all that `drafts` says it does there, and need no second yes. `check` says it in one sentence: which collections, what it does there, and whether it can read personal fields. Every
-  other collection needs the yes that it needed before
-- Given I name nothing for `drafts`, or leave out one of several things that it asks for, when the app is checked or started, then it fails with `plugin.names_missing`, which says what it is for and shows the line to write
-- Given I name a collection that does not exist, then it fails with `schema.unknown_collection`. Given one of `drafts` itself, one of the core, a global one, or for `languages` a field of a type that it does not take, then with `plugin.cannot_work_on`. Given the same name twice, or something for
-  which the plugin does not ask, then with `app.invalid_config`. A closed collection stays closed (S-021.5). Each error names the plugin and my line
-- Given the names stand anywhere but in the configuration of the app, such as in a variable of one server, when it starts, then they do not count: all servers have the same tables
-- Given `drafts` tries to read or change a collection that I did not name, when it runs, then it gets the same answer as for a record that does not exist
-- Given a new version of `drafts` wants to do more with my pages, such as delete them, write them in one more action, or keep a page from being deleted, when the app starts, then it fails until I have locked it again, and the difference names the plugin and what is new (S-013). The names alone
-  are no yes to what comes later
-- Given Ben may edit pages and has no right to drafts, when he reads or changes a page, then it works as before, and nothing tells him that it has a draft
-- Given a page has drafts, when Ben deletes it, then he needs no right to them, and they go into the trash with it. When the page is restored, they are back. When it leaves the trash for good, so do they (S-049.3). A draft that was deleted before the page stays deleted
-- Given somebody makes a draft of a page while Ben deletes it, when both are done, then no draft is there without its page
-
-### S-073.5: Take a name out again
-
-As an app developer, I can stop a plugin from working for one collection, so that I lose nothing without knowing it.
+As an app developer, I can name the collections or fields for which a plugin works, so that it fits an app that its author has never seen, and does no more there than I have read.
 
 Acceptance criteria:
 
-- Given `languages` added a field to `page` and to `post`, when I take `post` out, then `post` is as if the plugin were disabled (S-073.3): the field is hidden there, and the plugin does nothing more with posts. `page` stays as it is
+- Given I name `page` and write down each thing that `review` does there, when I migrate and start the app, then pages have the field, and every other collection is as before. The things are: read, create, change, delete, listen to events, join in when
+  a field changes, and add fields
+- Given I have said nothing for `review`, or for one of several things that it works on, when the app is checked or started, then it fails with `plugin.names_missing`. The error says what it is for, what `review` would do there, and shows the lines to write. If it reads whole
+  records, the error says that this means every field, also prices and what is personal
+- Given `review` wants to do something that I did not write down, when the app is checked or started, then it fails with `access.needs_yes`, which names the plugin and this thing. That holds for a new version too, also after I have locked the app again (S-013)
+- Given `review` read and changed only its own field in my pages, when a new version reads or changes whole pages, then the app does not start until I have locked it again, and the difference names the plugin and what is new (S-013): for me, this is something else, although both are called "read" or "change"
+- Given I wrote down something that `review` does not want, when I check, then a warning says so
+- Given I name a collection that does not exist, when I check, then it fails with `schema.unknown_collection`. Given one of `review` itself, one of the core, a global one, or a field of a type that it does not take, then with `plugin.cannot_work_on`. Given the same name twice, or
+  something that `review` does not know, then with `app.invalid_config`. A closed collection stays closed (S-021.5). Each error names the plugin and my line
+- Given a plugin says of itself less or more than its code does with my collections, when the app is checked or started, then it fails with `plugin.manifest_mismatch`
+- Given the names stand in a variable of one server, when it starts, then they do not count: all servers have the same tables
+- Given Tom may change only the title of a page, when he sends a price through a plugin that saves what it gets, then it fails as it would without the plugin, and nothing is saved. The one exception are fields that the plugin itself has added: there, the right to its action is enough
+- Given somebody sends a plugin the ID of a record in a collection that I did not name for it, when it looks for the record, then the answer is `data.not_found`, the same as for one that is hidden, in the trash or was never there. Given they send the name of such a collection, then it fails with
+  `input.invalid`, the same as for a name that does not exist
+
+### S-073.5: Name another one, or take a name out
+
+As an app developer, I can change for which collections a plugin works, so that no value gets lost or lands in the wrong place.
+
+Acceptance criteria:
+
+- Given `review` works for `page`, when I name `post` too, then that is a migration like any other (S-023), and each page still has the value that it had
+- Given I take `post` out, when it is done, then `post` is as if the plugin were disabled (S-073.3): the field is hidden there with its values, and the plugin does nothing more with posts. `page` stays as it is
 - Given I name `post` again, when it is ready, then each post has the value that it had, and never one of a page
-- Given `drafts` works for `page` and `post`, and pages have drafts, when I take `page` out and plan, then the plan says that the drafts of pages would be lost, and finishing needs a yes (S-023.3). Without the yes, nothing changes. Drafts of posts stay
-- Given I had said yes, when I name `page` again, then the pages are there without these drafts
-- Given I disable the whole plugin instead, when it is done, then no draft is lost: they are hidden, and come back with it (S-023.3)
 - Given a role of the app names a field that is hidden by this, when I check, then it fails, and names the role and the field, as in S-073.3
 
 ## Limits
@@ -102,10 +99,9 @@ Acceptance criteria:
 - **How many:** at most 20 for each collection, from all enabled plugins together. The app can allow more (S-021.6).
 - **Which collections:** any of the app or of another plugin that is not closed or append-only (S-021.5). Not those of the core.
 - **When two plugins add to one collection,** their fields cannot have one name, because each starts with its own key. One plugin sees the field of another only if its role names it.
-- **What goes along counts.** The drafts of a page count towards the 500 records of one action (S-049). So a plugin with very many records for one page can keep it from being deleted at once.
 - **A named collection is named as a whole.** A field that I add to `page` later can be read by a plugin that may read pages, without another yes.
 - **How many names:** at most 100 for each thing that a plugin asks for.
-- **A plugin that shows a page to people** has to ask whether they may see it. Its own right to read says nothing about them.
+- **Work without a person,** such as a job, has the rights of the plugin alone, for all that I wrote down. It has to ask itself what a person may do. The same holds for a plugin that shows a page to people.
 - **If several errors apply,** the order is that of S-049. What S-073.4 adds comes before the schema is merged, but for `schema.unknown_collection`.
 - **Personal data in a hidden field** is still there. Whoever erases a person has to reach it too, which the spec on that has to say.
 
@@ -117,6 +113,7 @@ No difference in what people see. How a field is added while people work is in S
 
 - Deleting what a disabled plugin left behind, for good (EVO-08). Until then it stays.
 - Hiding an added field that is enabled, or giving it another name.
+- Records of a plugin that belong to a record of the app, such as a draft to its page: how they go and come back with it, and whether they can hold it back.
 - Fields that the app adds to a collection of a plugin, and fields that a workspace makes for itself.
 - A field that only the code of its plugin may write: there is none (DAT-46).
 - Where the field stands on a screen.
