@@ -19,4 +19,9 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 ## Reference
 
 - SDK: [`job`](./reference/sdk/job.md)
-- Commands: [`fw-dev jobs`](./reference/cli/jobs.md)
+- [Settings](./reference/settings.md): each variable, its values and its default
+- [Types of fields](./reference/field-types.md): what `type` can be in a schema file
+- [Log events](./reference/log-events.md): what each line of the log means, and what to do
+- [Commands](./reference/cli/all.md): what all of them do, and their exit codes
+  - [`check`](./reference/cli/check.md) · [`create`](./reference/cli/create.md) · [`dev`](./reference/cli/dev.md) · [`env`](./reference/cli/env.md) · [`jobs`](./reference/cli/jobs.md) · [`key`](./reference/cli/key.md) · [`member`](./reference/cli/member.md)
+  - [`migrate`](./reference/cli/migrate.md) · [`resolve`](./reference/cli/resolve.md) · [`routes`](./reference/cli/routes.md) · [`start`](./reference/cli/start.md) · [`state`](./reference/cli/state.md) · [`types`](./reference/cli/types.md) · [`workspace`](./reference/cli/workspace.md)

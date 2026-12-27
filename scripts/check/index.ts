@@ -32,7 +32,7 @@ const steps: [name: string, step: () => Result | Promise<Result>][] = [
 ];
 
 type InstalledSteps = typeof import("./installed-steps.ts");
-const installedSteps: [name: string, step: (installed: InstalledSteps) => Result][] = [
+const installedSteps: [name: string, step: (installed: InstalledSteps) => Result | Promise<Result>][] = [
   ["test files", (installed) => installed.testFiles()],
   ["layout", (installed) => installed.layout()],
   ["imports", (installed) => installed.imports()],
@@ -42,6 +42,7 @@ const installedSteps: [name: string, step: (installed: InstalledSteps) => Result
   ["build", (installed) => installed.build()],
   // After the build, because it reads the types that each package publishes.
   ["outside packages", (installed) => installed.outsidePackages()],
+  ["reference", (installed) => installed.reference()],
   ["types", (installed) => installed.types()],
   ["examples", (installed) => installed.examples()],
   ["tests", (installed) => installed.tests()],
