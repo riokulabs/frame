@@ -2,7 +2,7 @@
 import { cpSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bundle } from "./bundle.ts";
-import { frame } from "./names.ts";
+import { apart, frame } from "./names.ts";
 import { copySources, dependenciesOf, type Source, sourcesIn, withInstalled } from "./sources.ts";
 import { copyTypes, writeTypes } from "./types.ts";
 
@@ -43,7 +43,12 @@ const manifestOf = (sources: readonly Source[], engines: object, command: string
     type: "module",
     engines,
     bin: { [command]: "./dist/command.js" },
-    exports: { ".": address("sdk"), "./testing": address("testing"), "./app": address("app") },
+    exports: {
+      ".": address("sdk"),
+      "./testing": address("testing"),
+      "./app": address("app"),
+      "./telemetry": address("telemetry"),
+    },
     imports: { "#ours/*": address("*") },
     dependencies: dependenciesOf(sources, packedIn),
   };
@@ -51,7 +56,9 @@ const manifestOf = (sources: readonly Source[], engines: object, command: string
 
 /** Gives the packages that it is made of, and the names that the code imports from others. */
 export async function packFrame(folder: string, engines: object, command: string) {
-  const sources = sourcesIn("packages/core", "packages/public");
+  const sources = sourcesIn("packages/core", "packages/public").filter(
+    ({ name }) => !apart.some(({ folder }) => folder === name),
+  );
   for (const source of sources) {
     copySources(source, join(folder, "src", source.name));
   }

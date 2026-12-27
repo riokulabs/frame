@@ -4,7 +4,7 @@ import type { LockProblem } from "./lock.ts";
 import type { PluginCode } from "./plugin.ts";
 import type { RegistryEntry } from "./registry.ts";
 import type { Resolution } from "./resolution.ts";
-import type { Settings } from "./settings.ts";
+import type { Secret, Settings } from "./settings.ts";
 import type { AppMode } from "./state.ts";
 
 export interface AppPlugins {
@@ -66,6 +66,12 @@ export interface LoadProblem {
   message: string;
   where: string[];
   fix: string;
+}
+
+/** Where one kind of what the app measures goes. Both can hold the key for the tool. */
+export interface TelemetryTarget {
+  readonly url: Secret;
+  readonly headers: Readonly<Record<string, Secret>>;
 }
 
 export interface LoadedApp {
