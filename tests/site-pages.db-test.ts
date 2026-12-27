@@ -15,6 +15,11 @@ const app = await testApp(join(import.meta.dirname, ".."));
 test("the answers and the errors are those of the page", () => checkRoutesPage(app));
 `;
 
+/** Has the right that the page warns about. */
+const editor = `import { allow, defineRole } from "@unpublished/sdk";
+export const editor = defineRole("editor", { grants: [allow("invoice.read"), allow("invoice.update")] });
+`;
+
 test(`${engine}: the code of each page works`, { timeout: 120_000 }, async (t) => {
   const app = await startedApp(t, engine);
   await startDatabase(t, app);
@@ -22,7 +27,10 @@ test(`${engine}: the code of each page works`, { timeout: 120_000 }, async (t) =
   await t.test("core/routes.md", () =>
     runPage(app, "core/routes.md", async (own) => {
       await cp(join(import.meta.dirname, "fixtures/site/routes-page.ts"), join(own, "tests/routes-page.ts"));
-      await write(own, [["tests/routes-page.test.ts", answersOfRoutes]]);
+      await write(own, [
+        ["tests/routes-page.test.ts", answersOfRoutes],
+        ["access/editor.ts", editor],
+      ]);
     }),
   );
   for (const page of ["core/jobs.md", "reference/sdk/job.md"]) {

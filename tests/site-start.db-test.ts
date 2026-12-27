@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { engine, startDatabase } from "./support/new-app.ts";
-import { type Block, blocksOf, createApp, does, tsc, write } from "./support/site.ts";
+import { type Block, blocksOf, createApp, does, filesOf, tsc, write } from "./support/site.ts";
 import { Reader } from "./support/terminals.ts";
 
 const command = join(import.meta.dirname, "../packages/core/cli/dist/command.js");
@@ -21,7 +21,7 @@ test(`${engine}: Getting started does what it says`, { timeout: 120_000 }, async
   await reader.does("npx fw-dev dev\n");
 
   let answered = "";
-  for (const block of blocks.slice(start + 2)) {
+  for (const block of blocks.slice(start + 2).filter((one) => !isLeftOut(one))) {
     if (block.title !== undefined) {
       await write(app, [[block.title, block.content]]);
     } else if (block.language === "sh") {
@@ -33,6 +33,22 @@ test(`${engine}: Getting started does what it says`, { timeout: 120_000 }, async
   await reader.terminal?.stop().catch(() => {}); // The window can hold a line about a route after its last start.
   await does(app, tsc);
 });
+
+test(`${engine}: an app without the example works`, { timeout: 60_000 }, async (t) => {
+  const app = await createApp(t, engine);
+  const blocks = await blocksOf("getting-started.md");
+  const linesOf = (start: string) => blocks.find(({ content }) => content.startsWith(start))?.content ?? "false";
+  await does(app, linesOf("rm schema/ticket.json"));
+  await does(app, "npx fw-dev resolve");
+  await startDatabase(t, app);
+  await does(app, "npx fw-dev migrate expand");
+  await write(app, filesOf(blocks));
+  await does(app, linesOf("npx fw-dev migrate plan"));
+  await does(app, "npx fw-dev check && npm test");
+});
+
+/** Only for somebody who does not want the example. The test below does that. */
+const isLeftOut = ({ content }: Block) => /^(?:rm schema|docker compose down)/u.test(content);
 
 async function typeIn(reader: Reader, content: string): Promise<string> {
   if (/^LINK=/mu.test(content)) {

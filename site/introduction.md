@@ -180,9 +180,11 @@ The role, in place of the guard:
 import { allow, defineRole } from "@unpublished/sdk";
 
 export const accountant = defineRole("accountant", {
-  grants: [allow("invoice.read"), allow("invoice.create"), allow("invoice.update"), allow("invoice.settle")],
+  grants: [allow("invoice.read"), allow("invoice.settle")],
 });
 ```
+
+The right to settle is enough: `invoice.update` is not in the list, so the accountant can change an invoice only in this way.
 
 The route, in place of the controller, the service and the module:
 
