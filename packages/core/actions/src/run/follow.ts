@@ -1,7 +1,7 @@
 // Runs the code that says which jobs follow an event, while the change is saved: after all of it is checked, and before anything
 // of it is written.
 import type { Follow } from "@unpublished/contracts";
-import { DataError, type Happened } from "@unpublished/data";
+import { DataError, type Happened, type NamedRecord, type Save } from "@unpublished/data";
 import { refused } from "./answer.ts";
 import type { Enqueued, Following, ToLookUp } from "./later.ts";
 import { type Call, Ended, failed } from "./perform.ts";
@@ -16,7 +16,12 @@ export interface FollowCode {
 
 /** Gives the records that somebody has to be allowed to read before these jobs are saved. */
 export function startFollowing(
-  { world, action, now }: Pick<Call, "world" | "action"> & { readonly now: string },
+  {
+    world,
+    action,
+    now,
+    save,
+  }: Pick<Call, "world" | "action"> & { readonly now: string; readonly save: Pick<Save, "hasRead"> },
   happened: readonly Happened[],
   { after }: Pick<Enqueued, "after">,
 ): readonly ToLookUp[] {
@@ -26,7 +31,9 @@ export function startFollowing(
       return [];
     }
     const owner = (by === undefined ? undefined : world.byName.get(by)?.owner) ?? "app";
-    const following = after({ action: action.name, event: name, record, isOfChange, owner });
+    const collection = name.slice(0, name.lastIndexOf("."));
+    const isKnown = (one: NamedRecord) => isOfChange || (one.collection === collection && save.hasRead(one));
+    const following = after({ action: action.name, event: name, record, isKnown, owner });
     const event = Object.freeze({ name, record, version, at: now, changed: Object.freeze([...changed]) });
     for (const { file, follow } of all) {
       const error = runOne(follow, event, following);
