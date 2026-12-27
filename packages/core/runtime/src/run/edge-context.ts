@@ -19,6 +19,7 @@ import {
 } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { loggedCaller } from "./logged-caller.ts";
+import type { AppNumbers } from "./numbers.ts";
 import type { AppClock, ServedDatabase } from "./open.ts";
 import { reached } from "./reached.ts";
 import { inOwnContext, nameCaller, nameRequest, perRequest, requestNumber } from "./request-context.ts";
@@ -60,8 +61,12 @@ export function edgesOf(
   runsOn: (whose: RunsOn) => void,
   {
     newIds,
+    numbers,
     ...ofJobs
-  }: { readonly newIds?: OpenOptions["newIds"] | undefined } & Pick<PartOptions, "onJobDue" | "jobsNow"> = {},
+  }: {
+    readonly newIds?: OpenOptions["newIds"] | undefined;
+    readonly numbers?: AppNumbers | undefined;
+  } & Pick<PartOptions, "onJobDue" | "jobsNow"> = {},
 ): Edges {
   const edges = app.app.plugins.flatMap(({ key, answers, code }): Edge[] => {
     const { answer } = code;
@@ -83,11 +88,12 @@ export function edgesOf(
   const { principalsOf } = roleStore;
   const tables = tablesFor(app, app.database.engine);
   const past = pastOf(app, app.database.engine);
-  const parts = partsOn(database, app, tables, {
+  const { runner, ...others } = partsOn(database, app, tables, {
     ...{ principalsOf, report, markKeys, tokens, inOwnContext, requestNumber, asksData, services, now, ...past },
     newIds: newIds ?? (() => () => newIdAt(now())),
     ...ofJobs,
   });
+  const parts = { ...others, runner: numbers === undefined ? runner : counted(runner, numbers) };
   const ofRecords = {
     model: app.model,
     tables,
@@ -122,6 +128,13 @@ export function edgesOf(
   };
   return { ways, runner: parts.runner, reading };
 }
+
+/** Each action counts, also that of a route or a job. */
+const counted = (runner: Runner, numbers: AppNumbers): Runner => ({
+  ...runner,
+  runAction: (request, before) => numbers.action(request.action, () => runner.runAction(request, before)),
+  runRoute: (request, run, before) => numbers.action(request.action, () => runner.runRoute(request, run, before)),
+});
 
 function contextFor(
   { app, actions, byRoute }: PreparedApp,

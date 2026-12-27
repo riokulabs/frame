@@ -13,7 +13,7 @@ import {
   refused,
   unavailable,
 } from "../transaction/transaction.ts";
-import { type AppPool, appPoolOver, type PoolWithSpare } from "./app-pool.ts";
+import { type AppPool, appPoolOver, type PoolWatch, type PoolWithSpare } from "./app-pool.ts";
 import type { Place } from "./fair-queue.ts";
 import { openMariadb, refusalInMariadb } from "./mariadb.ts";
 import { type Names, namesFor, namesOnLine } from "./names.ts";
@@ -23,7 +23,7 @@ import { openPostgres, refusalInPostgres } from "./postgres.ts";
 import { certificateCode, codeAlone, isMissing } from "./reason.ts";
 
 export type { Forms } from "@unpublished/contracts";
-export type { AppPool } from "./app-pool.ts";
+export type { AppPool, PoolWatch } from "./app-pool.ts";
 export { newSignIns, type Refused, strangers } from "./fair-queue.ts";
 export {
   holdAnswer,
@@ -59,6 +59,8 @@ export interface DatabaseOptions {
   readonly onState?: (state: { readonly works: boolean; readonly code?: string }) => void;
   /** Called once if this server, or a program before it, cannot keep names of statements. All goes on without them. */
   readonly onNamesOff?: () => void;
+  /** Hears how long calls wait for a connection, and what is run again. Absent: nobody counts. */
+  readonly watch?: PoolWatch | undefined;
   readonly signal?: AbortSignal;
   /** How the text of statements is kept. Absent: `compared`, for development and tests. */
   readonly statements?: Keeping;
@@ -122,6 +124,8 @@ export interface Pool {
     isChange?: boolean,
   ): Promise<T>;
   close(signal?: AbortSignal): Promise<void>;
+  /** Called when a transaction on it is run again. */
+  readonly onRepeat?: () => void;
 }
 
 /** For the first connection. The pool opens the others without anybody who waits for that alone. */
@@ -312,7 +316,7 @@ export async function openDatabase(options: DatabaseOptions): Promise<Database> 
     version ||= said;
     isInCluster ||= isMember;
   };
-  const pool = appPoolOver(await openPool({ ...options, hearsVersion }), options.max);
+  const pool = appPoolOver(await openPool({ ...options, hearsVersion }), options.max, options.watch);
   const database = {
     engine: options.engine,
     close: pool.close,

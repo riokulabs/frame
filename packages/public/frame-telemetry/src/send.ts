@@ -1,6 +1,5 @@
 // Sends the numbers of an app by OpenTelemetry. This package alone knows it: the framework only hands over what it has measured.
 import { randomUUID } from "node:crypto";
-import type { Histogram } from "@opentelemetry/api";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
 import { detectResources, envDetector, resourceFromAttributes } from "@opentelemetry/resources";
 import {
@@ -9,12 +8,14 @@ import {
   PeriodicExportingMetricReader,
   type PushMetricExporter,
 } from "@opentelemetry/sdk-metrics";
-import type { NumberName, OpenTelemetry } from "@unpublished/telemetry";
+import type { NumberLabels, NumberName, OpenTelemetry } from "@unpublished/telemetry";
 
 const everyMs = 60_000;
 const longestMs = 10_000;
+/** What OpenTelemetry says of a sending that arrived. */
+const sent = 0;
 
-export const openTelemetry: OpenTelemetry = ({ app, release, numbers: { target, kinds } }) => {
+export const openTelemetry: OpenTelemetry = ({ app, release, numbers: { target, kinds, onSent } }) => {
   const exporterWith = (timeoutMillis: number) =>
     new OTLPMetricExporter({
       url: target.url.reveal(),
@@ -24,12 +25,18 @@ export const openTelemetry: OpenTelemetry = ({ app, release, numbers: { target, 
   const usual = exporterWith(longestMs);
   let current = usual;
   const exporter: PushMetricExporter = {
-    export: (metrics, done) => current.export(metrics, done),
+    export: (metrics, done) =>
+      current.export(metrics, (result) => {
+        onSent(result.code === sent);
+        done(result);
+      }),
     selectAggregationTemporality: (kind) => usual.selectAggregationTemporality(kind),
     forceFlush: () => current.forceFlush(),
     shutdown: () => current.shutdown(),
   };
-  const named = Object.entries(kinds);
+  const recorded = Object.entries(kinds).flatMap(([name, kind]) =>
+    kind.kind === "histogram" || kind.kind === "counter" ? [{ name, ...kind }] : [],
+  );
   const provider = new MeterProvider({
     // The packages would find out more by themselves, such as the command with its arguments. What the operator has written into
     // OTEL_RESOURCE_ATTRIBUTES goes along too, and wins.
@@ -42,18 +49,42 @@ export const openTelemetry: OpenTelemetry = ({ app, release, numbers: { target, 
     readers: [
       new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: everyMs, exportTimeoutMillis: longestMs }),
     ],
-    views: named.map(([instrumentName, { steps, mostLabels }]) => ({
-      instrumentName,
-      aggregation: { type: AggregationType.EXPLICIT_BUCKET_HISTOGRAM, options: { boundaries: [...steps] } },
-      aggregationCardinalityLimit: mostLabels + 1,
+    views: recorded.map((one) => ({
+      instrumentName: one.name,
+      ...(one.kind === "histogram" && {
+        aggregation: { type: AggregationType.EXPLICIT_BUCKET_HISTOGRAM, options: { boundaries: [...one.steps] } },
+      }),
+      aggregationCardinalityLimit: one.mostLabels + 1,
     })),
   });
   const meter = provider.getMeter("frame", release);
+  type Add = (value: number, labels?: NumberLabels) => void;
   const made = Object.fromEntries(
-    named.map(([name, { unit, description }]) => [name, meter.createHistogram(name, { unit, description })]),
-  ) as Record<NumberName, Histogram>;
+    recorded.map(({ name, kind, unit, description }): [string, Add] => {
+      if (kind === "counter") {
+        const counter = meter.createCounter(name, { unit, description });
+        return [name, (value, labels) => counter.add(value, labels)];
+      }
+      const histogram = meter.createHistogram(name, { unit, description });
+      return [name, (value, labels) => histogram.record(value, labels)];
+    }),
+  ) as Record<NumberName, Add>;
+  for (const [name, kind] of Object.entries(kinds)) {
+    if (kind.kind === "gauge" || kind.kind === "total") {
+      const { unit, description, now } = kind;
+      const about = { unit, description };
+      const asked =
+        kind.kind === "gauge" ? meter.createObservableGauge(name, about) : meter.createObservableCounter(name, about);
+      asked.addCallback(async (result) => {
+        const value = await now();
+        if (value !== undefined) {
+          result.observe(value);
+        }
+      });
+    }
+  }
   return {
-    number: (name, value, labels) => made[name].record(value, labels),
+    number: (name, value, labels) => made[name](value, labels),
     async close(milliseconds) {
       // An exporter tries again until its own time is over, and that would keep a program alive that has nothing else to do.
       current = exporterWith(milliseconds);

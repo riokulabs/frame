@@ -147,6 +147,10 @@ export interface Reporter extends JobReporter {
   manyConnections(found: ConnectionsFound): void;
   /** The database keeps no names of statements, so they go on without. */
   namesOff(): void;
+  /** What the app measures did not arrive. Called once, until it does. */
+  numbersNotSent(): void;
+  /** After so many sendings that failed. */
+  numbersSentAgain(failed: number): void;
   /** The key for tokens with this ID is damaged. */
   damagedKey(id: string): void;
   /** The keys for tokens could not be read. */
@@ -186,6 +190,8 @@ export interface Reporter extends JobReporter {
   answering(server: HttpServer): void;
   /** Whether the log arrives, for the state of the app. */
   logState(): ReturnType<Log["state"]>;
+  /** How many entries of the log did not arrive since the start. */
+  lostEntries(): number;
   /** Nobody can ask this process for its state. */
   noStateSocket(): void;
   /** Waits until the log is written. */
@@ -323,6 +329,16 @@ function namesOffInWords(): string {
     "set max_prepared_statements of PgBouncer to 100 or more, and start the app again. Without it all works too, only a little slower.";
   return inWords({ code: "database.names_off", message, where: ['settings["core"]'], fix });
 }
+
+function notSentInWords(): string {
+  const message =
+    "What the app measures did not arrive at the address that is set for it. The app goes on, and tries again each minute.";
+  const fix =
+    "look whether the tool runs, and whether the address in OTEL_EXPORTER_OTLP_ENDPOINT and the key for it are right.";
+  return warningInWords({ code: "numbers.not_sent", message, where: [], fix });
+}
+const sentAgainInWords = (failed: number): string =>
+  `What the app measures arrives again, after ${failed} ${failed === 1 ? "sending" : "sendings"} that did not.\n`;
 
 function damagedKeyInWords(id: string): string {
   const message = `The key ${safeText(id)} in the table sys_token_key is damaged. The app refuses each token that was made with it.`;
@@ -647,6 +663,22 @@ export class TerminalReporter implements Reporter {
     }
   }
 
+  numbersNotSent(): void {
+    if (this.#log === undefined) {
+      this.#errors.write(notSentInWords());
+    } else {
+      this.#log.add("numbers.not_sent");
+    }
+  }
+
+  numbersSentAgain(failed: number): void {
+    if (this.#log === undefined) {
+      this.#errors.write(sentAgainInWords(failed));
+    } else {
+      this.#log.add("numbers.sent_again", { values: { failed } });
+    }
+  }
+
   keysFailure(code: string): void {
     if (this.#log === undefined) {
       this.#errors.write(keysFailureInWords(code));
@@ -861,6 +893,10 @@ export class TerminalReporter implements Reporter {
     return this.#log?.state() ?? { isClosed: false, dropped: 0 };
   }
 
+  lostEntries(): number {
+    return this.#log?.lost() ?? 0;
+  }
+
   noStateSocket(): void {
     if (this.#log === undefined) {
       this.#errors.write(noStateSocketInWords());
@@ -1007,6 +1043,24 @@ export class ProgramReporter implements Reporter {
     }
     if (this.#hasTarget) {
       this.#log.add("database.names_off");
+    }
+  }
+
+  numbersNotSent(): void {
+    if (this.#writesText) {
+      this.#errors.write(notSentInWords());
+    }
+    if (this.#hasTarget) {
+      this.#log.add("numbers.not_sent");
+    }
+  }
+
+  numbersSentAgain(failed: number): void {
+    if (this.#writesText) {
+      this.#errors.write(sentAgainInWords(failed));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("numbers.sent_again", { values: { failed } });
     }
   }
 
@@ -1223,6 +1277,10 @@ export class ProgramReporter implements Reporter {
 
   logState(): ReturnType<Log["state"]> {
     return this.#log.state();
+  }
+
+  lostEntries(): number {
+    return this.#log.lost();
   }
 
   /** No program that opened the app gets a socket. */
