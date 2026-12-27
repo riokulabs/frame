@@ -10,10 +10,11 @@ test("an error in the log of a server counts also without a code, as the code of
     { level: "error", event: "app.not_awaited", error: at },
     { level: "warn", event: "job.failed_try", error: { code: "job.worker_lost" } },
     { level: "warn", event: "run.warning", error: { code: "route.for_all_members" } },
+    { level: "warn", event: "run.warning", error: { code: "route.open" } },
     { level: "info", event: "server.listening", values: { port: 3000 } },
   ];
   assert.deepEqual(
     entries.map((entry) => errorIn(entry)),
-    ["system.unexpected", "app.not_awaited", "job.worker_lost", undefined, undefined],
+    ["system.unexpected", "app.not_awaited", "job.worker_lost", undefined, undefined, undefined],
   );
 });
