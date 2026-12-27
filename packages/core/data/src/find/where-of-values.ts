@@ -1,6 +1,6 @@
 // The short form of code, `{ status: "open", dueOn: lt(today()) }`, as the filter of a question.
-import { Comparison, type ComparisonPart, Moment, plainAmount } from "@unpublished/contracts";
-import { comparedIn, entriesOf, type Model } from "@unpublished/schema";
+import { Comparison, type ComparisonPart, Moment, plainAmount, RelatedCondition } from "@unpublished/contracts";
+import { type AnyCollection, collectionIn, comparedIn, entriesOf, type Model, relationsOf } from "@unpublished/schema";
 
 type Type = ReturnType<typeof comparedIn>[number]["type"];
 type Kind = "boolean" | "number" | "object" | "string";
@@ -21,16 +21,95 @@ const words: Readonly<Record<Kind, string>> = {
  * Throws a `TypeError` for what cannot be meant: no field at all, `undefined`, `null`, or a value of another kind than the
  * field has. That is also each object or list that no function for comparing made, because it may have come in as JSON.
  */
-export function whereOf({ collections, core }: Model, from: string, values: unknown): object {
+export function whereOf(model: Model, from: string, values: unknown): object {
+  const collection = [...model.collections, ...model.core].find(({ name }) => name === from);
+  return whereIn({ model, collection }, values);
+}
+
+interface Around {
+  readonly model: Model;
+  /** Nothing for a name that no collection has. The reader of the long form refuses it. */
+  readonly collection: AnyCollection | undefined;
+}
+
+function whereIn(around: Around, values: unknown): object {
   // `entriesOf` leaves out what is undefined, and a filter that was forgotten must not be left out.
   const given = entriesOf(values) === undefined ? [] : Object.entries(values as object);
   if (given.length === 0) {
     throw new TypeError("Expected: an object with a value for at least one field.");
   }
-  const fields = [...collections, ...core].filter(({ name }) => name === from).flatMap(comparedIn);
-  const types = new Map(fields.map(({ name, type }) => [name, type]));
-  return { and: given.flatMap(([field, value]) => conditionsOf(field, value, types.get(field))) };
+  return { and: given.flatMap(([key, value]) => conditionsAt(around, key, value)) };
 }
+
+/** A key names a relation from the other side, a field, or a field behind a relation, in this order. */
+function conditionsAt(around: Around, key: string, value: unknown): object[] {
+  const { model, collection } = around;
+  const relations = collection === undefined ? [] : relationsOf(model, collection);
+  const asked = RelatedCondition.askedBy(value);
+  const back = relations.find(({ name, isSingle }) => name === key && !isSingle);
+  if (back !== undefined) {
+    if (asked === undefined) {
+      throw new TypeError(`${key}: several records can point here. Use some({ … }) or none({ … }).`);
+    }
+    const inside = { model, collection: collectionIn(model, back.collection) };
+    const [values] = asked.given;
+    // Without a word about what it has, any record will do.
+    const wanted = asked.given.length === 0 ? { and: [] } : whereIn(inside, values);
+    return [{ relation: key, [asked.quantifier]: wanted }];
+  }
+  if (asked !== undefined) {
+    const own = relations.filter(({ isSingle }) => !isSingle).map(({ name }) => name);
+    const there = own.length === 0 ? "No relation leads here from another collection" : `These do: ${own.join(", ")}`;
+    throw new TypeError(`${key}: ${asked.quantifier} stands at a relation from the other side. ${there}.`);
+  }
+  const place = placeOf(around, key);
+  return conditionsOf(key, value, place);
+}
+
+/** Where a value stands: a field, and the relations on the way to it. */
+interface FieldPlace {
+  readonly field: string;
+  readonly type: Type | undefined;
+  /** The names of the relations, each of the collection behind the one before it. */
+  readonly way: readonly string[];
+}
+
+/** Deeper than any question may go, so that it is refused for its depth and not for its name. */
+const deepest = 4;
+
+function placeOf({ model, collection }: Around, key: string, way: readonly string[] = []): FieldPlace {
+  const field = collection && comparedIn(collection).find(({ name }) => name === key);
+  if (collection === undefined || field !== undefined || way.length === deepest) {
+    return { field: key, type: field?.type, way };
+  }
+  const relation = relationsOf(model, collection).find(({ name, isSingle }) => isSingle && key.startsWith(`${name}.`));
+  return relation === undefined
+    ? { field: key, type: undefined, way }
+    : placeOf({ model, collection: collectionIn(model, relation.collection) }, key.slice(relation.name.length + 1), [
+        ...way,
+        relation.name,
+      ]);
+}
+
+/**
+ * The condition behind the relations. If there is no record on the way, it is false, so its `not` fits. If one is hidden, it is
+ * unknown, and so is its `not`.
+ */
+const behind = (way: readonly string[], condition: object): object =>
+  way.reduceRight((some, relation) => ({ relation, some }), condition);
+
+/** Also if there is no record on the way. */
+const isEmptyAt = ({ field, way }: FieldPlace): object => {
+  const [relation, ...rest] = way;
+  return relation === undefined
+    ? { field, op: "isEmpty" }
+    : {
+        or: [
+          { field: relation, op: "isEmpty" },
+          { relation, some: isEmptyAt({ field, type: undefined, way: rest }) },
+        ],
+      };
+};
 
 /**
  * The `where` of a question in code, always in the long form. Whoever makes the mark of a page writes the question as JSON,
@@ -53,37 +132,47 @@ function isLong(given: ReadonlyMap<string, unknown>): boolean {
 }
 const isPlain = (value: unknown) => Array.isArray(value) || entriesOf(value) !== undefined;
 
-function conditionsOf(field: string, value: unknown, type: Type | undefined): object[] {
+/** Twice "not" says nothing, also about what is unknown, and a condition has only so many levels. */
+const oppositeOf = (condition: object): object => ("not" in condition ? (condition.not as object) : { not: condition });
+
+/** `key` is what the code wrote, for the message. */
+function conditionsOf(key: string, value: unknown, place: FieldPlace): object[] {
   if (value === undefined) {
-    throw new TypeError(`${field} is undefined. Leave it out, or give it a value.`);
+    throw new TypeError(`${key} is undefined. Leave it out, or give it a value.`);
   }
   if (value === null) {
-    throw new TypeError(`${field}: null is no value to look for. For an empty field, use empty().`);
+    throw new TypeError(`${key}: null is no value to look for. For an empty field, use empty().`);
   }
   const parts = Comparison.partsOf(value);
   if (parts === undefined && !isCalculated(value) && typeof value === "object" && Moment.askedBy(value) === undefined) {
-    throw new TypeError(`${field}: an object or a list is no value here. Use a function, such as lt or oneOf.`);
+    throw new TypeError(`${key}: an object or a list is no value here. Use a function, such as lt or oneOf.`);
   }
-  return parts === undefined
-    ? [{ field, op: "eq", value: checked(field, value, type) }]
-    : parts.map((part) => compared(field, part, type));
+  const { field, type, way } = place;
+  if (parts === undefined) {
+    return [behind(way, { field, op: "eq", value: checked(key, value, type) })];
+  }
+  return parts.map((part) => compared(key, part, place));
 }
 
-function compared(field: string, part: ComparisonPart, type: Type | undefined): object {
-  if (part.op === "isNotEmpty") {
-    return { not: { field, op: "isEmpty" } };
+function compared(key: string, part: ComparisonPart, place: FieldPlace): object {
+  const { field, type, way } = place;
+  switch (part.op) {
+    case "not": {
+      const [first, ...others] = conditionsOf(key, part.value, place);
+      return oppositeOf(first === undefined || others.length > 0 ? { and: [first, ...others] } : first);
+    }
+    case "isEmpty":
+      return isEmptyAt(place);
+    case "isNotEmpty":
+      return oppositeOf(isEmptyAt(place));
+    case "in":
+      if (!Array.isArray(part.value)) {
+        throw new TypeError(`${key}: oneOf needs a list.`);
+      }
+      return behind(way, { field, op: part.op, value: Array.from(part.value, (one) => checked(key, one, type)) });
+    default:
+      return behind(way, { field, op: part.op, value: checked(key, part.value, type) });
   }
-  if (part.op === "isEmpty") {
-    return { field, op: part.op };
-  }
-  const { op, value } = part;
-  if (op !== "in") {
-    return { field, op, value: checked(field, value, type) };
-  }
-  if (!Array.isArray(value)) {
-    throw new TypeError(`${field}: oneOf needs a list.`);
-  }
-  return { field, op, value: Array.from(value, (one) => checked(field, one, type)) };
 }
 
 /** A `Decimal` or a `Money`, which nobody can send. The question makes its text of it. */

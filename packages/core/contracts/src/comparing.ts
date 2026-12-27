@@ -9,7 +9,9 @@ type Span = "day" | "week" | "month" | "year";
 export type ComparisonPart<T = unknown> =
   | { readonly op: Operator; readonly value: T | Moment | readonly (T | Moment)[] }
   | { readonly op: "isEmpty" }
-  | { readonly op: "isNotEmpty" };
+  | { readonly op: "isNotEmpty" }
+  /** What does not fit: a value, or a comparison. */
+  | { readonly op: "not"; readonly value: unknown };
 
 /** What a field has to fulfil. */
 export class Comparison<T> {
@@ -37,6 +39,24 @@ export class Moment {
 
   /** As a question from outside says it. Nothing if this is no such time. */
   static askedBy(value: unknown): object | undefined {
+    return typeof value === "object" && value !== null && #asked in value ? value.#asked : undefined;
+  }
+}
+
+/** What one of the records that point here has, or none of them. It stands at the name of the relation from the other side. */
+export class RelatedCondition<Values = object> {
+  /** Never there. It shows the types what was asked. */
+  declare readonly asks?: Values;
+  readonly #asked: { readonly quantifier: "some" | "none"; readonly given: readonly unknown[] };
+
+  constructor(quantifier: "some" | "none", given: readonly unknown[]) {
+    this.#asked = { quantifier, given };
+  }
+
+  /** `given` is empty if any record will do. Nothing if this is no such condition. */
+  static askedBy(
+    value: unknown,
+  ): { readonly quantifier: "some" | "none"; readonly given: readonly unknown[] } | undefined {
     return typeof value === "object" && value !== null && #asked in value ? value.#asked : undefined;
   }
 }
@@ -71,6 +91,34 @@ export const istartsWith: (text: string) => Comparison<string> = comparing("ista
 /** The field has no value. */
 export const empty = (): Comparison<never> => new Comparison([{ op: "isEmpty" }]);
 export const notEmpty = (): Comparison<never> => new Comparison([{ op: "isNotEmpty" }]);
+
+/**
+ * Whatever does not have this value, or does not fit this comparison: `not("open")`, `not(oneOf(["open", "late"]))`. An empty
+ * field fits, and an amount in another currency does not. Behind a relation, no record on the way fits, and a hidden one does not.
+ */
+export const not: {
+  (value: Moment): Comparison<string>;
+  <const T>(value: T | Comparison<T>): Comparison<T>;
+} = (value: unknown) => {
+  if (value === undefined || value === null) {
+    throw new TypeError(`not: ${value} is no value. For a field with any value, use notEmpty().`);
+  }
+  return new Comparison<never>([{ op: "not", value }]);
+};
+
+const related =
+  (quantifier: "some" | "none") =>
+  <const Values extends object = object>(...given: [] | [values: Values]): RelatedCondition<Values> => {
+    if (given.length > 0 && (given[0] === undefined || given[0] === null)) {
+      const any = quantifier === "some" ? "that there is one" : "that there is none";
+      throw new TypeError(`${quantifier}: expected an object with values. To ask only ${any}, leave it out.`);
+    }
+    return new RelatedCondition<Values>(quantifier, given);
+  };
+/** One of the records that point here has these values: `{ "line.repair": some({ price: gt(5) }) }`. Without any: there is one. */
+export const some = related("some");
+/** None of the records that point here has these values. Without any: there is none. */
+export const none = related("none");
 
 /** Two at once: `both(gte(from), lt(to))`. */
 export function both<T>(one: Comparison<T>, other: Comparison<T>): Comparison<T> {
