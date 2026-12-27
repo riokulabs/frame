@@ -120,7 +120,6 @@ A key for tokens in the database is damaged, so the tokens that were made with i
 
 The app could not look for changes, so pages with live updates hear of none for now. It tries again by itself.
 
-
 ## app.release_too_old
 
 The database belongs to a newer version of the app by now, so this one stops.
