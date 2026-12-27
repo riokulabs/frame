@@ -73,6 +73,9 @@ END`,
     -- Nothing went, for example because a backup holds the table. So the next try may come soon.
     IF is_written THEN
       UPDATE sys_emptied e SET e.month = last_month, e.at = last_at WHERE e.split = of_table AND e.at = now_at;
+      COMMIT;
+    ELSE
+      ROLLBACK;
     END IF;
     RESIGNAL;
   END;
@@ -86,7 +89,11 @@ END`,
     WHERE table_schema = DATABASE() AND table_name = of_table AND partition_name = part) THEN
     EXECUTE IMMEDIATE CONCAT('SELECT EXISTS (SELECT 1 FROM \`', of_table, '\` PARTITION (\`', part, '\`)) INTO @sys_is_full');
     IF @sys_is_full THEN
-      INSERT IGNORE INTO sys_emptied (split, month, at) VALUES (of_table, of_day, '1970-01-01 00:00:00');
+      -- Its own, so that the lock holds from the look to the writing, also for whoever calls this without one.
+      START TRANSACTION;
+      -- Not with IGNORE: that takes a weaker lock on a row that is there, and two at once would hold each other up.
+      INSERT INTO sys_emptied (split, month, at) VALUES (of_table, of_day, '1970-01-01 00:00:00')
+        ON DUPLICATE KEY UPDATE split = of_table;
       SELECT e.month, e.at INTO last_month, last_at FROM sys_emptied e WHERE e.split = of_table FOR UPDATE;
       -- The time after the wait. One from before it would be older than that of the other server.
       SET now_at = UTC_TIMESTAMP(3);
@@ -94,9 +101,10 @@ END`,
       IF last_at > now_at - INTERVAL ${pauseHours} HOUR AND last_at <= now_at THEN
         SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = ${tooSoon.mariadb}, MESSAGE_TEXT = '${tooSoonText}';
       END IF;
-      -- First, because emptying commits what stands before it and gives the lock back.
-      SET is_written = TRUE;
+      -- First, and for good: emptying ends the transaction and gives the lock back.
       UPDATE sys_emptied e SET e.month = next_month - INTERVAL 1 MONTH, e.at = now_at WHERE e.split = of_table;
+      COMMIT;
+      SET is_written = TRUE;
       SET SESSION lock_wait_timeout = 1;
       EXECUTE IMMEDIATE CONCAT('ALTER TABLE \`', of_table, '\` TRUNCATE PARTITION \`', part, '\`');
       SET SESSION lock_wait_timeout = usual_wait;

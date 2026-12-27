@@ -139,7 +139,7 @@ for (const engine of engines) {
 
   test(`${engine}: (S) S-049 one month of a table goes in a night, so a wrong setting does not take a year at once`, async (t) => {
     const database = await madeDatabase(t, engine);
-    const days = [-6, -5, -4].map(month);
+    const days = [-9, -8, -7, -6, -5, -4].map(month);
     for (const [index, day] of days.entries()) {
       await askServer(database, add("sys_commit", day), commit(idOf(index + 1), zoned(`${day} 12:00:00`)));
     }
@@ -156,17 +156,16 @@ for (const engine of engines) {
       await query("COMMIT", []);
     });
     await pool.close();
-    assert.equal(await count(), 3);
+    assert.equal(await count(), 6);
 
-    // Two servers at once, each with another month.
-    assert.deepEqual(
-      (await Promise.all([emptied(days[0]), emptied(days[1])])).toSorted(),
-      [tooSoon, "gone"].toSorted(),
-    );
-    assert.deepEqual([await emptied(days[2]), await count()], [tooSoon, 2]);
+    // Six servers at once, each with another month and without a transaction of its own.
+    const all = await Promise.all(days.map(emptied));
+    assert.deepEqual(all.toSorted(), ["gone", ...Array.from({ length: 5 }, () => tooSoon)].toSorted());
+    const next = days[all.findIndex((said) => said !== "gone")];
+    assert.deepEqual([await emptied(next), await count()], [tooSoon, 5]);
     // Of a clock that was wrong.
     await askServer(database, "UPDATE sys_emptied SET at = '2099-01-01 00:00:00'");
-    assert.deepEqual([await emptied(days[2]), await count()], ["gone", 1]);
+    assert.deepEqual([await emptied(next), await count()], ["gone", 4]);
   });
 
   test(`${engine}: S-049 a run takes old months away only if they are empty, so no history goes with them`, async (t) => {
