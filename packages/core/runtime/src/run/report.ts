@@ -1,7 +1,7 @@
 // What a running app says, in words: its problems, and that it is running (RFC 11 rules 31 and 35, RFC 54).
 import { type EntryProblem, type LoadProblem, type RunProblem, safeText } from "@unpublished/contracts";
 import type { ListenProblem } from "@unpublished/http";
-import { inWords, waitingInWords, warningInWords } from "@unpublished/kernel";
+import { inWords, placeText, waitingInWords, warningInWords } from "@unpublished/kernel";
 import type { CloseProblem } from "../open/open.ts";
 import type { AppProblem, PreparedApp, TypesProblem } from "../prepare/prepare.ts";
 import type { KeyWarning } from "./app-key.ts";
@@ -47,3 +47,25 @@ export function restingInWords(hooks: PreparedApp["resting"]): string {
   });
   return lines.join("");
 }
+
+/** A mail that is not sent, because the app is in development. */
+export interface ShownMail {
+  readonly to: string;
+  readonly subject: string;
+  readonly text: string;
+}
+
+export const mailInWords = ({ to, subject, text }: ShownMail): string =>
+  `Mail to ${safeText(to)}: ${safeText(subject)}\n${text
+    .split("\n")
+    .map((line) => `  ${safeText(line)}\n`)
+    .join("")}`;
+
+/** For the event of a problem, a warning or the reason why the app waits. */
+export const problemEntry = (
+  { code, message, where, fix }: Parameters<typeof waitingInWords>[0],
+  fixOf: FixOf = ownFix,
+) => ({
+  values: { where: where.map(placeText), message, fix: fixOf({ code, fix }) },
+  about: { error: { code, at: "not known" as const } },
+});

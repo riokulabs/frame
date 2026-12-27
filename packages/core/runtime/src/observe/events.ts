@@ -115,10 +115,26 @@ export type EventName = keyof typeof events;
 /** In development alone. A text can hold what somebody typed or let somebody in, so no log takes one. */
 export interface ToldEvent {
   readonly level: LogEvent["level"];
-  readonly values?: Readonly<Record<string, ValueType | "text">>;
+  readonly values?: Readonly<Record<string, ValueType | "text" | "texts">>;
 }
 
 export const windowEvents = {
+  /** What has started, once the app is running. Each once, in this order. A version that is missing or odd is `none`. */
+  "start.app": {
+    level: "info",
+    values: { app: "text", version: "text", framework: "text", mode: ["development", "production"] },
+  },
+  /** `targetLeftOut` is always true: whose database it is stands in no event. */
+  "start.database": {
+    level: "info",
+    values: { engine: ["postgres", "mariadb"], version: "text", targetLeftOut: "boolean" },
+  },
+  "start.plugin": { level: "info", values: { version: "text" } },
+  "start.sign_up_off": { level: "info", values: { setting: ["core.signUp"] } },
+  /** `on` is the action that no plugin brings. Absent if the whole plugin of the hook is missing. */
+  "start.hook_rests": { level: "info", values: { hook: "text", on: "text" } },
+  /** Something that is off unless the app allows it. */
+  "security.allowed": { level: "info", values: { setting: ["core.signUp"] } },
   /** Whoever has `link` gets in. */
   "window.link": { level: "info", values: { link: "text" } },
   /** One request. `request` of the entry is its number, and `caller` who asked. Nothing in it was typed by anybody. */
@@ -137,6 +153,23 @@ export const windowEvents = {
     },
   },
   "app.running": { level: "info", values: { milliseconds: "integer", address: "text" } },
+  /** What is wrong with the app, so it does not start, or something was left undone at its end. The code is in `error`. */
+  "run.problem": { level: "error", values: { where: "texts", message: "text", fix: "text" } },
+  "run.warning": { level: "warn", values: { where: "texts", message: "text", fix: "text" } },
+  /**
+   * The app cannot use its database yet, and tries again. `seconds` counts from the first try, and `serverCode` is that of the
+   * server, never its text. The code is in `error`.
+   */
+  "database.waiting": {
+    level: "warn",
+    values: { serverCode: "text", seconds: "integer", where: "texts", message: "text", fix: "text" },
+  },
+  /** A mail that is not sent in development. Whoever has its text gets in. */
+  "window.mail": { level: "info", values: { to: "text", subject: "text", text: "text" } },
+  /** Somebody asked the running app to stop, while so many requests still ran. */
+  "stop.begun": { level: "info", values: { requests: "integer" } },
+  /** The last event of an app. */
+  "stop.done": { level: "info", values: {} },
   /** One try of a job. `request` is the number of the request that promised it, and `run` that of this try. */
   "job.ended": { level: "info", values: { result: ["done", "again", "failed"], milliseconds: "integer" } },
 } as const satisfies Readonly<Record<string, ToldEvent>>;
@@ -147,9 +180,11 @@ type TypeOf<Type> = Type extends readonly (infer Word)[]
     ? number
     : Type extends "text"
       ? string
-      : Type extends "boolean"
-        ? boolean
-        : never;
+      : Type extends "texts"
+        ? readonly string[]
+        : Type extends "boolean"
+          ? boolean
+          : never;
 /** The values of each event for the window, by their names. */
 export type WindowValues = {
   [Name in keyof typeof windowEvents]: {

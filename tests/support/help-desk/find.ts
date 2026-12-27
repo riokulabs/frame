@@ -2,7 +2,7 @@
 // For trying and for tests only.
 import type { Access, Principal } from "@unpublished/access";
 import { holds, loadedPart, needsOf, type Part, plainOf } from "@unpublished/conditions";
-import { DataError, readQuestion } from "@unpublished/data";
+import { RaisedDataError, readQuestion } from "@unpublished/data";
 import type { Model } from "@unpublished/schema";
 import type { Kept } from "./help-desk.ts";
 import { keyOf, loadedIn, namesIn } from "./loaded.ts";
@@ -22,10 +22,10 @@ export function findIn({ model, ruleOf, everywhere, kept, reader }: Given, input
   );
   const rule = collection && ruleOf([reader], `${collection.name}.read`);
   if (collection === undefined || rule === undefined || rule.never) {
-    throw new DataError("access.denied", "There is no such collection, or you may not read it.");
+    throw new RaisedDataError("access.denied", "There is no such collection, or you may not read it.");
   }
   if (!read.ok) {
-    throw new DataError(
+    throw new RaisedDataError(
       read.code,
       "The question has a mistake.",
       read.faults.map(({ field }) => String(field)),
@@ -41,7 +41,7 @@ export function findIn({ model, ruleOf, everywhere, kept, reader }: Given, input
   const asked = where && plainOf(where, () => ({ or: [] }));
   const isOpen = (part: Part) => "system" in loadedPart(part) || everywhere([reader], collection, loadedPart(part));
   if (asked && !needsOf(asked).fields.every(isOpen)) {
-    throw new DataError("access.field_not_readable", "You may not read a field of this filter everywhere.");
+    throw new RaisedDataError("access.field_not_readable", "You may not read a field of this filter everywhere.");
   }
   const fitting = kept
     .filter((record) => record.collection === collection.name && holds(rule.where, loaded(record), rule.params))

@@ -6,7 +6,7 @@ import { holds } from "@unpublished/conditions";
 import type { CatalogAction } from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
 import type { AnyCollection, Model } from "@unpublished/schema";
-import { DataError, notFound } from "../error.ts";
+import { notFound, RaisedDataError } from "../error.ts";
 import type { Tested } from "./finals.ts";
 import { type Known, loadedOf, recordOf, restrictedFor } from "./known.ts";
 import { loadedFor } from "./loaded.ts";
@@ -204,7 +204,7 @@ async function checkAsked(
   const decision = decide({ rule, reading: "new record", record, after: "no change", fields: [] });
   if (!decision.ok) {
     const isRestricted = decision.code === "access.restricted";
-    throw new DataError(decision.code, (isRestricted && decision.message) || "You may not do this.");
+    throw new RaisedDataError(decision.code, (isRestricted && decision.message) || "You may not do this.");
   }
   const sides = rule.sides.map(({ parts }) => ({
     parts: parts.filter(({ before }) => holds(before, record, rule.params)),

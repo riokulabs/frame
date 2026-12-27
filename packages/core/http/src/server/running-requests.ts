@@ -164,6 +164,10 @@ export class RunningRequests {
     Promise.all([exchange.closed, answered]).then(() => this.#end(request));
   }
 
+  get count(): number {
+    return this.#all.size;
+  }
+
   /** From now on, each answer closes its connection. */
   stopping(): void {
     this.#isStopping = true;

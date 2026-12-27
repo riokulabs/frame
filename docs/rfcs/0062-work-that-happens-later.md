@@ -33,7 +33,7 @@ export const reminders = every("day at 08:00", "invoice.findLate", {
   runsAs: "reminders",
   async run({ data, later }) {
     // `remind` sets `remindedAt` in the change that starts the letter, so nobody gets two.
-    const late = { status: "open", dueOn: lte(today(-7)), remindedAt: empty() };
+    const late = { status: "open", dueOn: lte(today("-7 days")), remindedAt: empty() };
     for await (const invoice of data.invoice.each({ where: late })) later(remind, { invoice: invoice.id });
   },
 });

@@ -12,7 +12,7 @@ import {
 } from "@unpublished/contracts";
 import { leavePage, type Session } from "@unpublished/database";
 import { collectionIn, comparedIn, entriesOf, type Model, nameIn, placeIn } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import { isTooManyRecords } from "./answer-size.ts";
 import { longIncludeOf } from "./include-in-code.ts";
 import { most } from "./limits.ts";
@@ -363,7 +363,7 @@ function withoutLinks<T extends object>(record: T, fields: readonly string[]): T
 }
 
 export const hidden = (fields: readonly string[]) =>
-  new DataError("access.field_denied", "Somebody for whom this runs may not read this field.", fields);
+  new RaisedDataError("access.field_denied", "Somebody for whom this runs may not read this field.", fields);
 
 /** Code that reads one by its name would take a missing value for an empty one. A copy and `JSON.stringify` leave it out. */
 export function withHidden<T extends object>(record: T, fields: readonly string[]): T {

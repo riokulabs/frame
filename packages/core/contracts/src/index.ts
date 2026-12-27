@@ -96,6 +96,7 @@ export {
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
 export { closestName } from "./closest-name.ts";
 export {
+  type AskedMoment,
   all,
   both,
   Comparison,
@@ -125,6 +126,8 @@ export {
 } from "./comparing.ts";
 export {
   type Author,
+  DataError,
+  type DataErrorCode,
   type EachQuestion,
   eachOf,
   type FoundRecord,
@@ -133,6 +136,7 @@ export {
   type HistoryField,
   type HistoryOptions,
   type HistoryPage,
+  madeByFramework,
   type Page,
   type Question,
   type Total,
@@ -186,11 +190,11 @@ export {
   zonedDatetime,
 } from "./define-action.ts";
 export type { Described, DescribedCollection, DescribedField, DescribedRoute, Description } from "./described.ts";
+export { type Duration, type SignedDuration, secondsOf } from "./duration.ts";
 export type { EdgeAnswer, EdgeContext, EdgeRequest, Failure } from "./edge.ts";
 export { fixOf } from "./fix-of.ts";
 export {
   type DueTimes,
-  type Duration,
   type EveryCode,
   type EveryDefinition,
   type EveryInput,
@@ -205,7 +209,6 @@ export {
   type OnDefinition,
   on,
   type RecordEvent,
-  secondsOf,
 } from "./jobs/jobs.ts";
 export type { JsonMistake } from "./json-text.ts";
 export { type AskedChanges, Changes } from "./live/live.ts";
