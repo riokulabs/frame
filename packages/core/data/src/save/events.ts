@@ -2,7 +2,7 @@
 import type { Principal } from "@unpublished/access";
 import type { Json, Ref } from "@unpublished/contracts";
 import { type Collection, nameIn } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import type { RecordChange, WrittenEvent } from "../history/history.ts";
 import { type Current, currentOf } from "./current.ts";
 import { isReadable } from "./links.ts";
@@ -46,7 +46,7 @@ export async function eventsOf(place: Place, done: Done, emitted: readonly Emitt
     if (version === undefined) {
       const why =
         "There is no such record for this event. Code that hides a record and then names it has to read it first.";
-      throw new DataError("data.not_found", why);
+      throw new RaisedDataError("data.not_found", why);
     }
     written.push({ event, record, version, part });
   }

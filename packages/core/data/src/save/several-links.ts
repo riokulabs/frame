@@ -4,7 +4,7 @@ import type { Principal } from "@unpublished/access";
 import type { Ref } from "@unpublished/contracts";
 import { DatabaseError, type Session, type Table } from "@unpublished/database";
 import { type Collection, checkValue, collectionIn, type Field, pointsToSeveral } from "@unpublished/schema";
-import { DataError, notFound } from "../error.ts";
+import { notFound, RaisedDataError } from "../error.ts";
 import { linkTableIn } from "../find/find.ts";
 import type { Filled } from "./content.ts";
 import type { Place } from "./lock.ts";
@@ -143,7 +143,7 @@ export function differenceOf(old: readonly string[], now: readonly string[]) {
 export function checkCount(now: readonly string[], old: readonly string[] | undefined): void {
   const isNoMore = old !== undefined && now.length <= old.length;
   if (now.length > mostLinks && !isNoMore) {
-    throw new DataError("data.too_many_links", `A field points to ${mostLinks} records at most.`);
+    throw new RaisedDataError("data.too_many_links", `A field points to ${mostLinks} records at most.`);
   }
 }
 

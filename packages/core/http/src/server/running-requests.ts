@@ -40,10 +40,34 @@ export class RunningRequest {
   isBrokenOff = false;
   /** Those that succeeded, or have not ended. */
   readonly actions: string[] = [];
+  /** Its caller has left, and its code has not ended. */
+  stillRuns: Promise<unknown> | undefined;
+  readonly #over = Promise.withResolvers<void>();
   #mayHaveActedOutside = false;
 
   constructor(exchange: Exchange) {
     this.exchange = exchange;
+  }
+
+  /** Fulfilled when its code has ended, or when the time that it has for an answer is over, whatever its code still does. */
+  get over(): Promise<void> {
+    return this.#over.promise;
+  }
+
+  /** `leftMs`: how much of its time is left. */
+  ended(leftMs: number): void {
+    const over = () => this.#over.resolve();
+    if (this.stillRuns === undefined) {
+      over();
+      return;
+    }
+    const timer = setTimeout(over, Math.max(0, leftMs)).unref();
+    this.stillRuns
+      .catch(() => {})
+      .then(() => {
+        clearTimeout(timer);
+        over();
+      });
   }
 
   /** For whoever gets no answer of the code any more. Only "busy" says that nothing was begun. */
@@ -87,6 +111,7 @@ export class RunningRequest {
   breakOff(): void {
     const { exchange } = this;
     this.isBrokenOff = true;
+    this.#over.resolve();
     exchange.abort();
     if (exchange.hasBegun) {
       exchange.cut();
@@ -127,13 +152,15 @@ export class RunningRequests {
       exchange.closeAfterAnswer();
     }
     this.#all.add(request);
-    this.#waiting.set(request, performance.now());
+    const began = performance.now();
+    this.#waiting.set(request, began);
     this.#timer ??= setInterval(() => this.#endLate(), Math.ceil(this.#limits.answer / looks)).unref();
     const answered = answer(request).catch(() => {
       if (!request.isBrokenOff) {
         exchange.cut();
       }
     });
+    void answered.then(() => request.ended(began + this.#limits.answer - performance.now()));
     Promise.all([exchange.closed, answered]).then(() => this.#end(request));
   }
 

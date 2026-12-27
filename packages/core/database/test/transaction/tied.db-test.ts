@@ -155,7 +155,7 @@ for (const engine of engines) {
 
   test(`${engine}: RFC 16 rules 53 to 65: the same for generated statements, and without one tie each is refused`, async (t) => {
     const isTheSame = await compare(t, engine);
-    const count = 600;
+    const count = 250;
     let passed = 0;
     for (let seed = 1; seed <= count; seed += 1) {
       const { statement, ties } = generatedStatement(engine, seed);

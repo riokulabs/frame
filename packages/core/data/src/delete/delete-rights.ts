@@ -4,7 +4,7 @@
 import type { Principal } from "@unpublished/access";
 import { whereOf } from "@unpublished/database";
 import { type Collection, type Field, type Model, nameIn } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import { type About, type Removing, tableIn } from "../save/save.ts";
 import { relationsTo, type Taken } from "./reach.ts";
 
@@ -105,7 +105,7 @@ export const mayChangeAll = (
   { from, field }: { readonly from: Collection; readonly field: Field },
 ) => access.wholly(bearers, `${from.name}.read`) && access.wholly(bearers, `${from.name}.update`, field);
 
-const denied = (message: string) => new DataError("access.denied", message);
+const denied = (message: string) => new RaisedDataError("access.denied", message);
 
 /** Every collection that a deletion can reach by `cascade`, and itself only if a relation leads back to it. */
 function cascadeFrom(model: Model, collection: Collection): ReadonlySet<Collection> {
@@ -148,7 +148,10 @@ export async function checkRestrictions(
         { id: "id" },
       );
       if (fitting.length < records.length) {
-        throw new DataError("access.restricted", `A record of ${collection.name} would be ${verb}d too. ${message}`);
+        throw new RaisedDataError(
+          "access.restricted",
+          `A record of ${collection.name} would be ${verb}d too. ${message}`,
+        );
       }
     }
   }

@@ -1,7 +1,7 @@
 // Calls the actions and the addresses of an app, and reads its records, as somebody in one workspace (RFC 33 rules 14 to 16).
 import type { ActionAnswer, ActionFailure, Asker, FoundRecord, Page, Question } from "@unpublished/contracts";
 import { MemberError } from "@unpublished/control-plane";
-import { DataError } from "@unpublished/data";
+import { DataError, RaisedDataError } from "@unpublished/data";
 import type { OpenApp } from "@unpublished/runtime";
 import { callerFor, isAddress, type Reached, type SignedOptions, type TestCaller } from "./caller.ts";
 import { hearIn, type Seen } from "./heard.ts";
@@ -78,7 +78,7 @@ export function workspaceIn(
         const where = { field: "id", op: "eq", value: record };
         const { records } = await ask({ from, where, limit: 1, ...(select && { select }) });
         // The same for one that is hidden, one of another workspace and one that nobody has.
-        return records[0] ?? refuseQuestion(new DataError("data.not_found", "There is no such record."));
+        return records[0] ?? refuseQuestion(new RaisedDataError("data.not_found", "There is no such record."));
       },
       async run(action, input) {
         const answer = await tryRun(action, input);

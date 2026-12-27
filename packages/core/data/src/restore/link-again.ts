@@ -2,7 +2,7 @@
 import { DatabaseError, type Session } from "@unpublished/database";
 import { type Collection, type Field, nameIn, pointsToSeveral } from "@unpublished/schema";
 import { checkLinkBack } from "../delete/delete.ts";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import type { FieldChange, RecordChange } from "../history/history.ts";
 import { type About, addLinks, type Restoring, setLinks, tableIn } from "../save/save.ts";
 import type { Fitted } from "./write-back.ts";
@@ -91,7 +91,7 @@ async function giveBack(
     const isTaken = error instanceof DatabaseError && error.code === "database.unique";
     const names = single.map(({ field }) => nameIn(collection, field));
     throw isTaken
-      ? new DataError("data.conflict", `Another record of ${collection.name} has this link by now.`, names)
+      ? new RaisedDataError("data.conflict", `Another record of ${collection.name} has this link by now.`, names)
       : error;
   });
   for (const { field, target } of links.filter((one) => pointsToSeveral(one.field))) {

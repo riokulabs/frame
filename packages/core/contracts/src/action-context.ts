@@ -3,7 +3,8 @@ import type { RoundingCode } from "./amounts/amounts.ts";
 import type { PluginContext } from "./capabilities.ts";
 import type { Data } from "./data-access.ts";
 import type { Returned, Shapes } from "./define-action.ts";
-import type { Duration, JobDefinition } from "./jobs/jobs.ts";
+import type { Duration } from "./duration.ts";
+import type { JobDefinition } from "./jobs/jobs.ts";
 import type { UseService } from "./services/services.ts";
 import type { Settings } from "./settings.ts";
 

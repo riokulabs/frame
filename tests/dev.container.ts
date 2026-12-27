@@ -70,6 +70,8 @@ test(
     assert.equal(await dev.get(), "save 9");
     assert.equal(dev.text.slice(from).match(/running again/gu)?.length, 1);
     assert.equal(dev.text.match(/\/\.try\//gu)?.length, 1);
+    // What has started is said again only if it is not the same any more.
+    assert.equal(dev.text.match(/, in development$/gmu)?.length, 1);
     await dev.so("the old app has gone", () => dev.living().length === 1);
   },
 );

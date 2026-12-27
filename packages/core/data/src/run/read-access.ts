@@ -2,7 +2,7 @@
 import type { Asker, Principal } from "@unpublished/access";
 import { eachOf, type ReadAccess, type ReadCollection } from "@unpublished/contracts";
 import type { Database, Session } from "@unpublished/database";
-import { type BearersIn, findingIn } from "../find/find.ts";
+import { askedAgain, type BearersIn, findingIn } from "../find/find.ts";
 import { getWith, readableIn, type savesOf } from "../save/save.ts";
 import { historyOf } from "./history-of.ts";
 
@@ -25,7 +25,9 @@ export const readFrom =
     const { name: from } = readableIn(options.model, name);
     const inSession: InSession = (work) => database.read(workspaceId, work);
     if (typeof readers !== "function") {
-      return reading({ ...options, workspaceId, asker, from, bearers: readers, inSession });
+      const own = reading({ ...options, workspaceId, asker, from, bearers: readers, inSession });
+      const find: ReadCollection["find"] = (question, more) => askedAgain(question, () => own.find(question, more));
+      return { ...own, find, each: eachOf(find) };
     }
     const ask = <T>(question: (collection: ReadCollection) => Promise<T>) =>
       inSession(async (session) =>
@@ -37,7 +39,8 @@ export const readFrom =
           }),
         ),
       );
-    const find: ReadCollection["find"] = (...given) => ask((collection) => collection.find(...given));
+    const find: ReadCollection["find"] = (question, more) =>
+      askedAgain(question, () => ask((collection) => collection.find(question, more)));
     return {
       get: (...given) => ask((collection) => collection.get(...given)),
       find,

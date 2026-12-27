@@ -270,7 +270,9 @@ export function serve(
         }
         const ready = open?.clock.ready();
         // Without an answer, `mayBegin` refuses it.
-        return ready === undefined ? asStranger(run) : ready.catch(() => {}).then(() => asStranger(run));
+        return ready === undefined
+          ? asStranger(run, request)
+          : ready.catch(() => {}).then(() => asStranger(run, request));
       }),
     ...ways,
     findRoute: findRouteIn(prepared, open, {

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openPool } from "../../src/connect/connect.ts";
-import { emptyDatabase, engines } from "../support/empty-database.ts";
+import { emptyDatabase, engines, onceOf } from "../support/empty-database.ts";
+
+const once = onceOf(test);
 
 /** What a caller can leave on a connection, beside its number and what is seen of it. */
 const traces = {
@@ -76,22 +78,31 @@ for (const engine of engines) {
         void query("INSERT INTO ticket VALUES (2)", []);
       });
       assert.equal(await saved(), 1);
+    } finally {
+      await pool.close(AbortSignal.timeout(2000));
+    }
+  });
 
+  once(`${engine}: a connection on which a statement still runs is closed, and nobody else gets it`, async (t) => {
+    const pool = await openPool({ ...(await emptyDatabase(t, engine)), max: 1 });
+    const numberNow = async () => {
+      const [row] = await pool.use(async ({ query }) => (await query("SELECT pg_backend_pid() AS number", [])).rows);
+      return Number(row?.["number"]);
+    };
+    try {
       // It cannot be cleaned while a statement still runs, so after 5 seconds it is closed. Until then its
       // place is taken, and with one place whoever waits for 2 seconds hears that.
-      const last = (await seen()).number;
+      const last = await numberNow();
       const began = performance.now();
       await pool.use(async ({ query }) => {
-        if (engine === "postgres") {
-          // Otherwise the server goes on after the connection is gone, and nobody can drop the database.
-          await query("SET client_connection_check_interval = '50ms'", []);
-        }
-        void query(engine === "postgres" ? "SELECT pg_sleep(9)" : "SELECT SLEEP(9)", []).catch(() => {});
+        // Otherwise the server goes on after the connection is gone, and nobody can drop the database.
+        await query("SET client_connection_check_interval = '50ms'", []);
+        void query("SELECT pg_sleep(9)", []).catch(() => {});
       });
       const busy = { name: "DatabaseError", code: "database.busy" };
-      await assert.rejects(seen(), busy);
-      await assert.rejects(seen(), busy);
-      assert.notEqual((await seen()).number, last);
+      await assert.rejects(numberNow(), busy);
+      await assert.rejects(numberNow(), busy);
+      assert.notEqual(await numberNow(), last);
       const ms = performance.now() - began;
       assert.ok(ms > 4900 && ms < 7000, `${ms} ms`);
     } finally {

@@ -3,7 +3,7 @@ import { type Access, type Decision, decide, type Principal, type Rule } from "@
 import { holds, type Loaded, type Plain, type Way } from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import type { Collection } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import type { Filled } from "./content.ts";
 import { askedOf, relatedIn, wholeOf } from "./loaded.ts";
 
@@ -20,7 +20,7 @@ export interface NextRecord extends NewRecord {
 }
 type Rules = Pick<Access, "ruleOf">;
 
-const denied = () => new DataError("access.denied", "You may not do this.");
+const denied = () => new RaisedDataError("access.denied", "You may not do this.");
 
 export interface Creating {
   readonly rule: Rule;
@@ -67,10 +67,10 @@ export const afterRule = (rule: Rule): Rule => ({
 
 export function refusalOf({ code, message, fields = [] }: Extract<Decision, { ok: false }>, filled: readonly Filled[]) {
   if (code !== "access.field_denied") {
-    return code === "access.restricted" ? new DataError(code, message ?? "You may not do this.") : denied();
+    return code === "access.restricted" ? new RaisedDataError(code, message ?? "You may not do this.") : denied();
   }
   const names = filled.filter(({ field }) => fields.includes(field)).map(({ name }) => name);
-  return new DataError(code, "You may not write this field.", names);
+  return new RaisedDataError(code, "You may not write this field.", names);
 }
 
 /**
