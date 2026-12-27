@@ -19,11 +19,19 @@ import { lookAtAll, togetherNow } from "./look.ts";
 import type { ServedDatabase } from "./open.ts";
 import { asStranger, type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
 import type { FailedCode, KnownCause, Reporter } from "./reporter.ts";
-import { inRequest, type NotAwaited, outsideRequests, requestNumber } from "./request-context.ts";
+import {
+  inRequest,
+  type NotAwaited,
+  namesIfUntold,
+  noteTold,
+  outsideRequests,
+  requestNumber,
+} from "./request-context.ts";
 import { beginInLine, beginStream, closeWith, type RunsOn, refusedPlace } from "./request-place.ts";
 import { findRouteIn, type RouteFailure, refusalIn } from "./routes.ts";
 import { type JobReporter, jobRunnerOf, workerOf } from "./run-job.ts";
 
+type RequestOfServer = Parameters<NonNullable<ServerOptions<Asker>["around"]>>[0];
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
 /** Of everybody without the cookie of a sign-in: whoever comes with a token (RFC 39 rule 6). */
 export const byToken =
@@ -105,6 +113,7 @@ export interface AppServer {
 export type ServerReporter = Pick<
   Reporter,
   | "failure"
+  | "refused"
   | "lookFailed"
   | "mail"
   | "notAwaited"
@@ -156,8 +165,17 @@ export function serve(
   const signingIn = signingInOf(prepared, open, entrance, (mail) => reporter.mail(mail));
   const show = errorShower({ ...app, names: namesInModel(prepared.model) });
   /** With the number that stands in the answer, so that a person who has that finds the place. */
-  const failure = (names: FailedCode, error: ShownError, known?: KnownCause, request = requestNumber()) =>
+  const failure = (names: FailedCode, error: ShownError, known?: KnownCause, request = requestNumber()) => {
+    noteTold();
     reporter.failure({ ...names, ...(request !== undefined && { request }) }, error, known);
+  };
+  /** At the end of its answer: the code of one that was broken off can go on for ever. */
+  const tellRefused = ({ number, failure: code }: RequestOfServer) => {
+    const names = namesIfUntold();
+    if (code !== undefined && names !== undefined) {
+      reporter.refused(code, { ...names, request: number });
+    }
+  };
   const failed = (singleton: string, error: ShownError) => failure({ singleton }, error);
   const services = given ?? servicesOf(prepared, { outsideRequests, failed });
   const { ways, runner, reading } = edgesOf(
@@ -212,6 +230,7 @@ export function serve(
     around: (request, run) =>
       inRequest(request, notAwaited, () => {
         closeWith(request.closed);
+        void request.closed.then(() => tellRefused(request));
         const ready = open?.clock.ready();
         // Without an answer, `mayBegin` refuses it.
         return ready === undefined ? asStranger(run) : ready.catch(() => {}).then(() => asStranger(run));

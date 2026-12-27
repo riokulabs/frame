@@ -236,7 +236,7 @@ test("(S) if its code fails or answers with a status from 400 on, nothing of it 
   assert.deepEqual(await all(), { projects: [["Harbor", null]], commits: [] });
   assert.match(
     output.stderr,
-    /The route POST \/projects\/:project\/fail\/:how changes records and returned a Response\.\n(?: {2}Where: .*\n)? {2}Fix: return a value/u,
+    /The route POST \/projects\/:project\/fail\/:how changes records and returned a Response\. It was in the request [0-9a-f]{32}\.\n(?: {2}Where: .*\n)? {2}Fix: return a value/u,
   );
 });
 

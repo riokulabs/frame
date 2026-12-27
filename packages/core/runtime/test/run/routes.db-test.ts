@@ -181,7 +181,7 @@ test("a wrong question in the code of a route is no fault of the caller, and the
   const [route, action] = ["system.unexpected", "action.failed"];
   const [unknown, large] = [
     /input\.invalid \(where\.and\[0\]\.field\)\. It was in the request [0-9a-f]{32}\.\n {2}Where: routes\/questions\.ts:4:37,/u,
-    /data\.query_too_large \(sort\)\.\n {2}Where: routes\/questions\.ts:5:35,/u,
+    /data\.query_too_large \(sort\)\. It was in the request [0-9a-f]{32}\.\n {2}Where: routes\/questions\.ts:5:35,/u,
   ];
   const cases = [
     ["GET", "/ask/unknown", route, "route GET /ask/:how", unknown],
@@ -197,7 +197,7 @@ test("a wrong question in the code of a route is no fault of the caller, and the
       "/some?limit=5000",
       route,
       "route GET /some",
-      /data\.query_too_large \(limit\)\.\n {2}Where: routes\/questions\.ts:/u,
+      /data\.query_too_large \(limit\)\. It was in the request [0-9a-f]{32}\.\n {2}Where: routes\/questions\.ts:/u,
     ],
     // A key can be made of what somebody typed.
     [
@@ -205,7 +205,7 @@ test("a wrong question in the code of a route is no fault of the caller, and the
       "/spreads?key=ana-lee",
       route,
       "route GET /spreads",
-      /input\.invalid \(1 not shown\)\.\n {2}Where: routes\/questions\.ts:/u,
+      /input\.invalid \(1 not shown\)\. It was in the request [0-9a-f]{32}\.\n {2}Where: routes\/questions\.ts:/u,
     ],
   ] as const;
   for (const [method, path, code] of cases) {

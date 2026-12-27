@@ -6,6 +6,7 @@ import type { HttpServer } from "@unpublished/http";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import {
   type ErrorText,
+  failedEvent,
   type Log,
   type LogOptions,
   makeLog,
@@ -100,6 +101,8 @@ export interface Reporter extends JobReporter {
   mustStop(problem: LifeProblem): void;
   /** `known` stands in the text alone. */
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void;
+  /** A request was answered with this code, and nothing was thrown. In production alone. */
+  refused(code: string, whose: FailedCode): void;
   /** Nobody waited for a promise in a request, and it was rejected. */
   notAwaited(entry: NotAwaitedEntry): void;
   /** Code that still runs 30 seconds after the end of its answer. */
@@ -505,6 +508,11 @@ export class TerminalReporter implements Reporter {
     }
   }
 
+  refused(code: string, whose: FailedCode): void {
+    const { name, level } = failedEvent(code);
+    this.#log?.addStated(name, { level }, whose);
+  }
+
   requestsBrokenOff({ requests, actions }: RequestsBrokenOff): void {
     if (this.#log === undefined) {
       this.#errors.write(requestsBrokenOffInWords({ requests, actions }));
@@ -803,6 +811,13 @@ export class ProgramReporter implements Reporter {
     }
     if (this.#hasTarget) {
       this.#log.add("live.look_failed", { error });
+    }
+  }
+
+  refused(code: string, whose: FailedCode): void {
+    if (this.#hasTarget && !isDevelopment(this.#app)) {
+      const { name, level } = failedEvent(code);
+      this.#log.addStated(name, { level }, whose);
     }
   }
 

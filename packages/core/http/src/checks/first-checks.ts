@@ -76,6 +76,8 @@ export type Checked<Asker, Edge extends EdgeAddresses = EdgeAddresses> =
       readonly routed?: undefined;
       readonly signingIn?: undefined;
       readonly answer: OwnAnswer;
+      /** The code, if this answer says no. */
+      readonly failure?: string;
     };
 
 /** What the server knows of this moment. */
@@ -99,12 +101,13 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
   return async (raw: RawRequest, moment: Moment): Promise<Checked<Asker, Edge>> => {
     const begun = early(raw, moment);
     if (begun.answer !== undefined) {
-      return { answer: begun.answer };
+      return begun;
     }
     const { request, maybeStranger } = begun;
     const headers = sites.headersFor(request);
     const failed = (failure: Failure) => ({
       answer: withHeaders(problemOf(withReason(failure, options.whyRefused), { request: moment.number }), headers),
+      failure: failure.code,
     });
 
     const address = signInAddress(request, options.signInAddresses);
@@ -173,7 +176,7 @@ function signInAddress({ path }: ReadRequest, known: readonly string[] = []): st
 }
 
 type Begun =
-  | { readonly answer: OwnAnswer }
+  | { readonly answer: OwnAnswer; readonly failure?: string }
   | {
       readonly answer?: undefined;
       readonly request: ReadRequest;
@@ -191,7 +194,7 @@ function earlyChecks({ sites, tryOut }: Pick<FirstChecks<unknown, EdgeAddresses>
     const read = readRequest(raw);
     if (!read.ok) {
       const failure = { code: read.code, message: `This request cannot be read. Look at: ${read.where}.` };
-      return { answer: problemOf(failure, { request: number }) };
+      return { answer: problemOf(failure, { request: number }), failure: failure.code };
     }
     const { request } = read;
     const visitor = tryOut?.visitorOf(request) ?? "known";
@@ -212,7 +215,10 @@ function earlyChecks({ sites, tryOut }: Pick<FirstChecks<unknown, EdgeAddresses>
     if (maybeStranger && !isRunning) {
       return ready;
     }
-    return isRunning ? { request, maybeStranger } : { answer: problemOf({ code: "system.busy" }, { request: number }) };
+    const busy = { code: "system.busy" };
+    return isRunning
+      ? { request, maybeStranger }
+      : { answer: problemOf(busy, { request: number }), failure: busy.code };
   };
 }
 
