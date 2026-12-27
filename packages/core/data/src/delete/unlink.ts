@@ -5,6 +5,9 @@ import { type About, type Changing, removeLinks, setLinks } from "../save/save.t
 import type { Unlinked } from "./reach.ts";
 import type { WholeRecord } from "./trash.ts";
 
+/** One statement has 60,000 values at most, and each of these links has six. */
+const mostRows = 10_000;
+
 /** `records` has each of them as it stands in its table. Its state may lock it: only the link goes. */
 export async function unlink(
   { session, tables, head, history, seen }: Changing,
@@ -43,8 +46,8 @@ export async function unlink(
   for (const { isSameStep, all } of groups.values()) {
     await takeAway({ session, tables }, all, { isSameStep, updated });
   }
-  if (lost.length > 0) {
-    await session.run(session.build.insertInto("sys_trash_link").values(lost));
+  for (let from = 0; from < lost.length; from += mostRows) {
+    await session.run(session.build.insertInto("sys_trash_link").values(lost.slice(from, from + mostRows)));
   }
 }
 

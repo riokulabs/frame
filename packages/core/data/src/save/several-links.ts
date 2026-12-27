@@ -174,6 +174,24 @@ export async function linksOfAll(
   return all;
 }
 
+/** How many these records have together. The server stops at `most`. */
+export async function countLinks(
+  { build, rows, workspaceId }: Session,
+  tables: readonly Table[],
+  { collection, field, ids }: Holders,
+  most: number,
+): Promise<number> {
+  const links = build
+    .selectFrom(`${linkTableIn(tables, { holder: collection, field }).name} as t`)
+    .select("t.record")
+    .where("t.workspace_id", "=", workspaceId)
+    .where("t.record", "in", ids)
+    .limit(most);
+  const query = build.selectFrom(links.as("links")).select(({ fn }) => fn.countAll().as("count"));
+  const [row] = await rows(query, { count: "integer" });
+  return Number(row?.["count"]);
+}
+
 export async function linksIn(
   session: Session,
   tables: readonly Table[],

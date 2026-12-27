@@ -177,3 +177,16 @@ test(`${engine}: a service that was deleted before it had such a field comes bac
   const [entry] = (await look(as("all"), "service", idOf(501))).entries;
   assert.deepEqual([entry?.kind, entry?.fields], ["restore", []]);
 });
+
+test(`${engine}: a team takes its devices out of many services, and they all come back into each`, async (t) => {
+  const { add, devices, services, remove, restore, standing } = await linkedDesk(t);
+  await add(acme, [{ collection: "team", id: idOf(901) }]);
+  // More links than one statement can save.
+  const own = range(1, 25);
+  await devices(own, { team: idOf(901) });
+  await services(range(1001, 450), own);
+  await remove("team", 901);
+  assert.deepEqual([await standing(1001), await standing(1450)], Array(2).fill([[], 2, 1]));
+  await restore("team", 901);
+  assert.deepEqual([await standing(1001), await standing(1450)], Array(2).fill([own, 3, 1]));
+});
