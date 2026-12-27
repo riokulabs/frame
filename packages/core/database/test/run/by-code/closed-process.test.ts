@@ -13,6 +13,7 @@ const quick: CodeLimits = {
   recordMs: 1500,
   mostRecords: 1000,
   mostBytes: 8_000_000,
+  memoryBytes: 512_000_000,
   groupsOfProcess: 50,
 };
 const withChange = (change: string, before = "") => `import { changeRecords } from "@unpublished/sdk";
@@ -150,4 +151,17 @@ test("texts of 1 MB in 20 records come back, each at its record", async () => {
     results?.map((one) => ("values" in one ? one.values["fullName"] : one)),
     given.map(({ first }) => `${first}1000000`),
   );
+});
+
+test("a record for which the code takes too much memory is left, and the others are done", async () => {
+  const change = `change({ first }: any) {
+    const kept: unknown[] = [];
+    while (first === "large" && kept.length < 50) { kept.push(Buffer.alloc(20_000_000, 1)); }
+    return { fullName: first };
+  }`;
+  const { results } = await workedOut(withChange(change), [{ first: "Ana" }, { first: "large" }, { first: "Kim" }], {
+    ...quick,
+    memoryBytes: 300_000_000,
+  });
+  assert.deepEqual(results, [{ values: { fullName: "Ana" } }, { left: "no answer" }, { values: { fullName: "Kim" } }]);
 });

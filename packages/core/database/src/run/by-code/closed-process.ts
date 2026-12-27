@@ -1,6 +1,7 @@
 // Runs the code of a migration in a process of its own, which reaches no file, no network and no password.
 import { type ChildProcess, spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -25,12 +26,14 @@ export interface CodeLimits {
   readonly recordMs: number;
   readonly mostRecords: number;
   readonly mostBytes: number;
+  /** Of the whole process. The limit of Node.js holds for its heap alone, and a `Buffer` lies outside of that. */
+  readonly memoryBytes: number;
   /** Each loading of the file keeps some memory. */
   readonly groupsOfProcess: number;
 }
 const usual: CodeLimits = {
   ...{ groupMs: 30_000, recordMs: 1000 },
-  ...{ mostRecords: 1000, mostBytes: 8_000_000, groupsOfProcess: 5000 },
+  ...{ mostRecords: 1000, mostBytes: 8_000_000, memoryBytes: 512_000_000, groupsOfProcess: 5000 },
 };
 const mostSilent = 100;
 
@@ -99,7 +102,7 @@ class Running {
   }
 
   async ask(question: ChildQuestion, patience: number): Promise<ChildAnswer | undefined> {
-    this.#child ??= new ClosedChild(this.#code.text);
+    this.#child ??= new ClosedChild(this.#code.text, this.#limits.memoryBytes);
     const child = this.#child;
     const answer = await child.ask(question, patience);
     this.#hasPrinted ||= child.hasPrinted;
@@ -235,6 +238,13 @@ export function groupsOf(
   return group.length > 0 ? [...groups, group] : groups;
 }
 
+const lookMs = 50;
+/** What the process has in memory now. Only Linux says so in a file, so elsewhere only the limit of the heap holds. */
+async function memoryOf(pid: number | undefined): Promise<number> {
+  const status = await readFile(`/proc/${pid}/status`, "utf8").catch(() => "");
+  return Number(/^VmRSS:\s+(\d+) kB$/mu.exec(status)?.[1] ?? 0) * 1024;
+}
+
 /** The most that an answer can be: each text of a group can come back, and longer than it was. */
 const mostAnswer = 64_000_000;
 
@@ -242,13 +252,15 @@ class ClosedChild {
   hasPrinted = false;
   readonly #folder: CodeFolder;
   readonly #child: ChildProcess;
+  readonly #memoryBytes: number;
   readonly #input: Writable;
   #heard: Buffer[] = [];
   #size = 0;
   #waiting: ((answer: ChildAnswer | undefined) => void) | undefined;
   #isOver = false;
 
-  constructor(code: string) {
+  constructor(code: string, memoryBytes: number) {
+    this.#memoryBytes = memoryBytes;
     const main = realpathSync(fileURLToPath(new URL(`./code-child${extname(import.meta.url)}`, import.meta.url)));
     this.#folder = codeFolder(code);
     const { path, contracts, code: file } = this.#folder;
@@ -286,11 +298,17 @@ class ClosedChild {
     const { promise, resolve } = Promise.withResolvers<ChildAnswer | undefined>();
     this.#waiting = resolve;
     const timer = setTimeout(() => this.end(), patience);
+    const look = setInterval(async () => {
+      if ((await memoryOf(this.#child.pid)) > this.#memoryBytes) {
+        this.end();
+      }
+    }, lookMs);
     this.#send(question);
     try {
       return await promise;
     } finally {
       clearTimeout(timer);
+      clearInterval(look);
       this.#waiting = undefined;
     }
   }
