@@ -136,10 +136,11 @@ const drivers = {
 const questions = {
   postgres:
     "SELECT current_setting('server_version_num') AS version, current_setting('server_version') AS shown, current_setting('server_encoding') AS encoding",
-  // Without a cluster there is no such row, or it says 0.
-  mariadb: `SELECT VERSION() AS version, (SELECT VARIABLE_VALUE FROM information_schema.GLOBAL_STATUS
-    WHERE VARIABLE_NAME = 'WSREP_CLUSTER_SIZE') AS members`,
+  mariadb: "SELECT VERSION() AS version",
 };
+/** Only for a server that has passed the check: MySQL has no such table. Without a cluster there is no row, or it says 0. */
+const membersQuestion =
+  "SELECT VARIABLE_VALUE AS members FROM information_schema.GLOBAL_STATUS WHERE VARIABLE_NAME = 'WSREP_CLUSTER_SIZE'";
 
 /** Why this server cannot be used, from what it says about itself. */
 export function checkServer(engine: Engine, server: { version: string; encoding?: string }): DatabaseError | undefined {
@@ -246,12 +247,13 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
   const greet = async () => {
     await unlessBroken(line);
     const [server] = (await query(questions[options.engine], [])).rows;
-    const { version, shown = version, encoding, members = 0 } = server ?? {};
+    const { version, shown = version, encoding } = server ?? {};
     const problem = checkServer(options.engine, { version: String(version), encoding: String(encoding) });
     if (problem !== undefined) {
       throw problem;
     }
-    options.hearsVersion?.(String(shown), Number(members) > 0);
+    const [cluster] = options.engine === "mariadb" ? (await query(membersQuestion, [])).rows : [];
+    options.hearsVersion?.(String(shown), Number(cluster?.["members"] ?? 0) > 0);
   };
   return { connection, ready: greet() };
 }

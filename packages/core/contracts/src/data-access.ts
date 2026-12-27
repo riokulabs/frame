@@ -212,7 +212,11 @@ interface ReadFields<E extends Entry> extends Pick<Finding, "history"> {
 interface Fields<E extends Entry> extends ReadFields<E> {
   get<Name extends FieldOf<E> = FieldOf<E>, const Include extends Including<E> = None>(
     id: string,
-    options?: { readonly select?: readonly Name[]; readonly lock?: boolean; readonly include?: Exactly<E, Include> },
+    options?: {
+      readonly select?: readonly Name[];
+      readonly lock?: boolean;
+      readonly include?: Exactly<E, Include>;
+    } & StrongOption,
   ): Promise<With<E, Name, Include> & Pick<Marks, "moreHidden">>;
   create(values: E["create"] & { readonly id?: string }): Promise<{ readonly id: string; readonly version: number }>;
   update(id: string, values: E["update"], seen?: Seen): Promise<{ readonly version: number }>;
