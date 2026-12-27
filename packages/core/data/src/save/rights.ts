@@ -121,7 +121,7 @@ export function readsAlways(
 export const loadedIn = (record: NextRecord, rule: Rule): Loaded | undefined =>
   isInMemory(record, wholeOf(rule)) ? loadedNext(record, rule, new Map()) : undefined;
 
-/** A relation of the record that has a value. */
+/** A relation of the record that has a value. Of a field with several links, one that somebody named. */
 export interface Link {
   readonly name: string;
   readonly field: Ref;
@@ -134,7 +134,7 @@ export type Answers = Map<string, boolean>;
 
 export const linksOf = ({ filled }: NewRecord): Link[] =>
   filled.flatMap(({ name, field, value, isGiven }) =>
-    field.type === "relation" && value !== null
+    field.type === "relation" && !("many" in field) && value !== null
       ? [{ name, field, target: field.target, id: String(value), isGiven }]
       : [],
   );

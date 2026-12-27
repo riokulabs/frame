@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "col_booking",
+  "name": "booking",
+  "plural": "bookings",
+  "scope": "workspace",
+  "takes": [{ "id": "tak_booking_tent", "thing": "tent", "during": "period", "after": 120 }],
+  "fields": [
+    {
+      "id": "fld_booking_tent",
+      "name": "tent",
+      "type": "relation",
+      "target": "tent",
+      "required": true,
+      "onDelete": "restrict",
+      "personal": false
+    },
+    { "id": "fld_booking_period", "name": "period", "type": "period", "required": true, "personal": false },
+    {
+      "id": "fld_booking_status",
+      "name": "status",
+      "type": "state",
+      "personal": false,
+      "initial": "booked",
+      "states": [
+        { "id": "st_booked", "name": "booked", "category": "active" },
+        { "id": "st_returned", "name": "returned", "category": "done" },
+        { "id": "st_canceled", "name": "canceled", "category": "canceled" }
+      ],
+      "transitions": [
+        { "action": "finish", "from": ["booked"], "to": "returned" },
+        { "action": "cancel", "from": ["booked"], "to": "canceled" }
+      ]
+    }
+  ]
+}

@@ -25,6 +25,7 @@ export {
   type Change,
   type ChangePart,
   type CommitHead,
+  checkSeveral,
   DataError,
   type Emitted,
   type FillPlace,

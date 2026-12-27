@@ -9,9 +9,11 @@ import type { Finals } from "./finals.ts";
 import { get } from "./get.ts";
 import { checkLinks, loadedWithLinks } from "./links.ts";
 import type { Place } from "./lock.ts";
+import type { LookedUp } from "./looked-up.ts";
 import { contentHash, isSame, isUsed, noteMade } from "./made.ts";
 import { checkCreate, type NewRecord, readsAlways, rightBy } from "./rights.ts";
 import type { CommitHead } from "./save.ts";
+import { checkCount, pointsToSeveral, withLinks, writeLinks } from "./several-links.ts";
 import { idTaken, writeNew } from "./write.ts";
 
 export interface Creation extends Omit<Place, "catalog"> {
@@ -23,6 +25,7 @@ export interface Creation extends Omit<Place, "catalog"> {
   readonly bearers: readonly Principal[];
   readonly collection: Collection;
   readonly finals: Finals;
+  readonly lookedUp: LookedUp;
 }
 
 /** What the same caller has made before with the same content, as it is now (rule 28). */
@@ -36,10 +39,11 @@ export type Created = { readonly record: NewRecord } | { readonly repeated: Repe
 export async function create(creation: Creation, given: RecordValues): Promise<Created> {
   const { access, tables, session, head, part, bearers, collection } = creation;
   const creating = rightBy(access, bearers, `${collection.name}.create`, part);
-  const { id: chosen, filled } = contentOf(collection, given, {
+  const { id: chosen, filled: content } = contentOf(collection, given, {
     isFromCode: creating.declared,
     isReadable: readsAlways(access, bearers, collection),
   });
+  const filled = await withLinks(creation, bearers, content, () => []);
   const hash = chosen && contentHash(collection, chosen, given, filled);
   const isTaken = chosen !== undefined && (await isUsed(session, chosen));
   // Before the rights to what it points to: they can have changed since it was made.
@@ -51,13 +55,20 @@ export async function create(creation: Creation, given: RecordValues): Promise<C
   const [at, by] = [head.now, head.member ?? null];
   const system = { id, version: 1, createdAt: at, createdBy: by, updatedAt: at, updatedBy: by };
   const checked: NewRecord = { collection, id, system, filled };
-  await checkLinks(creation, bearers, checked);
+  await checkLinks(creation, bearers, checked, (one) => creation.lookedUp.has(creation, one));
   checkCreate(creating, checked, await loadedWithLinks(creation, bearers, checked, creating.rule));
   if (isTaken) {
     throw idTaken();
   }
+  const several = filled.filter(({ field }) => pointsToSeveral(field));
+  for (const { value } of several) {
+    checkCount(value as readonly string[], undefined);
+  }
   const record = { ...checked, filled: await counted(session, collection, filled) };
   await writeNew(session, tables, record, chosen !== undefined);
+  for (const one of several) {
+    await writeLinks(session, tables, record, one, { gone: [], come: one.value as readonly string[] });
+  }
   if (hash !== undefined) {
     await noteMade(session, head, record, hash);
   }

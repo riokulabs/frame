@@ -13,7 +13,7 @@ async function at(time: string) {
     .map(({ to, text }) => `${to}: ${text}`)
     .toSorted();
 }
-const letter = (amount: string, to = "port@example.com") => `${to}: Please pay the invoice for Harbor: ${amount} EUR.`;
+const letter = (amount: string, to = "port@example.com") => `${to}: Please pay the invoice for Harbor: €${amount}.`;
 
 test("each invoice that is open seven days after it was due has one letter, in its own company, also if it is late by more", async () => {
   const [acme, birch] = [await app.workspace(), await app.workspace()];
@@ -28,11 +28,11 @@ test("each invoice that is open seven days after it was due has one letter, in i
 
   assert.deepEqual(await at("2026-01-07T08:00:00Z"), []);
   assert.deepEqual(await at("2026-01-08T07:59:59Z"), []);
-  assert.deepEqual(await at("2026-01-08T08:00:00Z"), [letter("50.0000", "bridge@example.com"), letter("20.0000")]);
+  assert.deepEqual(await at("2026-01-08T08:00:00Z"), [letter("50.00", "bridge@example.com"), letter("20.00")]);
   assert.deepEqual(await at("2026-01-08T23:00:00Z"), []);
   await harbor.sent("60.00", "2025-12-01");
   // No server ran for three mornings.
-  assert.deepEqual(await at("2026-01-12T12:00:00Z"), [letter("40.0000"), letter("60.0000")]);
+  assert.deepEqual(await at("2026-01-12T12:00:00Z"), [letter("40.00"), letter("60.00")]);
   assert.deepEqual(await at("2026-02-12T08:00:00Z"), []);
 });
 
@@ -48,7 +48,7 @@ test("whoever pays while nobody takes our mail is not reminded any more", async 
   );
   await tellPaid(company, "evt_1", invoice);
   box.isDown = false;
-  const thanks = "port@example.com: Thank you for paying the invoice for Harbor: 20.0000 EUR.";
+  const thanks = "port@example.com: Thank you for paying the invoice for Harbor: €20.00.";
   assert.deepEqual(await at("2026-02-14T12:00:00Z"), [thanks]);
 });
 

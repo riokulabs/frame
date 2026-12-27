@@ -6,7 +6,7 @@ import type { RecordChange, WrittenEvent } from "../history/history.ts";
 import { currentOf } from "./current.ts";
 import { isReadable } from "./links.ts";
 import type { Place } from "./lock.ts";
-import { collectionIn, isId, tableIn } from "./places.ts";
+import { collectionIn, isId } from "./places.ts";
 import { inReach } from "./reach.ts";
 import type { Emitted } from "./save.ts";
 
@@ -67,14 +67,15 @@ async function versionOfLost(
   ) {
     return undefined;
   }
-  const now = await currentOf(place, tableIn(place.tables, collection), id, collection.fields);
+  const now = await currentOf(place, collection, id);
   if (now === undefined) {
     return undefined;
   }
   const filled = collection.fields.map((field) => {
     const changes = own.flatMap(({ fields }) => fields);
     const change = changes.find((change) => change.field.owner === field.owner && change.field.id === field.id);
-    const value = change === undefined ? (now.values.get(field) ?? null) : change.old;
+    // Of several links, the entry has only those that went, and no rule asks for them.
+    const value = change === undefined || change.links ? (now.values.get(field) ?? null) : change.old;
     return { name: nameIn(collection, field), field, value, isGiven: false };
   });
   const { createdAt, createdBy, version } = now;

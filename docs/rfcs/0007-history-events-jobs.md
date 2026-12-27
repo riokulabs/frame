@@ -12,7 +12,6 @@ flowchart LR
   R --> F["Feed<br/>position 48211"]
   F --> J["Job: csat.send-survey<br/>waits 2 hours, then sends email"]
   F --> W["Webhooks"]
-  F --> L["Live updates"]
 ```
 
 ## What one save writes
@@ -57,7 +56,7 @@ The feed position is given after the commit on purpose. A number taken earlier c
 
 It carries names of changed fields, not values. The receiver reads the ticket again, and access rules apply to that read. The `com.example` prefix comes from `eventPrefix` in the app's configuration.
 
-Three things read this one feed: subscriptions, webhooks and live updates. They cannot disagree about what happened.
+Webhooks read this feed. Subscriptions run with the change ([RFC 62](./0062-work-that-happens-later.md)), and live updates look at the history ([RFC 68](./0068-live-updates.md)). All of them come from the same commit record, so they cannot disagree about what happened.
 
 ## Running twice
 

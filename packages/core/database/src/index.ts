@@ -35,6 +35,7 @@ export {
   type TakenBack,
   type TakenJob,
 } from "./jobs/jobs.ts";
+export { type ChangesAsked, changesSince, type SavedChange } from "./live/live.ts";
 export {
   type Adopted,
   type Answers,
