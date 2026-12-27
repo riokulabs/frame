@@ -181,10 +181,3 @@ Plugins are trusted code. These limits catch mistakes, not attacks.
 ## Open
 
 - Should a plugin be able to declare that its inside hook is optional, so its failure does not stop the action? The rule today is no. `csat` is a fair argument for yes: a survey fault should not stop anyone closing a ticket. One answer is to create the survey in the subscription instead, which costs a short delay.
-
-## Changes
-
-- 2026-12-22: the score stays in `csat.survey`, because the test of managed fields failed (DAT-46, ADR 3). The added field is now `skip`.
-- 2026-12-22: the example resolves and has the types it uses: `core.jobs` is gone, since what the core supplies is no capability to ask for, and the contract is imported.
-- 2026-12-22: the manifest has the form of RFC 9, and says which of its parts are still refused. The error has the form of RFC 8.
-- 2026-12-25, by RFC 59: actions and hooks stand in one list, `contributes`. The example has the form of `data` of today.

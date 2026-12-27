@@ -12,7 +12,16 @@ export interface RouteMember<Asker> {
   /** For links. */
   readonly name?: string;
   readonly asker: Asker;
+  /**
+   * Looks up anew who asks, with the sign-in or the token of this request, for an answer that lasts. It changes nothing, and
+   * makes no sign-in longer. Absent on an open route.
+   */
+  readonly now?: AskerNow<Asker>;
 }
+/** The way of `memberOf` belongs to one request, and this one may be over for the database. */
+export type AskerNow<Asker> = (
+  memberOf: RouteCall<Asker>["memberOf"],
+) => Promise<{ readonly member: RouteMember<Asker> } | { readonly failure: Failure }>;
 /** What came behind the address. */
 export interface RouteRequest extends ReceivedRequest, Pick<EdgeRequest, "query"> {
   /** What stands in `Idempotency-Key`, without its quotes. An empty text is none that counts, and gets a refusal. */
@@ -166,7 +175,7 @@ const memberIn = <Asker>({
 }: Extract<MeantWorkspace<Asker>, { readonly ok: true }>): RouteMember<Asker> => member;
 
 async function inWorkspace<Asker>(
-  { request, headers, failed, meantWorkspace, namedWorkspace, links }: RouteChecks<Asker>,
+  { request, headers, failed, meantWorkspace, whoIs, namedWorkspace, links }: RouteChecks<Asker>,
   call: RouteCall<Asker>,
   who: Known<Asker>,
 ): Promise<Checked<Asker>> {
@@ -177,7 +186,15 @@ async function inWorkspace<Asker>(
       return failed({ code: meant.code });
     }
     isPassed = true;
-    return { routed: { request, call, member: memberIn(meant), headers, namedWorkspace, links } };
+    const askerNow: AskerNow<Asker> = async (memberOf) => {
+      const again = await whoIs();
+      if (again.kind === "nobody") {
+        return { failure: { code: again.code } };
+      }
+      const now = await meantWorkspace(again, memberOf);
+      return now.ok ? { member: memberIn(now) } : { failure: { code: now.code } };
+    };
+    return { routed: { request, call, member: { ...memberIn(meant), now: askerNow }, headers, namedWorkspace, links } };
   } finally {
     if (!isPassed) {
       call.end("answered");

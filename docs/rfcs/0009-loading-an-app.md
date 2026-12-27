@@ -55,7 +55,7 @@ error app.invalid_config
    passed over.
 4. For text that is not JSON, the error also names the line and the column of the first character with which it cannot be JSON any more. Both count from 1, in Unicode
    characters. It shows nothing of the text, so the message of `JSON.parse` is not passed on.
-5. The file holds an object. Its names are `app`, `plugins`, `providers`, `settings` (RFC 10), `mayWrite` (RFC 14), `mayUse` (RFC 22), `mayHold` (RFC 13), `mayOpen` (RFC 59), `logs` (RFC 30) and `$schema`, and no others.
+5. The file holds an object. Its names are `app`, `plugins`, `providers`, `settings` (RFC 10), `mayWrite` (RFC 14), `mayUse` (RFC 22), `mayHold` (RFC 13), `mayOpen` (RFC 59) and `$schema`, and no others.
 6. `app` and `plugins` are required.
 7. `app` is a text of 1 to 100 Unicode characters.
 8. `plugins` is a list of package names. It may be empty.
@@ -249,22 +249,3 @@ Small packages in a temporary folder. Each writes a file when it is loaded, so a
 | S-011.5  | 17, 45 to 48       | A name in the configuration, a key, a service name and an error, each with a line break, an escape character and U+200B. `throw null`, `throw "x"`, and an object whose `message` throws                                                                                                                                                                                                                        |
 
 A test with 50 plugins has to show how long an app takes to load (Q-FND-6). It is no part of `check`.
-
-## Changes
-
-- 2026-12-22, by RFC 10: rule 5 gets `settings` in the configuration, and rule 39 gets it in the manifest. `loadApp` also takes the environment.
-- 2026-12-22, by RFC 11: rule 38 gets `start` and `stop`; the texts of rule 32 also show the place of an error and its causes (RFC 11 rules 26 to 29); a signal while a
-  plugin is loaded is not taken for the plugin's doing (rule 34); `plugins` of a `LoadedApp` stands in the start order and has the code.
-- 2026-12-22, by RFC 12: `loadApp` also takes `config` and `only`. With `only`, an app is loaded in part, for checks alone, and rule 37 holds only for the plugins that are loaded.
-- 2026-12-22, by RFC 13: rule 39 gets `schema`, the names of the collections that a plugin brings.
-- 2026-12-22, by RFC 14: rule 5 gets `mayWrite`, the collections of others that a plugin may write.
-- 2026-12-23, by RFC 15: after the keys are checked, the app is compared with its lock file. Without one, it is not loaded. A check (RFC 12) needs none. `loadApp` gets four more codes for that, three of which it gives.
-- 2026-12-23, by RFC 20: rules 38 and 39 get `actions`, and both sides are compared by name. `loadApp` also takes `read` and `required`. The part up to the lock file is `readApp`. The rules for loading a file also hold for the app's own code.
-- 2026-12-23, rule 37: a missing or unusable service gives `plugin.manifest_mismatch`, as every other difference between the code and its manifest does.
-- 2026-12-23, by RFC 30: rule 5 and the manifest get `logs`.
-- 2026-12-23, the fixes of `plugin.load_failed` and `plugin.manifest_mismatch` speak to the author too: most plugins are first written by whoever writes the app.
-- 2026-12-23, by RFC 13 and 22: rule 5 gets `mayUse` and `mayHold`.
-- 2026-12-23, rule 3: the configuration has the same limit as the manifests (RFC 8 rule 11), but may be a link.
-- 2026-12-23, by RFC 33: the manifest may have `samples`, a path as in rule 22, and `databases`, a list of `postgres` and `mariadb` with at least one.
-- 2026-12-23, rule 19: a key has at most 64 characters. Names made from it stand in columns with a limit, and the first record would have failed there.
-- 2026-12-25, by RFC 59: rule 5 gets `mayOpen`.

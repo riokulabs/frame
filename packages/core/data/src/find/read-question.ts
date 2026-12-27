@@ -6,14 +6,16 @@ import {
   type ConditionFault,
   collectionIn,
   entriesOf,
+  includableIn,
   itemsOf,
+  type LinkField,
   type Model,
   placeIn,
-  relationsOf,
 } from "@unpublished/schema";
 import { expectedField, expectedKey, expectedOrder, expectedRelation, orLeaveOut, placeOf } from "./expected.ts";
 import { most, tooLarge, tooMuch, usualLimit } from "./limits.ts";
 import { namesIn, refOf, type SortPart, sortPart } from "./names.ts";
+import { linkNames } from "./several-links.ts";
 import { type Asked, askedNow, readFilter } from "./times.ts";
 
 export interface Included {
@@ -21,6 +23,8 @@ export interface Included {
   readonly relation: Way;
   /** It leads to at most one record. */
   readonly isSingle: boolean;
+  /** It goes through a field with several links, on this side or on the other. */
+  readonly links?: LinkField;
   readonly question: ReadQuestion;
 }
 export interface ReadQuestion {
@@ -30,7 +34,8 @@ export interface ReadQuestion {
   readonly select?: readonly Part[];
   readonly include: readonly Included[];
   readonly sort: readonly SortPart[];
-  readonly limit: number;
+  /** Absent only if the list is complete. */
+  readonly limit?: number;
   readonly after?: string;
   readonly offset?: number;
   readonly count?: "capped" | "exact";
@@ -47,6 +52,13 @@ export type QuestionRead =
       readonly collection?: Ref;
     };
 
+interface HowToRead {
+  /** `select` takes a field with several links. In a list, such a field belongs under `include`, which can have a limit. */
+  readonly takesSeveral: boolean;
+  /** A list without a limit is not cut. */
+  readonly isComplete: boolean;
+}
+
 const mostFaults = 20;
 
 const ofOne = ["select", "include"];
@@ -54,8 +66,13 @@ const ofSeveral = ["where", ...ofOne, "sort", "limit"];
 const ofQuestion = ["from", ...ofSeveral, "after", "offset", "count", "strong"];
 
 /** All faults at once. They name what there is only in the collection that is asked, and never show a value. */
-export function readQuestion(model: Model, input: unknown, asked: Asked = askedNow()): QuestionRead {
-  const reading = new Reading(model, asked);
+export function readQuestion(
+  model: Model,
+  input: unknown,
+  asked: Asked = askedNow(),
+  how: Partial<HowToRead> = {},
+): QuestionRead {
+  const reading = new Reading(model, asked, { takesSeveral: false, isComplete: false, ...how });
   const given = entriesOf(input);
   if (given === undefined) {
     reading.refuse("", 'Expected: an object with "from", and what to find there.');
@@ -90,13 +107,15 @@ const mostRefused = mostFaults + 1;
 class Reading {
   readonly #model: Model;
   readonly #asked: Asked;
+  readonly #how: HowToRead;
   readonly faults: ConditionFault[] = [];
   /** Whether a condition has faults that it does not name. */
   #hasMore = false;
 
-  constructor(model: Model, asked: Asked) {
+  constructor(model: Model, asked: Asked, how: HowToRead) {
     this.#model = model;
     this.#asked = asked;
+    this.#how = how;
   }
 
   refuse(place: string, message: string): undefined {
@@ -179,6 +198,12 @@ class Reading {
     for (const at of wrong.slice(0, mostRefused)) {
       this.refuse(`${there}[${at}]`, expectedField(collection, level > 0));
     }
+    const listed = this.#how.takesSeveral && level === 0 ? [] : linkNames(collection);
+    for (const [at, name] of names.entries()) {
+      if (listed.includes(name as string)) {
+        this.refuse(`${there}[${at}]`, 'It holds several links. Name it under "include", which has a limit.');
+      }
+    }
     return [...new Set(names)].flatMap((name) => parts.get(name as string)?.part ?? []);
   }
 
@@ -200,7 +225,7 @@ class Reading {
     if (collection === undefined) {
       return [];
     }
-    const relations = new Map(relationsOf(this.#model, collection).map((one) => [one.name, one]));
+    const relations = new Map(includableIn(this.#model, collection).map((one) => [one.name, one]));
     const unknown = [...entries.keys()].filter((name) => !relations.has(name));
     const unnamed = new Set(unknown.slice(mostRefused));
     const read = [...entries].filter(([name]) => !unnamed.has(name));
@@ -213,12 +238,12 @@ class Reading {
       if (inner === undefined) {
         return this.refuse(at, "Expected: an object. An empty one brings all fields.") ?? [];
       }
-      const { isSingle, part } = relation;
+      const { isSingle, part, links } = relation;
       const question = this.question(inner, {
         ...{ collection: collectionIn(this.#model, relation.collection), place: at, level: level + 1 },
         allowed: isSingle ? ofOne : ofSeveral,
       });
-      return question === undefined ? [] : [{ name, relation: part, isSingle, question }];
+      return question === undefined ? [] : [{ name, relation: part, isSingle, question, ...(links && { links }) }];
     });
   }
 
@@ -261,23 +286,24 @@ class Reading {
 
   /** Which part of the list, and what is said about the whole of it. */
   #pages(given: Given, place: string): Pick<ReadQuestion, "limit" | "after" | "offset" | "count" | "strong"> {
-    const limit = this.#whole(given.get("limit"), 1, placeIn(place, "limit"), ` to ${most.limit}`);
-    if (limit !== undefined && limit > most.limit) {
-      this.#tooLarge(placeIn(place, "limit"), "", { most: most.limit, found: limit });
+    const own = this.#whole(given.get("limit"), 1, placeIn(place, "limit"), ` to ${most.limit}`);
+    if (own !== undefined && own > most.limit) {
+      this.#tooLarge(placeIn(place, "limit"), "", { most: most.limit, found: own });
     }
+    const limit = own ?? (this.#how.isComplete ? undefined : usualLimit);
     const after = this.#one(given.get("after"), isText, "after", "the mark that came with the page before");
     const offset = this.#whole(given.get("offset"), 0, "offset");
     if (given.has("after") && given.has("offset")) {
       this.refuse("offset", 'It cannot stand beside "after".');
     }
-    const last = (offset ?? 0) + (limit ?? usualLimit);
+    const last = (offset ?? 0) + (limit ?? 0);
     if (offset !== undefined && last > most.records) {
       this.#tooLarge("offset", ' together with "limit"', { most: most.records, found: last });
     }
     const count = this.#one(given.get("count"), isCount, "count", '"capped" or "exact"');
     const strong = this.#one(given.get("strong"), isBoolean, "strong", "true or false");
     return {
-      limit: limit ?? usualLimit,
+      ...(limit === undefined ? {} : { limit }),
       ...(after === undefined ? {} : { after }),
       ...(offset === undefined ? {} : { offset }),
       ...(count === undefined ? {} : { count }),

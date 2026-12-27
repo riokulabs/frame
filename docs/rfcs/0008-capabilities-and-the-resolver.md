@@ -347,24 +347,3 @@ temporary folder. One of them lists only `"."` under `exports`.
 | Limits      | 10, 20 to 22                  | `^1.2` with 1.2.0, 1.9.0, 2.0.0; `^0.3` with 0.3.5, 0.4.0; `null` and a number as version and as range. The names `../side`, `one/deep/x` and `node:fs`: each `package_not_found`                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Contracts   | 3 to 6                        | Must not compile, for caller and provider: `any`, `unknown`, `object`, `{}`, a function, a class (`typeof Money`, also an abstract one and one with a private constructor), a date, a map and bytes, each as input or output, inside a field and inside an optional field; an input that is a text or a list, a union with a list in it, or two parts that exclude each other; an output that is or may be `undefined`; an ordinary method in place of a pair. A service without an operation, or with a wrong output. Compiled with `exactOptionalPropertyTypes` on and off, because `strict` leaves it off |
 | Error texts | 2, 38 to 40                   | A name with a line break and a false "Fix", with an escape character, and with U+200B at its end. A valid range with a line break, `">=1.0.0\n  <2.0.0"`. A text of 214 and one of 215 characters. No printed line comes from a manifest                                                                                                                                                                                                                                                                                                                                                                     |
-
-## Changes
-
-- 2026-12-22, rule 11 and `ManifestRead`: `readManifests` also gives the folder of each manifest. RFC 9 loads the code from there, so that with two installed copies the
-  code belongs to the manifest that was read.
-- 2026-12-22, the example and "Left out": the configuration is `app.config.json` (FND-21), so there is no `defineApp`.
-- 2026-12-22, rule 10: the package is looked for from a file in the app's folder. Tried on Node.js 26: from the folder itself, a copy in the folder above is found.
-- 2026-12-22, rules 11 and 14: a name that stands twice in a manifest is refused. A person reads the first, and `JSON.parse` takes the last.
-- 2026-12-22, rule 44: a context also holds the plugin's own settings, which RFC 10 adds.
-- 2026-12-22, by RFC 11: `resolve` also gives `plugin.circular_need`, when it found no other problem. `PluginError` gets the code `plugin.not_running`.
-- 2026-12-22, by RFC 12: `connect` can be told that only some plugins are loaded. Rule 50 then holds for these, and a call to another is rejected with `plugin.not_running`.
-- 2026-12-22, rules 3 and 6, `Plain` and `Call`: a list in a union, and a class itself, compiled although the rules refuse both. Tried with TypeScript 7.0.2: with the
-  changed lines both are refused, also a class with a private constructor and an input that no value fits, and the good contracts still compile. An object with a field `prototype` is refused too.
-- 2026-12-22, rule 10: a name such as `../side` or `one/deep/x` is no package name. Tried on Node.js 26: for the first, `findPackageJSON` gives a folder outside the app, for the
-  second the package `one`, and for `node:fs` it throws.
-- 2026-12-22, rule 37: how the parts of a message are joined.
-- 2026-12-23, rule 50 and `PluginError`: code that lacks what its manifest states gives `plugin.manifest_mismatch`. `plugin.invalid_manifest` stands only for a manifest that is wrong by itself.
-- 2026-12-23, rule 11: a manifest has a limit for its size, and is an ordinary file. A link to a pipe would have kept a check of somebody else's app waiting for ever.
-- 2026-12-23, rule 46: a value that goes through a service is shared, so who may change it is said. In a trial, one plugin changed what another one got.
-- 2026-12-23, rule 14: a plugin that is not installed gives `plugin.not_installed`. An app developer looked for a mistake in a manifest that was not there.
-- 2026-12-23, rule 24: `core.auth` always needs a choice. Whoever provides it lets people in. It has a type of its own, because rule 4 allows no functions in an input (RFC 45 rule 32).

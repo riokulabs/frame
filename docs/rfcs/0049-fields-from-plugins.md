@@ -210,7 +210,3 @@ Nothing of this has been tried. The speed was measured for ADR 4. On a Galera cl
 - **Added fields in a collection with drafts or languages** (RFC 44). Until that is built, nothing is needed. Then such a field stands in the tables of drafts too.
 - **Deleting for good what a plugin left behind** (EVO-08).
 - **An index of the app over an added field.** It would keep the app from starting without the plugin.
-
-## Changes
-
-- 2026-12-24, rule 21: a hidden field in an index. The test of rules 23 and 26: a plugin that adds to another one needs it, so it cannot come back alone.

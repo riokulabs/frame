@@ -2,20 +2,20 @@
 
 We propose 12 parts for the core. This is still a proposal.
 
-| Core part                            | What it must do                                                                                                                      | Branch        | Needed by         |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ------------- | ----------------- |
-| Conditions and cost limits           | One rule format that runs in SQL and memory, with size limits                                                                        | Data          | Both              |
-| Write pipeline                       | Version checks, separate add and remove operations, causes, dry runs and held actions                                                | Behavior      | Both              |
-| Record-owned access                  | Access rules follow the record on every query path                                                                                   | Authorization | Both              |
-| States                               | Fixed categories, guards, effects, locking and archiving                                                                             | Behavior      | Both              |
-| Jobs and timers                      | Durable work, batches, run history and workspace budgets                                                                             | Behavior      | Both              |
-| Change log and outbox                | One commit record that feeds audit, events and replay                                                                                | Data          | Both              |
-| Fields and relations                 | Runtime fields, typed indexes, link rules, declared trees, append-only collections, exact decimals and money, and write-only secrets | Data          | Both              |
-| Record identity                      | Redirects after a merge and IDs from other systems                                                                                   | Data          | Ticketing         |
-| Layers and change sets               | Storage, planning and publishing for drafts, releases and previews. Designed in the stage Data, built in the stage Drafts            | Data          | CMS               |
-| Read dependencies and change signals | What each read depended on, for caches and live updates                                                                              | Data          | Mostly CMS        |
-| Plugin lifecycle                     | Ownership, upgrades and removal                                                                                                      | Foundation    | Mostly CMS        |
-| Allocation                           | Books a period, quantity or unique value once, through a guard row (UCS-02, needs a prototype)                                       | Behavior      | Rental and others |
+| Core part                            | What it must do                                                                                                                                        | Branch        | Needed by         |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- | ----------------- |
+| Conditions and cost limits           | One rule format that runs in SQL and memory, with size limits                                                                                          | Data          | Both              |
+| Write pipeline                       | Version checks, separate add and remove operations, causes, dry runs and held actions                                                                  | Behavior      | Both              |
+| Record-owned access                  | Access rules follow the record on every query path                                                                                                     | Authorization | Both              |
+| States                               | Fixed categories, guards, effects, locking and archiving                                                                                               | Behavior      | Both              |
+| Jobs and timers                      | Durable work, batches, run history and workspace budgets                                                                                               | Behavior      | Both              |
+| Change log and outbox                | One commit record that feeds audit, events and replay                                                                                                  | Data          | Both              |
+| Fields and relations                 | Runtime fields, typed indexes, link rules, declared trees, append-only collections, exact decimals and money, and write-only secrets                   | Data          | Both              |
+| Record identity                      | Redirects after a merge and IDs from other systems                                                                                                     | Data          | Ticketing         |
+| Layers and change sets               | Storage, planning and publishing for drafts, releases and previews. The core gets the places for them, and plugins bring them after version 1 (EVO-15) | Data          | CMS               |
+| Read dependencies and change signals | What each read depended on, for caches and live updates                                                                                                | Data          | Mostly CMS        |
+| Plugin lifecycle                     | Ownership, upgrades and removal                                                                                                                        | Foundation    | Mostly CMS        |
+| Allocation                           | Books a period, quantity or unique value once, through a guard row (UCS-02, needs a prototype)                                                         | Behavior      | Rental and others |
 
 ## Interfaces only
 

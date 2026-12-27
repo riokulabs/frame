@@ -100,7 +100,7 @@ const older = more ? await data.ticket.history(ticket, { before: next }) : undef
 
 ### Reading the history
 
-29. `history` gives the entries of one record, the newest first, at most 100 at a time, and says whether there are more. It needs the right to read the record, and is decided by today's rules. It is no action. Code has it by rule 47. From outside, whoever takes the question, such as the RFC on REST, calls it with the principals that `principalsOf` gives for the asker (RFC 23). Entries about roles and tokens in the history of a member are shown only to those whom RFC 38 rule 23 and RFC 39 rule 36 name.
+29. `history` gives the entries of one record, by its collection and its ID, the newest first, at most 100 at a time, and says whether there are more. It needs the right to read the record, and is decided by today's rules. It is no action. Code has it by rule 47. From outside, whoever takes the question, such as the RFC on REST, calls it with the principals that `principalsOf` gives for the asker (RFC 23). Entries about roles and tokens in the history of a member are shown only to those whom RFC 38 rule 23 and RFC 39 rule 36 name.
 30. For a deleted record, the rule for reading is tested on its last values in the trash. If these are gone, only somebody may read it who may read every record of the collection: with a grant without a condition, and with no restriction on reading there (`wholly`). A row in the trash that a newer release wrote in a form that this one does not know counts as gone.
 31. An entry has the time, the version, the kind, the action, who made it, the way it came (`cause` of `sys_commit`), the action that caused it, and the changed fields with old and new value. The fields come in the order of the schema file. More parts can come later, so a program passes over one that it does not know.
 32. A field that each bearer may not read today is left out, with its name. An entry of the kind `update` without any field left is left out.
@@ -333,21 +333,3 @@ Rules 16, 24, 27, 35 and 38 with two releases, of which only the newer one has t
 **Tried so far,** on PostgreSQL 16 and MariaDB 11.8: 1,000 deletions as below. No task was left without its ticket, there was no other error and no `system.busy`, and the slowest took 10 and 29 milliseconds.
 
 What was asked of rules 3 and 4: PostgreSQL lets somebody add a record that points to a locked one, and MariaDB makes them wait. Passed when 1,000 deletions, each with a task added at the same moment, leave no task without its ticket, and none fails with anything but `data.not_found` for the one who added it, or `system.busy` for at most 1 in 100.
-
-## Changes
-
-- 2026-12-23, after the review: rules 4, 19, 20 and 41, and an index. A circle had no way back, and a value that was removed could have come back as the default of its field.
-- 2026-12-23, by RFC 26: rules 31 and 35, an entry has its `cause`. Without it, nobody could see that an action came from the command line (S-032.4).
-- 2026-12-23, rules 16 and 27: how a value of an unknown column is read, kept and given back. Rule 22: whoever may not read the record hears nothing else about it.
-- 2026-12-23, rule 29: who sees that a role or a token was given (RFC 38 and 39).
-- 2026-12-23, by RFC 40: `allocation.taken`, in rule 26.
-- 2026-12-23, rule 31: an entry can get more parts later.
-- 2026-12-24, by S-089: the cause `sign_up`, and an entry without `by`.
-- 2026-12-26, rule 7: in code, a record that somebody else changed after the action read it is not deleted. Routes and services made it common to look at a record first and then decide.
-- 2026-12-26, rule 20: what a circle answers in which no relation may be empty. A record that points to itself is one too: the first run of the test for it failed on MariaDB alone.
-- 2026-12-26, rules 7 and 17: what `load` read counts, and which of two records took one along. In a circle, two could have named each other.
-- 2026-12-26, rules 7, 11 and 14: only what an author wrote under `writes` counts. The catalog names the own collection for each action of the model, so where a collection points to itself, rule 13 was never asked. And what a before hook of a called action read.
-- 2026-12-26, rules 13, 21 to 24 and 27: what building it showed. Above all, a new value can open a record as an emptied link can, and what comes along is known from the trash and not from the `onDelete` of today.
-- 2026-12-26, rules 29 and 47 to 61: reading the history, looked at once more before it is built. Code can read it too, which rule 29 had left out before there were routes and services. A right with a condition does not open what the record was before, unless the grant says so. An append-only record keeps its values in itself, so by rule 34 they would have been missing. `more` counts what can be shown, with an end. In `HistoryEntry`, a field has its name in place of its ID, and `by` no longer is the asker as it is stored.
-- 2026-12-26, rule 31: the fields of an entry come in the order of the schema file. The two databases store them in different orders.
-- 2026-12-26, rule 44: the trash empties itself each night, beside the old repeat keys, and `expire` is no function of `RecordStore` any more. It has to run without jobs too, and values and entries go by month.

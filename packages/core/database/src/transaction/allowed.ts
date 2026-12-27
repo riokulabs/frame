@@ -112,6 +112,8 @@ const shapes = {
   OperatorNode: { operator: oneOf(...operators) },
   "OperatorNode of one side": { operator: oneOf("not", "exists", "not exists") },
   FunctionNode: { func: functions, arguments: nodes(...values) },
+  // RFC 27: how large a text is, before it is fetched. Only of a column that the statement could give as well.
+  "FunctionNode of a size": { func: oneOf("octet_length"), arguments: nodes("ReferenceNode of a column") },
   AggregateFunctionNode: { func: functions, aggregated: nodes(...values, "SelectionNode of all") },
   // RFC 27: over a part and an order, which name only columns and `case`.
   "AggregateFunctionNode of row_number": {
@@ -170,10 +172,7 @@ function forbiddenIn(
   const entries = found as Readonly<Record<string, unknown>>;
   // A list with the name of a kind in it is no kind, though Kysely takes it for one.
   const given = typeof entries.kind === "string" ? allowed.get(entries.kind) : undefined;
-  const name =
-    given === "AggregateFunctionNode of a column"
-      ? `AggregateFunctionNode${entries.func === "row_number" ? " of row_number" : ""}`
-      : given;
+  const name = given === undefined ? undefined : shapeNameOf(given, entries.func);
   const shape = name === undefined ? undefined : shapesOf[engine][name];
   if (shape === undefined || !holdsTogether(entries)) {
     return place;
@@ -192,6 +191,14 @@ function forbiddenIn(
     }
   }
   return undefined;
+}
+
+/** Two functions have a shape of their own. */
+function shapeNameOf(given: string, func: unknown): string {
+  if (given === "AggregateFunctionNode of a column") {
+    return `AggregateFunctionNode${func === "row_number" ? " of row_number" : ""}`;
+  }
+  return given === "FunctionNode" && func === "octet_length" ? "FunctionNode of a size" : given;
 }
 
 function forbiddenContent(content: unknown, part: Part, at: string, engine: Engine): string | undefined {

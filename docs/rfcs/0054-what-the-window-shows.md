@@ -125,7 +125,7 @@ His assistant starts it with `start --json`. In place of the line about the data
 
 ### Each request
 
-27. In development, each request gives one `request.ended` when its answer was sent or its connection is closed, whichever comes first. `/.ready` gives none.
+27. In development, each request gives one `request.ended` when its answer was sent or its connection is closed, whichever comes first. `/.ready` and `/.live` give none.
 28. `request` in the event is the number of RFC 30 rule 1, so the one in the answer of a failed request.
 29. `kind` and `name` say what was asked for. The first line that fits counts:
 

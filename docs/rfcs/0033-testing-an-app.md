@@ -90,7 +90,7 @@ error conformance.different: the author's tests
 13. `workspace()` makes a new workspace. Until RFC 35 is built, that is a new ID and nothing else. After it, it is made with `create` of `control-plane`, as in the app. Each test takes its own, and none is emptied.
 14. `member({ roles, name? })` gives a client of a new member with these roles, and with this name if there is one (RFC 50). `addMember` of `openApp` writes the row in `sys_member` and those of the roles (RFC 38 rule 26). A role that the app does not have gives `test.unknown_role`. `system` is a client with the role `test.all`, which only this kit has: it may do everything that a role can allow, and each restriction holds for it.
 15. `run(action, input)` of a client is one request (RFC 23). It gives the output. A refusal is thrown as `ActionError` with the code, the message and the fields. `tryRun` gives the answer of RFC 23 instead.
-16. A client also has `find`, which takes a question of RFC 27 and gives a page, and `get`, which gives one record or throws `data.not_found`. Both see what this client may see, and a refusal is thrown as an `ActionError`, as in rule 15. `totals` follows in the same form. Each is a way of rule 40.
+16. A client also has `find`, which takes a question of RFC 27 and gives all that fit, or a page if there is a `limit`, and `get`, which gives one record or throws `data.not_found`. Both see what this client may see, and a refusal is thrown as an `ActionError`, as in rule 15. `totals` follows in the same form. Each is a way of rule 40.
 
 ### Nothing goes out
 
@@ -412,24 +412,3 @@ Tried on Node.js 26.15.1: a guard on `Socket.prototype.connect` and on the datag
 - Commands for these tests: with the command line.
 - Records in large numbers, and measuring speed (S-047).
 - A cluster in our own CI, which rule 49 needs.
-
-## Changes
-
-- 2026-12-23, by RFC 50: a member can have a name, in rule 14 and in `addMember` of `openApp`.
-- 2026-12-23, `prepareApp` makes `test.all` itself. The kit cannot list the rights before it has the catalog, and a role from a file cannot have a dot in its name.
-- 2026-12-23, rule 5: the form of `makeTestDatabase`.
-- 2026-12-23, rule 13: the design of workspaces is RFC 35.
-- 2026-12-23, rules 14 and 33: roles are saved with the member, and the framework tests its own actions itself (RFC 38).
-- 2026-12-23, `OpenOptions` has `report`. Without it, nobody would learn why an action failed.
-- 2026-12-24, rules 4 and 5: databases of a killed process go at once.
-- 2026-12-24, rules 9, 16, 17 and 24: where counting begins, reading in a test, what stays open of looking up a name, and the input for a version and for `update`.
-- 2026-12-24, rules 44 and 46: what a report says, and in which form.
-- 2026-12-25, rules 53 to 64: a member of a test calls an address, over the way in of a running app.
-- 2026-12-25, rules 63 and 64: the secret of a route of a plugin, and an answer without a body.
-- 2026-12-26, rules 28, 30 and 31: marks of pages and secrets of tokens, what is not compared, and that a whole file runs again.
-- 2026-12-26, rules 1 and 28: the list of a new app is found by itself, and a later test with a workspace of two calls at once does not count.
-- 2026-12-26, rule 34: the time of the rare values counts for each field, and after one without an answer the next field is tried. By counting, a text field asks about 350 times, so one limit for a collection would be too short for a large one or too long for a small one.
-- 2026-12-26, rules 31, 34 and 50, and the type of the report: as building the rare values showed. Only the field is made again, a single call has no limit beside that of the field, and which entry a refusal and another order belong to.
-- 2026-12-26, by RFC 43 rule 52, rule 11: jobs are due by the clock of the test, and tokens end by that of the database.
-- 2026-12-26, by RFC 66, rule 55: a member of a test has always just signed in, so a test can give roles and make tokens.
-- 2026-12-26, rule 5: `send` of a test database.

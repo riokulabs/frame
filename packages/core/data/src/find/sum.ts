@@ -5,7 +5,7 @@ import { type AnyCollection, type Field, nameIn } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import { columnsOf } from "./columns.ts";
 import { refOf } from "./names.ts";
-import { type Listed, sumRows } from "./statement.ts";
+import { sumRows, type Unlimited } from "./statement.ts";
 
 type Amount = Kinds["money"];
 /** One text with every digit, or for amounts one for each currency. */
@@ -46,7 +46,7 @@ function digitsOf(field: Field): number | undefined {
 const zeroOf = ({ digits }: Summed): string => (0).toFixed(digits);
 
 /** Empty values do not count. */
-export async function sumOf(session: Session, listed: Omit<Listed, "offset">, summed: Summed): Promise<Sum> {
+export async function sumOf(session: Session, listed: Unlimited, summed: Summed): Promise<Sum> {
   const [value, currency] = columnsOf(listed.table, summed.part).map(({ name }) => name);
   if (value === undefined) {
     throw new TypeError(`Nobody knows where ${summed.name} stands.`);

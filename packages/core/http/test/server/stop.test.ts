@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { get } from "node:http";
+import { Agent, get, type IncomingMessage } from "node:http";
 import { connect } from "node:net";
 import { type TestContext, test } from "node:test";
 import { setTimeout as after } from "node:timers/promises";
@@ -271,6 +271,53 @@ test("RFC 36 rule 37: an answer that began before the stop closes its connection
   const stopped = server.stop();
   assert.equal((await asked).headers.get("connection"), "close");
   await stopped;
+});
+
+test("without a stop, a connection is used again after an answer in pieces", inTime, async (t) => {
+  const pieces = ping(async () => ({ status: 200, body: new Response("in pieces").body ?? assert.fail() }));
+  const { port } = await withEdge(t, pieces);
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  t.after(() => agent.destroy());
+  const from = async () => {
+    const asking = get({ agent, port, host: "127.0.0.1", path: "/w/acme/api/ping", headers: { Cookie: "s=ada" } });
+    const [answer]: IncomingMessage[] = await once(asking, "response");
+    const { localPort } = answer?.socket ?? assert.fail();
+    await once(answer?.resume() ?? assert.fail(), "end");
+    return localPort;
+  };
+  assert.equal(await from(), await from());
+});
+
+test("a connection closes with its answer also if a part of that was sent before the stop", inTime, async (t) => {
+  let end = () => {};
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(Buffer.from("first"));
+      end = () => {
+        controller.enqueue(Buffer.from(" and last"));
+        controller.close();
+      };
+    },
+  });
+  const { server, port } = await withEdge(
+    t,
+    ping(async () => ({ status: 200, body })),
+    { lastBytes: 5000 },
+  );
+  const agent = new Agent({ keepAlive: true }); // It would leave the connection open.
+  t.after(() => agent.destroy());
+  const asking = get({ agent, port, host: "127.0.0.1", path: "/w/acme/api/ping", headers: { Cookie: "s=ada" } });
+  const [answer]: IncomingMessage[] = await once(asking, "response");
+  assert.ok(answer);
+  const parts = answer.setEncoding("utf8")[Symbol.asyncIterator]();
+  assert.equal((await parts.next()).value, "first");
+  const began = performance.now();
+  const stopped = server.stop();
+  await assert.rejects(fetch(`http://127.0.0.1:${port}/.ready`)); // Nothing new is taken any more.
+  end();
+  assert.deepEqual([(await parts.next()).value, (await parts.next()).done], [" and last", true]);
+  await stopped;
+  assert.ok(performance.now() - began < 2000);
 });
 
 test("RFC 36 rule 38: a request that is broken off during its checks never reaches the edge", inTime, async (t) => {

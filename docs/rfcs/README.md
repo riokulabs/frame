@@ -4,6 +4,8 @@
 
 These RFCs describe the framework by building one small app with it: a ticketing system with a survey plugin. The other pages say what was decided and why. These say what you would write, what is stored and what happens.
 
+Each page says what holds now. When a rule changed, and why, is in the pull request that changed it (`git log -p` on the file).
+
 ## Read in this order
 
 | Page                                                                                     | Answers                                                                                 |
@@ -51,7 +53,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 41](./0041-totals-that-can-be-counted-again.md): Totals that can be counted again   | How does a balance stay right when many save at once?                                   |
 | [RFC 42](./0042-for-which-version-a-database-is.md): For which version a database is     | Which version may use this database?                                                    |
 | [RFC 43](./0043-jobs.md): Jobs                                                           | How is work for later done, whatever stops in between?                                  |
-| [RFC 44](./0044-drafts-and-languages.md): Drafts and languages                           | How does a record have languages, and a form that nobody outside sees yet?              |
+| [RFC 44](./0044-drafts-and-languages.md): Drafts and languages                           | How does a record have languages and drafts? After version 1, and designed again first  |
 | [RFC 45](./0045-signing-in-with-a-password.md): Signing in with a password               | How does a person get a password and sign in?                                           |
 | [RFC 46](./0046-types-from-the-schema.md): Types from the schema                         | How does the editor know the collections and fields of an app?                          |
 | [RFC 47](./0047-running-in-production.md): Running in production                         | What does an app need in production, behind a proxy?                                    |
@@ -73,6 +75,8 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 66](./0066-inviting-people.md): Inviting people, and a fresh proof of who asks      | How does an owner let somebody in, and what does it take to give rights?                |
 | [RFC 67](./0067-fields-with-several-links.md): Fields with several links                 | Where are the links, and what does an answer show of hidden ones?                       |
 | [RFC 68](./0068-live-updates.md): Live updates                                           | How does a page hear that a record changed, and who hears nothing?                      |
+| [RFC 71](./0071-forms-in-code.md): Reading records in code, and asking for a right       | How does code say what it wants to read, and whether the caller may see it?             |
+| [RFC 72](./0072-times-numbers-and-traces.md): Where the time went                        | Which request was slow and why, and how do numbers and traces get to a tool?            |
 
 ## The example app
 

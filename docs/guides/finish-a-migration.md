@@ -66,6 +66,14 @@ If the command was killed, start it again.
 
 If an old server crashed, the command first watches for a minute whether it comes back. It says nothing during that time.
 
+## If PgBouncer stands before the database
+
+A program such as PgBouncer can share a few connections of PostgreSQL between many transactions. **Your app can run behind it. The commands `migrate expand` and `migrate contract` cannot:** give them the address of PostgreSQL itself.
+
+The app sends its settings with each transaction. A migration sets them for a whole connection, such as how long it waits for a table. In between, they would get lost, and stay on a connection that others get.
+
+Both commands warn with `migration.shared_connection` if such a program stands in between. They stop with the same code once they notice that it shares their connection. What was finished stays, and the next run goes on there. **If they do not stop, that is no proof that all is well:** while the program has little to do, a command can get the same connection each time.
+
 ## What does not work yet
 
 - **Making a rule binding,** such as a field that becomes required.

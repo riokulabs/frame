@@ -3,17 +3,19 @@ import type { Asker } from "@unpublished/access";
 import type { LoadedApp } from "@unpublished/contracts";
 import { knownCallers } from "@unpublished/control-plane";
 import { isInForm, readSecret } from "@unpublished/data";
-import { refusedOfNow, strangers } from "@unpublished/database";
+import { changesSince, refusedOfNow, strangers } from "@unpublished/database";
 import { type HttpServer, makeServer, type ServerOptions, type ServerSettings } from "@unpublished/http";
 import type { Worker, WorkerOptions } from "@unpublished/jobs";
 import { routeKind } from "@unpublished/routes";
-import { errorShower, type ShownError } from "../observe/observe.ts";
+import { makeLiveUpdates } from "../live/live.ts";
+import { errorShower, namesInModel, type ShownError } from "../observe/observe.ts";
 import { type OpenOptions, type RunningServices, servicesOf } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { signingInOf } from "./accounts.ts";
 import { addToAnswers } from "./added-answers.ts";
 import { edgesOf } from "./edge-context.ts";
 import { countRequests } from "./in-progress.ts";
+import { lookAtAll, togetherNow } from "./look.ts";
 import type { ServedDatabase } from "./open.ts";
 import { asStranger, type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
 import type { Reporter } from "./reporter.ts";
@@ -37,7 +39,9 @@ export const byToken =
     if (workspaceId !== undefined && !(await enterQueue(entrance, { secret: bearer, workspaceId, seal: "token" }))) {
       return { kind: "nobody", code: "system.busy" };
     }
-    const answer = await open.tokens.whoAsks(bearer).catch((error: unknown) => {
+    const together = togetherNow();
+    const asked = together ? together.ask("token", bearer, open.tokens.whoAskEach) : open.tokens.whoAsks(bearer);
+    const answer = await asked.catch((error: unknown) => {
       heardOfCaller(undefined);
       throw error;
     });
@@ -59,6 +63,16 @@ export function whyRefused() {
 }
 
 const minuteMs = 60_000;
+function onceIn<Given>(ms: number, tell: (given: Given) => void): (given: Given) => void {
+  let toldAt: number | undefined;
+  return (given) => {
+    const now = performance.now();
+    if (toldAt === undefined || now - toldAt >= ms) {
+      toldAt = now;
+      tell(given);
+    }
+  };
+}
 /** Each request could say it again. */
 function onceAMinute(tell: (whose: RunsOn) => void): (whose: RunsOn) => void {
   const told = new Map<string, number>();
@@ -77,6 +91,8 @@ export interface AppServer {
   readonly server: HttpServer;
   /** Ends what goes on beside the requests. */
   readonly end: () => void;
+  /** Nobody hears of changes any more. Before the database is closed. */
+  readonly stopLive: () => Promise<void>;
   /** Closes what the app made once, after everything that could use it. */
   readonly closeServices: RunningServices["close"];
   /** Runs jobs once it is started. Absent for an app without a database. */
@@ -88,7 +104,15 @@ export interface AppServer {
 /** What a server says while it answers. */
 export type ServerReporter = Pick<
   Reporter,
-  "failure" | "mail" | "notAwaited" | "requestsBrokenOff" | "runsOn" | "unknownProxy" | "unknownSender" | "warnings"
+  | "failure"
+  | "lookFailed"
+  | "mail"
+  | "notAwaited"
+  | "requestsBrokenOff"
+  | "runsOn"
+  | "unknownProxy"
+  | "unknownSender"
+  | "warnings"
 >;
 /** For whoever is no running app. `runApp` and `createApp` give nothing of it, and no setting leads here. */
 export interface ServeOptions {
@@ -130,7 +154,7 @@ export function serve(
   const runsOn = onceAMinute((whose) => reporter.runsOn(whose));
   const entrance = { known: knownCallers(), counts };
   const signingIn = signingInOf(prepared, open, entrance, (mail) => reporter.mail(mail));
-  const show = errorShower(app);
+  const show = errorShower({ ...app, names: namesInModel(prepared.model) });
   const failed = (singleton: string, error: ShownError) => reporter.failure({ singleton }, error);
   const services = given ?? servicesOf(prepared, { outsideRequests, failed });
   const { ways, runner, reading } = edgesOf(
@@ -149,9 +173,24 @@ export function serve(
   const worker = open && runJob && jobs && workerOf(prepared, open, runJob, { show, reporter: jobs });
   const report = ({ route, rule, error, known }: RouteFailure) =>
     reporter.failure({ route, ...(rule !== undefined && { rule }) }, error, known);
+  /** While it goes on, once a minute. */
+  const tellLook = onceIn(minuteMs, (error: ShownError) => reporter.lookFailed(error));
+  const live =
+    open &&
+    makeLiveUpdates({
+      ask: (asked, signal) => changesSince(open.database, asked, signal),
+      clock: open.clock,
+      outside: outsideRequests,
+      look: (of) => lookAtAll(of, notAwaited),
+      onFailure: (error) => tellLook(show(error)),
+    });
   const server = makeServer<Asker>({
     core: settings,
-    ...{ inDevelopment, link, onClosed },
+    ...{ inDevelopment, link },
+    onClosed() {
+      live?.end(); // Otherwise the pages that are open would hold up the stop.
+      onClosed?.();
+    },
     signInCookies: [],
     whoAsks: whoAsks(byToken(open, entrance)),
     whyRefused,
@@ -180,8 +219,9 @@ export function serve(
       }),
     ...ways,
     findRoute: findRouteIn(prepared, open, {
-      ...{ show, runner, services, report },
+      ...{ show, runner, services, report, live },
       ...{ runsOn, countedAt },
+
       warn: (warning) => inDevelopment && reporter.warnings([warning]),
     }),
     isTaken: (method, path) => prepared.entries.of(routeKind).changed.isTaken(method, path),
@@ -191,6 +231,7 @@ export function serve(
   return {
     server,
     end: () => signingIn?.end(),
+    stopLive: async () => live?.stop(),
     closeServices: services.close,
     ...(runJob && { runJob }),
     ...(worker && { worker }),

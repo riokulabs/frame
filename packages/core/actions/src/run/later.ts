@@ -97,8 +97,11 @@ export interface Followed {
   readonly action: string;
   readonly event: string;
   readonly record: string;
-  /** Whether this change changed the record. Then nobody looks it up: whoever changed it may not be able to read it. */
-  readonly isOfChange: boolean;
+  /**
+   * Whether this change changed the record, or gave it to these readers before. Then nobody looks it up: by the change, they
+   * may not be able to read it any more.
+   */
+  readonly isKnown: (record: NamedRecord) => boolean;
   /** Whose code named the event. Its rights count when another record is looked up. */
   readonly owner: string;
 }
@@ -183,7 +186,7 @@ export function enqueuedBy(
       const { known, values } = enqueue(by, by.name === from?.name, countOwn, given);
       own.add(known, () => recordsIn(by, known, values, asking()));
     },
-    after({ action, event, record, isOfChange, owner }) {
+    after({ action, event, record, isKnown, owner }) {
       let started = 0;
       const { named, add } = listing();
       const count = () => {
@@ -202,7 +205,7 @@ export function enqueuedBy(
           const { known, values } = enqueue({ name: action, owner: "app" }, false, count, given);
           add(known, () =>
             recordsIn({ name: action, owner }, known, values, asking()).filter(
-              (one) => !isOfChange || one.record.id !== record,
+              (one) => one.record.id !== record || !isKnown(one.record),
             ),
           );
         },
