@@ -115,5 +115,24 @@ export const types = () =>
 
 export const examples = () => checkExamples(root, repositoryFiles(root), readJson("identity.json").command);
 
-export const tests = () =>
-  run(process.execPath, ["--run", "test"], "Fix the failing tests above. Run them with: node --run test", checkTestRun);
+const fixTests = "Fix the failing tests above. Run them with: node --run test";
+/** They look whether CI runs every part. A part that is missing cannot say so itself, so they run apart from the parts. */
+const testsOfWorkflow = "scripts/check/reviews/reviews.test.ts";
+
+/** In CI, `TESTS_BESIDE` says that all tests run in parts on other machines at the same time. */
+export function tests(env = process.env): Result {
+  if (env["TESTS_BESIDE"] !== "true") {
+    return run(process.execPath, ["--run", "test"], fixTests, checkTestRun);
+  }
+  const { problems, note } = run(process.execPath, ["--test", testsOfWorkflow], fixTests, checkTestRun);
+  return { problems, note: `${note}. The others run in parts beside this` };
+}
+
+/** `part` is such as `2/3`. Node.js gives each file to one part, and refuses a part that is none. */
+export function partOfTests(part: string | undefined): Result {
+  if (part === undefined) {
+    return { problems: ["TEST_PART is missing. Write which part of how many, such as 2/3."], note: "" };
+  }
+  const patterns = [...readJson("package.json").scripts.test.matchAll(/"([^"]+)"/gu)].map(([, pattern]) => pattern);
+  return run(process.execPath, ["--test", `--test-shard=${part}`, ...patterns], fixTests, checkTestRun);
+}
