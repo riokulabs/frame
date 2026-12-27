@@ -295,22 +295,21 @@ export function never<Answer>(life: RequestLife): Promise<Answer> {
  * asked has left, nobody waits for anything, and an error would only fill the log.
  */
 const askedIn = (life: RequestLife) => {
-  // Also a question from elsewhere, such as from a timer of the app, belongs to its request. Otherwise nobody would know whose
-  // it is when it is refused and nobody waits for it, and that ends the app.
+  // Also a question from elsewhere, such as from a timer of the app, belongs to its request, and so does one that comes too late.
+  // Otherwise nobody would know whose it is when it is refused and nobody waits for it, and that ends the app.
   const inRequest = AsyncLocalStorage.snapshot();
   return <Given extends readonly unknown[], Answer>(ask: (...given: Given) => Promise<Answer>) =>
-    (...given: Given): Promise<Answer> => {
-      if (life.isOver) {
-        life.askedLate();
-        return never(life);
-      }
-      return inRequest(() =>
-        ask(...given).then(
+    (...given: Given): Promise<Answer> =>
+      inRequest(() => {
+        if (life.isOver) {
+          life.askedLate();
+          return never(life);
+        }
+        return ask(...given).then(
           (value) => (life.isOver ? never<Answer>(life) : value),
           (error) => (life.isOver && !life.isAnswered ? never<Answer>(life) : Promise.reject(error)),
-        ),
-      );
-    };
+        );
+      });
 };
 type AskedIn = ReturnType<typeof askedIn>;
 
