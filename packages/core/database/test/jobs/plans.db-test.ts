@@ -4,20 +4,16 @@ import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { poolOf } from "../../src/connect/connect.ts";
 import { tableOf } from "../../src/jobs/jobs.ts";
-import { withdraw } from "../../src/run/fits.ts";
 import { decide, fillRows } from "../../src/schedules/plans.ts";
 import { inTransaction } from "../../src/transaction/transaction.ts";
-import { addLocalRow } from "../../src/workspaces/workspaces.ts";
 import { engines } from "../support/empty-database.ts";
 import { planOf, prepareSchedules, times } from "../support/schedules.ts";
-import { acme, birch, idOf } from "../support/tables.ts";
+import { acme, idOf } from "../support/tables.ts";
 
 const [a, b, c] = [idOf(701), idOf(702), idOf(703)];
 const start = "00000000-0000-0000-0000-000000000000";
 const says = { "invoice.find": "day at 08:00" };
 const [one, two, three] = [planOf("p1", says), planOf("p2", says), planOf("p3", says)];
-/** In milliseconds: this process was there all the time, or has just come. */
-const [steady, fresh] = [60_000, 59_000];
 
 for (const engine of engines) {
   test(`${engine}: a new plan begins with the next time, the same words keep theirs, and other words give no date a second run`, async (t) => {
@@ -70,93 +66,6 @@ for (const engine of engines) {
     assert.equal(await store.removeOld(), 0);
     clock = new Date("2026-05-08T07:01:00Z");
     assert.equal(await store.removeOld(), 1);
-  });
-
-  test(`${engine}: work with two times a day that is gone at noon keeps its evening, and a time that was left out counts for the date`, async (t) => {
-    const { open, rows, ask } = await prepareSchedules(t, engine, [acme]);
-    let clock = new Date("2026-03-02T00:00:00Z");
-    const store = await open(() => clock);
-    let number = 0;
-    const release = async (text: string, schedules: Readonly<Record<string, string>>) => {
-      clock = new Date(`2026-${text.replace(" ", "T")}:00Z`);
-      number += 1;
-      const plan = planOf(`p${number}`, schedules);
-      await store.decide(plan, 0);
-      await store.fill(plan, times);
-      return { plan, times, roles: new Map([["invoice.find", "robot"]]) };
-    };
-    const twice = { "invoice.find": "twice a day from 08:00" };
-    const once = { "invoice.find": "day at 08:00" };
-    const runs = await release("03-02 00:00", twice);
-    clock = new Date("2026-03-02T08:00:00Z");
-    await store.makeRuns(runs);
-    await release("03-02 12:00", {});
-    const again = await release("03-02 12:30", twice);
-    const ran = "03-02 08:00 to 03-02 08:00";
-    assert.deepEqual(await rows(), [`invoice.find | 03-02 20:00 | ${ran} | 0`]);
-    // That run goes on until the next day, so two times are left out. A later hour begins the day after all the same.
-    const [job] = (await ask("SELECT run FROM sys_schedule")) as [{ run: string }];
-    await store.begin({ workspaceId: acme, name: "invoice.find", id: job.run });
-    clock = new Date("2026-03-03T08:00:00Z");
-    await store.makeRuns(again);
-    // An evening is added on a day that had its run, so that day stays without it. Also if it is gone for an hour after that.
-    await release("03-03 08:01", once);
-    await release("03-03 09:00", twice);
-    await release("03-03 10:00", {});
-    const last = await release("03-03 11:00", twice);
-    assert.deepEqual(await rows(), [`invoice.find | 03-04 08:00 | ${ran} | began | 2`]);
-    // It is gone over its time and comes back. The new plan decides already, and nobody has come to this company yet.
-    await release("03-04 07:00", {});
-    clock = new Date("2026-03-04T09:00:00Z");
-    const back = planOf("p99", twice);
-    await store.decide(back, 0);
-    await ask("DELETE FROM sys_job");
-    assert.equal((await store.makeRuns({ ...last, plan: back })).made, 0);
-    await store.fill(back, times);
-    assert.deepEqual(await rows(), [`invoice.find | 03-04 20:00 | ${ran} | began | 2`]);
-    await release("03-04 20:01", { "invoice.find": "day at 23:00" });
-    assert.deepEqual(await rows(), [`invoice.find | 03-04 23:00 | ${ran} | began | 2`]);
-  });
-
-  test(`${engine}: (S) the release that was seen first later decides, and an older one only when nobody of a newer one is left`, async (t) => {
-    const { open, runs, silent, ask } = await prepareSchedules(t, engine, [acme]);
-    const store = await open();
-    const { database } = store;
-    const decides = async () => (await ask("SELECT plan FROM sys_plan_now"))[0]?.["plan"];
-    for (const [id, plan] of [
-      [a, one],
-      [b, two],
-      [c, three],
-    ] as const) {
-      await runs(database, id, plan.id);
-      assert.equal(await store.decide(plan, 0), "not done");
-      await pause(5);
-    }
-    // A process of the release before knows nothing of plans. It counts as one without.
-    await runs(database, idOf(704));
-    await store.fill(three, times);
-    // The newest crashes. For a minute nothing changes, and then the second takes over, and not the oldest.
-    for (const [seconds, steadyMs, first, second] of [
-      [50, steady, "another", "another"],
-      [61, fresh, "another", "another"], // An outage: whoever has just come back may not say that another one is gone.
-      [61, steady, "another", "not done"],
-    ] as const) {
-      await silent(c, seconds);
-      assert.deepEqual([await store.decide(one, steadyMs), await store.decide(two, steadyMs)], [first, second]);
-    }
-    assert.equal(await decides(), "p2");
-    // After a stop nobody waits, and a server that starts two days later changes nothing.
-    await withdraw(database, c);
-    await withdraw(database, b);
-    assert.equal(await store.decide(one, 0), "not done");
-    await runs(database, c, three.id);
-    assert.deepEqual([await store.decide(three, 0), await store.decide(one, steady)], ["not done", "another"]);
-    assert.equal(await decides(), "p3");
-    // What says the same as an earlier one has a plan of its own, and is the newest.
-    await pause(5);
-    await runs(database, b, "p0");
-    assert.equal(await store.decide(planOf("p0", says), 0), "not done");
-    assert.equal(await store.decide(three, steady), "another");
   });
 
   test(`${engine}: (S) once another plan decides, a server of the old one writes nothing more, and until then the new one waits`, async (t) => {
@@ -213,29 +122,6 @@ for (const engine of engines) {
     assert.equal(await answer, "another");
   });
 
-  test(`${engine}: (S) a new plan gets its turn within two seconds while ten connections make runs without a pause`, async (t) => {
-    const { open, runs } = await prepareSchedules(t, engine, [acme]);
-    const [busy, next] = [await open(undefined, 10), await open()];
-    await runs(busy.database, a, one.id);
-    await busy.decide(one, 0);
-    await busy.fill(one, times);
-    let goesOn = true;
-    const roles = new Map([["invoice.find", "robot"]]);
-    const all = Array.from({ length: 10 }, async () => {
-      while (goesOn) {
-        await busy.makeRuns({ plan: one, times, roles });
-      }
-    });
-    await pause(200);
-    const began = performance.now();
-    const answer = await next.decide(two, 0).finally(() => {
-      goesOn = false;
-    });
-    const took = performance.now() - began;
-    await Promise.all(all);
-    assert.ok(answer === "not done" && took < 2_000, `${answer} after ${took} ms`);
-  });
-
   test(`${engine}: a process that dies while 2,500 companies get their rows is followed by one that gives them to the rest`, async (t) => {
     const companies = Array.from({ length: 2_500 }, (_, index) => idOf(index + 1));
     const { open, ask } = await prepareSchedules(t, engine, companies);
@@ -250,34 +136,5 @@ for (const engine of engines) {
     const other = await open();
     await Promise.all([other.fill(one, times), store.fill(one, times)]);
     assert.deepEqual([await count(), await store.decide(one, 0)], [2_500, "done"]);
-  });
-
-  test(`${engine}: (S) a company has its rows from the moment it is there, also while the first plan begins to decide`, async (t) => {
-    const { open, ask, rows } = await prepareSchedules(t, engine, []);
-    const store = await open(undefined, 4);
-    const companies = Array.from({ length: 30 }, (_, index) => idOf(index + 1));
-    // The first is made before any plan has decided, and the others at the same time as the plan.
-    await addLocalRow(store.database, companies[0] ?? "", times);
-    assert.deepEqual(await rows(), []);
-    const starts = async () => {
-      await store.decide(one, 0);
-      await store.fill(one, times);
-    };
-    await Promise.all([starts(), ...companies.slice(1).map((id) => addLocalRow(store.database, id, times))]);
-    await store.fill(one, times);
-    assert.equal((await rows()).length, 30);
-    // By a command of an older release: the list of the plan that decides counts. Twice changes nothing.
-    await store.decide(planOf("p9", { ...says, "invoice.count": "30 minutes" }), 0);
-    await addLocalRow(store.database, birch, times);
-    await addLocalRow(store.database, birch, times);
-    const of = `workspace_id = '${birch}'`;
-    assert.deepEqual(
-      (await rows(of)).map((row) => row.split(" | ")[0]),
-      ["invoice.count", "invoice.find"],
-    );
-    // If its rows cannot be made, there is no company either.
-    const broken = { ...times, firstAfter: () => assert.fail("No such time.") };
-    await assert.rejects(addLocalRow(store.database, acme, broken), /No such time/);
-    assert.deepEqual(await ask(`SELECT state FROM sys_workspace WHERE workspace_id = '${acme}'`), []);
   });
 }

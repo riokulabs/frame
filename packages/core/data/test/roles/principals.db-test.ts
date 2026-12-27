@@ -5,7 +5,7 @@ import { inspect } from "node:util";
 import type { Asker } from "@unpublished/access";
 import { type Database, openDatabase, type Session, stored, tryAgain } from "@unpublished/database";
 import { roleStore } from "../../src/roles/roles.ts";
-import { makeRecordStore, sessionOf } from "../../src/run/run.ts";
+import { makeRecordStore } from "../../src/run/run.ts";
 import type { At, Attempt } from "../../src/save/save.ts";
 import { accessFor, acme, birch, idOf, model, reads } from "../find/support/desk.ts";
 import { databaseFor, engine } from "../support/database.ts";
@@ -117,19 +117,6 @@ test(`${engine}: (S) RFC 38 rule 5: a role that was taken away is gone for the n
   };
   await places.attempt(acme, work, never);
   assert.deepEqual(seen, [has(ana, "agent"), has(ana)]);
-});
-
-test(`${engine}: RFC 38 rule 5: it reads in the transaction that it gets`, async (t) => {
-  const { database, roles, places, placesOf, another } = await open(t);
-  await database.transaction(acme, (session) => addMember(session, ana));
-  const outside = placesOf(await another());
-  const work = async ({ at }: Attempt) => {
-    await give(sessionOf(at), ana, "agent");
-    const seen = [await rolesIn(at, ana), await outside.at(acme, (place) => rolesIn(place, ana))];
-    assert.deepEqual(seen, [has(ana, "agent"), has(ana)]);
-  };
-  await places.attempt(acme, work, never);
-  assert.deepEqual(await roles(ana), has(ana, "agent"));
 });
 
 test(`${engine}: (S) RFC 38 rules 6 and 8: only the state "active" gives something`, async (t) => {

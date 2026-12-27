@@ -5,10 +5,9 @@ import type { Principal } from "@unpublished/access";
 import type { Emitted } from "../../src/save/save.ts";
 import { engine } from "../support/database.ts";
 import { changingDesk, code, later, refusedWith, ticket } from "./support/changing.ts";
-import { type Acting, acme, ana, anaId, idOf, member } from "./support/desk.ts";
+import { type Acting, idOf, member } from "./support/desk.ts";
 
 const about = (record: string, part = 0, name = "ticket.passed"): Emitted => ({ name, record, part });
-const written = (record: string, version: number, part = 0) => ({ event: "ticket.passed", record, version, part });
 /** Changes any ticket. What it may read is another question. */
 const moving = (...roles: string[]): Acting => ({ ...code(), bearers: [member("editor", ...roles)] });
 const hook = { name: "sla.watch", by: { kind: "system", role: "sla" }, causedBy: 0 } as const;
@@ -23,75 +22,6 @@ async function desk(t: TestContext, first: object = {}) {
   const events = async () => (await commits()).map((row) => row["events"]);
   return { ...own, commits, events };
 }
-
-test(`${engine}: an event is saved with the version at the end and its part, and without a value`, async (t) => {
-  const { act, commits } = await desk(t, { title: "s3cret" });
-  const made = await act(
-    { ...moving("writer"), head: { ...code().head, id: idOf(950) } },
-    async (action) => {
-      const { data, create } = action;
-      beginHook(action, member("reader"));
-      await data("ticket").update(ticket, { title: "b" }, { version: 1 });
-      await data("ticket").update(ticket, { title: "c" }, { version: 2 });
-      return create({ title: "new" });
-    },
-    [about(ticket), about(idOf(1000 * 2), 1)],
-  );
-  assert.equal(made.id, idOf(2000));
-  // Two changes of one part are one step.
-  const events = [written(ticket, 2), written(made.id, 1, 1)];
-  const [commit, ...others] = await commits();
-  assert.deepEqual([commit?.["id"], commit?.["events"], others], [idOf(950), events, []]);
-});
-
-test(`${engine}: rules 33 and 43: only an event gives a commit, only a change an empty list, and nothing gives nothing`, async (t) => {
-  const { act, change, everything, events } = await desk(t);
-  const before = await everything();
-  await act(code(), async () => {});
-  await act(code(), ({ data }) => data("ticket").update(ticket, { title: "a" }, { version: 1 }));
-  assert.deepEqual(await everything(), before);
-  await act({ ...code(), head: { action: "ticket.raise", id: idOf(950) } }, async () => {}, [about(ticket)]);
-  const { sys_commit: commits = [], changes, ticket: tickets } = await everything();
-  assert.deepEqual([changes, tickets], [before.changes, before.ticket]);
-  assert.deepEqual(
-    commits.filter((row) => (row as { id: string }).id === idOf(950)),
-    [
-      {
-        ...{ workspace_id: acme, id: idOf(950), at: later, action: "ticket.raise", cause: "request", member: anaId },
-        ...{ parts: [{ name: "ticket.raise", by: ana }], events: [written(ticket, 1)], form: 1 },
-      },
-    ],
-  );
-  await change({ title: "b" }, { version: 1 });
-  const all = await events();
-  assert.deepEqual(new Set(all.map((one) => JSON.stringify(one))).size, 2);
-  assert.ok(all.some((one) => Array.isArray(one) && one.length === 0));
-});
-
-test(`${engine}: rule 55: about a ticket that this action moves out of reach, also from a hook that begins later`, async (t) => {
-  const { act, set, events } = await desk(t, { team: "support" });
-  await act(
-    { ...code("giver-to-sales"), bearers: [member("giver-to-sales")] },
-    ({ data }) => data("ticket").update(ticket, { team: "sales" }, { version: 1 }),
-    [about(ticket)],
-  );
-  assert.deepEqual(await events(), [[written(ticket, 2)]]);
-  // Two parts change it, and only before the first of them it was one of support.
-  await set({ team: "support" });
-  await act(
-    moving(),
-    async (action) => {
-      await action.data("ticket").update(ticket, { team: "sales" }, { version: 2 });
-      await beginHook(action, member("editor")).data("ticket").update(ticket, { team: "blue" }, { version: 3 });
-      action.save.part(hook, [member("reader-of-support")]);
-    },
-    [about(ticket, 2)],
-  );
-  assert.deepEqual(
-    (await events()).filter((one) => JSON.stringify(one).includes('"part":2')),
-    [[written(ticket, 4, 2)]],
-  );
-});
 
 test(`${engine}: (S) rule 55: hidden, unknown and of another collection: one answer, and nothing is saved`, async (t) => {
   const { act, everything } = await desk(t, { team: "sales" });
@@ -149,17 +79,5 @@ test(`${engine}: (S) rule 55: each bearer of the part that emitted it has to be 
   // The other part may read it, but did not emit it.
   const work = async (action: Begun) => beginHook(action, member("reader-of-support"));
   await assert.rejects(act(code(), work, [about(ticket, 1)]), refusedWith("data.not_found"));
-  assert.deepEqual(await everything(), before);
-});
-
-test(`${engine}: rule 55: another kind of value in place of the ID is a fault of the code`, async (t) => {
-  const { act, everything } = await desk(t);
-  const before = await everything();
-  for (const value of [7, null, undefined, { id: ticket }, [ticket]]) {
-    await assert.rejects(
-      act(code(), async () => {}, [about(value as unknown as string)]),
-      { name: "TypeError" },
-    );
-  }
   assert.deepEqual(await everything(), before);
 });

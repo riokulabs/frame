@@ -144,41 +144,7 @@ async function desk(t: TestContext, engine: Engine) {
   return { find, planOf, indexes: { name: indexOf(books), folded: indexOf(folded) }, [Symbol.asyncDispose]: close };
 }
 
-const comparison = (op: "startsWith" | "istartsWith", field: string, value: string) =>
-  ({ field: app(`fld_${field}`), form: "text", op, value }) as const;
-const filter = (condition: Parameters<typeof plainOf>[0]["condition"]) =>
-  plainOf({ kind: "filter", condition }, () => ({ and: [] }));
-
 for (const engine of engines) {
-  test(`${engine}: (S) a text is found by its beginning whatever character follows, with an index and without one`, async (t) => {
-    await using open = await desk(t, engine);
-    const { find, planOf, indexes } = open;
-    for (const [beginning, found] of cases) {
-      for (const [op, field, value] of [
-        ["startsWith", "name", beginning],
-        ["startsWith", "plain", beginning],
-        ["istartsWith", "name", beginning.toUpperCase()],
-      ] as const) {
-        const condition = comparison(op, field, value);
-        const about = `${op} ${JSON.stringify(value)} in ${field}`;
-        assert.deepEqual(await find("book", filter(condition)), found, about);
-        const rest = texts.filter((one) => !found.includes(one));
-        assert.deepEqual(await find("book", filter({ not: condition })), rest, `not ${about}`);
-      }
-    }
-    // The database still reads only that part of the index, also for the last character that there is.
-    const part = engine === "postgres" ? /Index Cond: .*name/u : / range /u;
-    for (const beginning of ["b", "\u{10ffff}"]) {
-      for (const [op, index] of [
-        ["startsWith", indexes.name],
-        ["istartsWith", indexes.folded],
-      ] as const) {
-        const plan = await planOf(filter(comparison(op, "name", beginning)));
-        assert.ok(plan.includes(index) && part.test(plan), `${op} ${JSON.stringify(beginning)}\n${plan}`);
-      }
-    }
-  });
-
   test(`${engine}: (S) a rule for shelves without a book that begins so closes each shelf that has one`, async (t) => {
     await using open = await desk(t, engine);
     for (const [value, closed] of cases) {

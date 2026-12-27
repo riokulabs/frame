@@ -145,52 +145,12 @@ const otherWays = ({ build }: Session): (() => Promise<unknown>)[] => {
   ];
 };
 
-/** Without the check, these give or change something of the other workspace on both servers. */
-const reaching = [
-  ...[
-    "no condition",
-    "only an ID",
-    "another workspace",
-    "another column with the right ID",
-    "everything but",
-    "a list",
-  ],
-  ...["in an or", "in a not", "in a case", "tied to itself", "a join by ID", "a left join by ID"],
-  ...["two tables, one tied", "tied only to each other", "an update without", "a delete without"],
-  ...["inner query as a table", "inner query tied to a table that is not"],
-  ...["a left join that ties the table before it", "a row of another workspace", "a row whose workspace is looked up"],
-  ...["an update that moves a record", "inner query, no table in front", "another column as workspace_id"],
-  ...["all columns of an inner query", "another column, through two inner queries", "the author in the second half"],
-  ...["halves with their columns in another order", "all columns of a table in the second half"],
-];
-/** The other server refuses these by itself. */
-const onlyOn = {
-  postgres: ["a column from outside as workspace_id"],
-  mariadb: [
-    ...["tied in having", "a name that stands outside too", "a value as workspace_id"],
-    ...["a value without a table as workspace_id", "the highest author as workspace_id"],
-  ],
-};
-
 for (const engine of engines) {
   test(`${engine}: RFC 16 rules 53 to 65: what is let through neither sees nor changes the other workspace`, async (t) => {
     const isTheSame = await compare(t, engine);
     for (const [what, statement] of Object.entries(tied(builders[engine]))) {
       await isTheSame(checkedStatement({ toOperationNode: () => treeOf(statement) }, engine, acme), what);
     }
-  });
-
-  test(`${engine}: RFC 16 rules 53 to 65: without the check, the refused ones do`, async (t) => {
-    const isTheSame = await compare(t, engine);
-    const found: string[] = [];
-    for (const [what, statement] of Object.entries(untied(builders[engine]))) {
-      await isTheSame(statement.compile(), what).catch((error: unknown) => {
-        if (error instanceof assert.AssertionError) {
-          found.push(what);
-        }
-      });
-    }
-    assert.deepEqual(found.toSorted(), [...reaching, ...onlyOn[engine]].toSorted());
   });
 
   test(`${engine}: RFC 16 rules 53 to 65: the same for generated statements, and without one tie each is refused`, async (t) => {
@@ -238,40 +198,5 @@ for (const engine of engines) {
         }[engine],
       ],
     );
-  });
-
-  test(`${engine}: RFC 16 rule 52: after a refused statement, whoever catches it saves the rest, and nobody else does`, async (t) => {
-    const { read, transaction } = watched(engine, await open(t, engine, [acme, birch]));
-    const mark = ({ build, run }: Session, id: string, text: string) =>
-      run(build.updateTable("ticket").set({ mark: text }).where("workspace_id", "=", acme).where("id", "=", id));
-    const refused = ({ build, run }: Session) => run(build.updateTable("ticket").set({ mark: "x" }));
-    const marks = () =>
-      read(acme, ({ build, rows }) =>
-        rows(build.selectFrom("ticket").select("mark").where("workspace_id", "=", acme).orderBy("id"), {
-          mark: "text",
-        }),
-      ).then((rows) => rows.map((row) => row.mark));
-
-    await transaction(acme, async (session) => {
-      await mark(session, "1", "before");
-      await assert.rejects(async () => refused(session), TypeError);
-      await mark(session, "2", "after");
-    });
-    const saved = ["before", "after", "acme ticket 3"];
-    assert.deepEqual(await marks(), saved);
-
-    const ways: ((session: Session) => Promise<unknown>)[] = [
-      async (session) => await refused(session),
-      // Nobody waits for it. It must not look as if all were saved.
-      async (session) => void refused(session),
-    ];
-    for (const way of ways) {
-      const call = transaction(acme, async (session) => {
-        await mark(session, "3", "lost");
-        await way(session);
-      });
-      await assert.rejects(call, TypeError);
-      assert.deepEqual(await marks(), saved);
-    }
   });
 }

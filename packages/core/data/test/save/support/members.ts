@@ -44,7 +44,7 @@ const model: Model = {
 
 export const [tom, ben, theirs, nobody] = [1, 2, 3, 4].map(idOf) as [string, string, string, string];
 /** Ben has none. */
-export const nameOf: Readonly<Record<string, string>> = { [anaId]: "Ana", [tom]: "Tom", [theirs]: "Zoe" };
+const nameOf: Readonly<Record<string, string>> = { [anaId]: "Ana", [tom]: "Tom", [theirs]: "Zoe" };
 /** What the table of the members has besides, and nobody may see. */
 export const userOf = { [anaId]: idOf(71), [tom]: idOf(72), [ben]: idOf(73), [theirs]: idOf(74) };
 

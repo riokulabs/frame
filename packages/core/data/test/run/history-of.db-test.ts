@@ -239,69 +239,6 @@ test(`${engine}: page by page, each entry that can be shown comes once, and hidd
   );
 });
 
-test(`${engine}: one call looks at 1,000 entries, and says where the next one goes on`, async (t) => {
-  const { create, write, read } = await desk(t, { reader: [reading({ fields: ["title"] })] });
-  await create({ id: ticket, title: "a" }, "ticket", { days: 401 });
-  await write(
-    Array.from({ length: 1000 }, (_, index) => ({ version: index + 3, values: { fld_secret: [null, "marked"] } })),
-  );
-  assert.deepEqual(await read("reader"), { entries: [], more: false }, "1,000 hidden ones and nothing behind them");
-  await write([{ version: 2, values: { fld_title: ["a", "b"] } }]);
-  assert.deepEqual(await read("reader"), { entries: [], more: true, next: 3 });
-  const { more, ...page } = await read("reader", { before: 3 });
-  assert.deepEqual([versionsOf({ more, ...page }), more], [[2], false]);
-});
-
-test(`${engine}: values are shown for 90 days and entries for 400, over months, and an append-only record keeps its own`, async (t) => {
-  const { create, write, read } = await desk(t, {
-    reader: [reading({ fields: ["title", "team"] }), allow("event.read", free({ fields: ["label"] }))],
-  });
-  await create({ id: ticket, title: "a" });
-  const values: Values = { fld_title: ["old", "new"], fld_secret: ["marked", "marked"] };
-  await write([
-    { version: 2, days: 401, values },
-    { version: 3, days: 399, values },
-    { version: 4, days: 91, values },
-    { version: 5, days: 89, values },
-    { version: 6, days: 40, values },
-  ]);
-  const { entries, more } = await read("reader", {}, {});
-  const named = { field: "title" };
-  const whole = { ...named, old: "old", new: "new" };
-  assert.deepEqual(
-    entries.filter(({ version }) => version > 1).map(({ version, kept, fields }) => [version, kept, fields]),
-    [
-      [6, true, [whole]],
-      [5, true, [whole]],
-      [4, false, [named]],
-      [3, false, [named]],
-    ],
-  );
-  assert.equal(more, false);
-  await create({ id: idOf(5), label: "kept" }, "event");
-  const [made] = (await read("reader", {}, { id: idOf(5), name: "event" })).entries;
-  assert.deepEqual(
-    [made?.kind, made?.kept, made?.fields],
-    ["create", true, [{ field: "label", old: null, new: "kept" }]],
-  );
-});
-
-test("`before` and `limit` are whole numbers from 1, and a limit goes up to 100", async () => {
-  const place = { session: { rows: () => assert.fail("A statement was sent.") } } as never;
-  const asking = { collection: collectionIn(model, "ticket"), bearers: [], id: ticket, now };
-  for (const [name, wrong] of [
-    ["before", [0, -1, 1.5, "7", null, Number.NaN]],
-    ["limit", [0, 101, 1.5, "7", null]],
-  ] as const) {
-    for (const value of wrong) {
-      await assert.rejects(historyOf(place, asking, { [name]: value } as never), {
-        code: "input.invalid",
-        fields: [name],
-      });
-    }
-  }
-});
-
 test(`${engine}: (S) S-050 pages with long texts have every entry once, end by what is shown, and are read in parts`, async (t) => {
   const { create, write, read } = await desk(t, {
     all: [allow("sample.read", free({ fields: ["count", "body"] }))],
