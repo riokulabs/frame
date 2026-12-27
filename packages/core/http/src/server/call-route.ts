@@ -81,7 +81,9 @@ function untilLeft(
       return;
     }
     exchange.onLeft(leave);
-    answer().then((outcome) => {
+    const answering = answer();
+    running.stillRuns = answering;
+    answering.then((outcome) => {
       resolve(outcome);
       return exchange.hasLeft ? giveUp(outcome) : undefined;
     }, reject);

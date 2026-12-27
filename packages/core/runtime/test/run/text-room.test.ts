@@ -22,77 +22,94 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-test("S-050 the memory for long texts is free again after an answer, an error, a caller who leaves, and a job that fails", {
+test("S-050 the memory for long texts is free once a request, its answer or a job is over, and not before", {
   timeout: 20_000,
 }, async (t) => {
   const port = await freePort();
   let begun = Promise.withResolvers<void>();
+  let goOn = Promise.withResolvers<void>();
+  let left = Promise.withResolvers<void>();
+  const answerOf = async (how: string | undefined) => {
+    if (!roomForTexts(bytes)) {
+      return { status: 503, headers: {} };
+    }
+    begun.resolve();
+    if (how === "breaks") {
+      throw new Error("The code failed.");
+    }
+    if (how === "waits") {
+      await goOn.promise;
+    }
+    if (how === "hangs") {
+      await new Promise(() => {});
+    }
+    // More than a connection takes at once.
+    return { status: 200, headers: {}, body: "a".repeat(8_000_000) };
+  };
   const server = makeServer<string>({
     core: { host: "127.0.0.1", port, workspaces: "one", allowOrigins: [], workspaceHeader: false, bodyLimit: 1000 },
     inDevelopment: false,
-    signInCookies: ["s"],
-    whoAsks: async () => ({ kind: "user", user: "ada" }),
+    signInCookies: [],
+    whoAsks: async () => ({ kind: "nobody", code: "auth.required" }),
     find: async () => ({ id: "acme" }),
     memberOf: async (user) => user,
-    contextOf: () => ({
-      ...{ settings: { get: notUsed }, use: notUsed, run: notUsed, find: notUsed, history: notUsed },
-      actions: { catalog: [], checkInput: notUsed, riskOf: notUsed },
-      described: { actions: [], collections: [], settings: {} },
-      failureOf: () => undefined,
+    contextOf: notUsed,
+    edges: [],
+    findRoute: (_, [how]) => ({
+      isOpen: true,
+      begin: () => ({
+        memberOf: async (user) => user,
+        answer: () => answerOf(how),
+        failed() {},
+        end: (why) => why === "left" && left.resolve(),
+      }),
     }),
-    edges: [
-      {
-        ...{ key: "texts", answers: ["/api/texts"] },
-        async answer(_, { path: [how], signal }) {
-          if (!roomForTexts(bytes)) {
-            return { status: 503 };
-          }
-          begun.resolve();
-          if (how === "breaks") {
-            throw new Error("The code failed.");
-          }
-          if (how === "waits") {
-            await once(signal, "abort");
-          }
-          // More than a connection takes at once.
-          return { status: 200, body: "a".repeat(8_000_000) };
-        },
-      },
-    ],
     report() {},
     around: (request, run) => asStranger(run, request),
+    limits: { answer: 1000 },
   });
   t.after(() => server.stop("now"));
   assert.equal(await server.listen(), undefined);
   server.running();
-  const ask = async (how: string) => {
+  const ask = (how: string) => {
     begun = Promise.withResolvers();
-    const asking = get({
-      port,
-      host: "127.0.0.1",
-      path: `/api/texts/${how}`,
-      agent: false,
-      headers: { Cookie: "s=ada" },
-    }).on("error", () => {});
-    return {
-      asking,
-      statusOf: async () => ((await once(asking, "response")) as [{ statusCode: number }])[0].statusCode,
-    };
+    const asking = get({ port, host: "127.0.0.1", path: `/${how}`, agent: false }).on("error", () => {});
+    const status = once(asking, "response").then(([{ statusCode }]) => statusCode as number);
+    status.catch(() => {}); // Of one that leaves.
+    return { status, leave: () => asking.destroy() };
   };
+  /** The server hears a little later that somebody has left. */
+  const untilFree = async () => {
+    const end = Date.now() + 5000;
+    for (let status = 0; status !== 200; ) {
+      assert.ok(Date.now() < end, "the memory is not free again");
+      const next = ask("answers");
+      status = await next.status;
+      next.leave();
+    }
+  };
+  const isFull = async (why: string) => assert.equal(await ask("answers").status, 503, why);
+
   for (let round = 0; round < 3; round += 1) {
-    const waiting = await ask("waits");
+    [goOn, left] = [Promise.withResolvers(), Promise.withResolvers()];
+    const leaving = ask("waits");
     await begun.promise;
-    assert.equal(await (await ask("answers")).statusOf(), 503, "there is room for one only");
-    waiting.asking.destroy();
+    await isFull("there is room for one only");
+    leaving.leave();
+    await left.promise;
+    await isFull("the code still has the texts of whoever has left");
+    goOn.resolve();
     await untilFree();
-    assert.equal(await (await ask("breaks")).statusOf(), 500);
+    assert.equal(await ask("breaks").status, 500);
     await untilFree();
     // It reads the beginning of the answer, and leaves.
-    const slow = await ask("answers");
-    assert.equal(await slow.statusOf(), 200);
-    slow.asking.destroy();
+    const slow = ask("answers");
+    assert.equal(await slow.status, 200);
+    slow.leave();
     await untilFree();
   }
+  assert.equal(await ask("hangs").status, 503, "it is broken off after its time");
+  await untilFree();
 
   const job = () =>
     withPlace(async () => {
@@ -102,16 +119,5 @@ test("S-050 the memory for long texts is free again after an answer, an error, a
     });
   for (let tries = 0; tries < 3; tries += 1) {
     await assert.rejects(job, { message: "The job failed." });
-  }
-
-  /** The server hears a little later that somebody has left. */
-  async function untilFree() {
-    const end = Date.now() + 5000;
-    for (let status = 0; status !== 200; ) {
-      assert.ok(Date.now() < end, "the memory is not free again");
-      const next = await ask("answers");
-      status = await next.statusOf();
-      next.asking.destroy();
-    }
   }
 });

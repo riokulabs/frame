@@ -9,6 +9,8 @@ import { beginInLine, movePlaceTo } from "./request-place.ts";
 interface AnswerOnItsWay {
   /** Fulfilled when nothing more of it is sent. */
   readonly closed: Promise<void>;
+  /** Fulfilled when the code of the request has ended, or its time is over. */
+  readonly over: Promise<void>;
   onWhole(listener: (bytes: number) => void): void;
 }
 
@@ -18,7 +20,7 @@ export const asStranger = <T>(run: () => T, request?: AnswerOnItsWay): T =>
     standIn(strangers);
     request?.onWhole((bytes) => holdAnswer(bytes, request.closed));
     return run();
-  });
+  }, request?.over);
 
 /** For the database, and with its place in the server. */
 function waitIn(line: string, waitedMs = 0): void {

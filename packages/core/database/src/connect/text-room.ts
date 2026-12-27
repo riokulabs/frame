@@ -5,18 +5,22 @@ import { getHeapStatistics } from "node:v8";
 /** In memory a letter can take two bytes, and a text stands there by itself, in the answer, and in what goes to the connection. */
 const copies = 6;
 /** Whoever asks for no more goes on in any case, so ordinary lists work also when there is no room. */
-const freeBytes = 100_000;
+const smallBytes = 100_000;
 
 /** What one request, one try of a job or one answer holds. */
 export interface HeldTexts {
   line: string | undefined;
+  /** As they stand in memory. */
   bytes: number;
+  isLarge: boolean;
 }
 
-/** `most`: how many bytes all texts may take together, as they stand in memory. */
+/** `most`: how many bytes all may take together. */
 export class TextRoom {
   readonly #most: number;
   #held = 0;
+  /** How many hold more than a little. */
+  #large = 0;
   readonly #byLine = new Map<string, number>();
   readonly #withoutHalf = new Set<string>();
 
@@ -29,34 +33,47 @@ export class TextRoom {
     this.#withoutHalf.add(line);
   }
 
-  /** From now on it holds this in place of what it held. Nothing changes if there is no room. */
+  /** From now on it holds texts with so many bytes in place of what it held. Nothing changes if there is no room. */
   ask(held: HeldTexts, bytes: number): boolean {
-    const others = this.#held - held.bytes * copies;
-    const inLine = this.#in(held.line) - held.bytes * copies;
-    const more = bytes * copies;
+    const more = bytes * copies - held.bytes;
     const mostInLine = held.line !== undefined && this.#withoutHalf.has(held.line) ? this.#most : this.#most / 2;
-    // If nobody else holds anything, each text can be read, on a small server too.
-    if (bytes > freeBytes && others > 0 && (others + more > this.#most || inLine + more > mostInLine)) {
+    const isFull = this.#held + more > this.#most || this.#in(held.line) + more > mostInLine;
+    // If nobody else holds more than a little, each text can be read, on a small server too.
+    const isAlone = this.#large === (held.isLarge ? 1 : 0);
+    if (bytes > smallBytes && isFull && !isAlone) {
       return false;
     }
-    this.set(held, bytes);
+    this.setTexts(held, bytes);
     return true;
   }
 
-  /** For what is in memory already, or is no longer. */
-  set(held: HeldTexts, bytes: number, line = held.line): void {
-    this.#add(held.line, -held.bytes);
-    held.line = line;
-    held.bytes = bytes;
-    this.#add(line, bytes);
+  /** Without asking, for texts that are in memory already, or are no longer. */
+  setTexts(held: HeldTexts, bytes: number): void {
+    this.#set(held, { line: held.line, bytes: bytes * copies, isLarge: bytes > smallBytes });
   }
 
-  #add(line: string | undefined, bytes: number): void {
-    this.#held += bytes * copies;
+  /** An answer stands in memory once, as it goes out. */
+  setAnswer(held: HeldTexts, bytes: number): void {
+    this.#set(held, { line: held.line, bytes, isLarge: bytes > smallBytes });
+  }
+
+  moveTo(held: HeldTexts, line: string): void {
+    this.#set(held, { ...held, line });
+  }
+
+  #set(held: HeldTexts, next: HeldTexts): void {
+    this.#add(held, -1);
+    Object.assign(held, next);
+    this.#add(held, 1);
+  }
+
+  #add({ line, bytes, isLarge }: HeldTexts, sign: 1 | -1): void {
+    this.#held += sign * bytes;
+    this.#large += isLarge ? sign : 0;
     if (line === undefined) {
       return;
     }
-    const inLine = this.#in(line) + bytes * copies;
+    const inLine = this.#in(line) + sign * bytes;
     if (inLine === 0) {
       this.#byLine.delete(line);
     } else {
@@ -74,7 +91,7 @@ export const textRoom = new TextRoom(getHeapStatistics().heap_size_limit / 2);
 
 /** All of one request, or of one try of a job. */
 export class TextsOfRequest {
-  readonly #held: HeldTexts = { line: undefined, bytes: 0 };
+  readonly #held: HeldTexts = { line: undefined, bytes: 0, isLarge: false };
   /** Of the question that had the most. */
   #largest = 0;
   /** Of each loop that goes through a list, the page at which it is. */
@@ -84,7 +101,7 @@ export class TextsOfRequest {
   /** `loop`: the question is for the next page of this loop. */
   ask(bytes: number, loop?: object): boolean {
     if (this.#isOver) {
-      return true; // Its answer is on the way. What its code still does counts nowhere.
+      return true; // Its answer is made, or its time is over. What its code still does counts nowhere.
     }
     const others = [...this.#pages].map(([one, held]) => (one === loop ? 0 : held));
     if (!textRoom.ask(this.#held, Math.max(this.#largest, bytes, ...others))) {
@@ -100,25 +117,25 @@ export class TextsOfRequest {
 
   leavePage(loop: object): void {
     if (this.#pages.delete(loop)) {
-      textRoom.set(this.#held, Math.max(this.#largest, ...this.#pages.values()));
+      textRoom.setTexts(this.#held, Math.max(this.#largest, ...this.#pages.values()));
     }
   }
 
   moveTo(line: string): void {
-    textRoom.set(this.#held, this.#held.bytes, line);
+    textRoom.moveTo(this.#held, line);
   }
 
   /** The answer is made, and holds its own bytes until nothing more of it is sent. */
   answered(bytes: number, closed: Promise<void>): void {
     const { line } = this.#held;
     this.end();
-    const answer: HeldTexts = { line, bytes: 0 };
-    textRoom.set(answer, bytes);
-    void closed.then(() => textRoom.set(answer, 0));
+    const answer: HeldTexts = { line, bytes: 0, isLarge: false };
+    textRoom.setAnswer(answer, bytes);
+    void closed.then(() => textRoom.setAnswer(answer, 0));
   }
 
   end(): void {
     this.#isOver = true;
-    textRoom.set(this.#held, 0);
+    textRoom.setTexts(this.#held, 0);
   }
 }

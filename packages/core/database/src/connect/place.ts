@@ -16,10 +16,14 @@ interface Standing {
 
 const standing = new AsyncLocalStorage<Standing>();
 
-/** All that `run` begins shares one place, such as all of one request. It has none until `standIn` names the queue. */
-export function withPlace<T>(run: () => T): T {
+/**
+ * All that `run` begins shares one place, such as all of one request. It has none until `standIn` names the queue. The long texts
+ * that it has read count until `over`, or without it until `run` has ended.
+ */
+export function withPlace<T>(run: () => T, over?: Promise<void>): T {
   const texts = new TextsOfRequest();
   const end = () => texts.end();
+  void over?.then(end);
   let result: T;
   try {
     result = standing.run({ queue: undefined, isFurther: false, isJob: false, waitedMs: 0, texts }, run);
@@ -27,9 +31,9 @@ export function withPlace<T>(run: () => T): T {
     end();
     throw error;
   }
-  if (result instanceof Promise) {
+  if (over === undefined && result instanceof Promise) {
     result.then(end, end);
-  } else {
+  } else if (over === undefined) {
     end();
   }
   return result;
