@@ -137,12 +137,14 @@ test("(S) S-055.3 a test prints what an error of the app says and its line, but 
   t.after(() => delete process.env["MAIL_KEY"]);
   const app = await testApp(
     await appWith({
+      "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
+        export const reader = defineRole("reader", { grants: [allow("rental.read")] });`,
       "services/mail.ts": `import { singleton } from "@unpublished/sdk";
         export const mail = singleton("mail", { secrets: { key: "env:MAIL_KEY" }, create: ({ key }) => ({ key }) });`,
       "routes/wrong.ts": `import { route } from "@unpublished/sdk"; import { mail } from "../services/mail.ts";
         export const throws = route("GET /throws", { from: "anyone", handle() {
           throw new Error("no letter for today"); } });
-        export const asks = route("GET /asks", { from: "anyone", runsAs: "core.owner",
+        export const asks = route("GET /asks", { from: "anyone", runsAs: "reader",
           handle: ({ data }) =>
             data.rental.count({ due: undefined as never }) });
         export const leaks = route("GET /leaks", { from: "anyone", handle({ use }) {
@@ -155,7 +157,7 @@ test("(S) S-055.3 a test prints what an error of the app says and its line, but 
     return true;
   });
   const { stranger } = await app.workspace();
-  for (const path of ["/throws", "/asks", "/leaks"]) {
+  for (const path of ["/throws", "/asks", "/leaks"] as const) {
     const answer = await stranger.get(path);
     assert.equal(answer.status, 500);
     assert.doesNotMatch(await answer.text(), /letter|undefined|wrong\.ts|refused/u);

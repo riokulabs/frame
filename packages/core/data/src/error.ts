@@ -22,7 +22,7 @@ export const isWrongQuestion = (error: unknown): error is DataError =>
   error instanceof DataError && ["input.invalid", "data.query_too_large"].includes(error.code);
 
 /** The code of `data`, as it stands in a stack. */
-const ownFolder = new URL(".", import.meta.url).href;
+const ownFolder = import.meta.url.slice(0, import.meta.url.lastIndexOf("/") + 1);
 /** Such as `undefined` in a condition. Those that code of the app throws have their own place. */
 const isRefusedHere = (error: unknown): error is TypeError =>
   error instanceof TypeError &&
