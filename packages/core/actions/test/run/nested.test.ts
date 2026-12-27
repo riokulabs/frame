@@ -167,7 +167,7 @@ test("(S) a hidden record is refused before the other one runs, and the field is
     outer(async (ctx) => void (await ctx.run("note.inner", { a, b })), more);
   const { answer, app } = await answerOf([calling(open, hidden), inner], onlyOpen);
   assert.deepEqual(answer, {
-    ...{ ok: false, code: "data.not_found", message: "There is no such record." },
+    ...{ ok: false, code: "data.not_found", message: "There is no such record, or you may not see it." },
     ...{ fields: ["b"], action: "note.inner" },
   });
   assert.deepEqual([runs.sum, app.reports], [0, []]);
@@ -218,7 +218,7 @@ test("(S) of an action with a role, whoever asked hears only the code and the na
   assert.deepEqual(other.answer, {
     ...{ ok: false, code: "data.not_found", message: "A part of the action was refused.", action: "note.inner" },
   });
-  assert.deepEqual(other.texts, [["note.inner", "data.not_found: There is no such record. a"]]);
+  assert.deepEqual(other.texts, [["note.inner", "data.not_found: There is no such record, or you may not see it. a"]]);
 });
 
 test("a wrong input is a fault of the code, and only the report says what is wrong (rule 34)", async () => {

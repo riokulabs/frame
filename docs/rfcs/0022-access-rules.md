@@ -184,6 +184,7 @@ export const worker = defineRole("worker", {
 52. `namesMember` of a rule is true if one of its conditions compares with the member: before, after or in `must`, wherever it stands, also behind a relation. It is read from the finished rule, in which each attribute and each `isReadable()` is written out. If it is false, everybody with the same roles gets the same from the rule.
 53. `withoutMember` gives for each side somebody who has its roles and is no member. It comes after the checks of rules 27 and 31, so an agent without a person stays somebody who may do nothing, and an empty list stays empty. By rule 32, what compares with the member refuses them. So if `namesMember` were ever wrong, a shared answer would hold too little, and never too much.
 54. Whoever shares an answer asks with `withoutMember`, and takes the answer for all only if no rule that the question used names the member. That includes the rules of related records. Otherwise each is asked about alone.
+55. The warning `access.cannot_link` comes for a role and a relation when a grant of the role for creating or changing the collection has the relation in its `fields`, and no grant of the role reads the collection behind it, `core.member` included. Whoever fills it in then always hears `data.not_found`, because it says the same about a record that is hidden and one that is not there. One that the role may read only under a condition gives no warning.
 
 ## Tables and types
 
@@ -258,6 +259,7 @@ export interface AccessProblem {
     | "access.wide_child"
     | "access.unused_action"
     | "access.cannot_create"
+    | "access.cannot_link"
     | "access.unused_field";
   readonly message: string;
   readonly where: readonly string[];
@@ -292,6 +294,7 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 | `access.needs_yes`     | Rule 19                                           | If you want this, add the right to `mayUse["<package>"]`        |
 | `access.wide_child`    | Rule 24, a warning                                | Add `record.<relation>.isReadable()`                            |
 | `access.cannot_create` | Rule 25, a warning                                | Name the field, or give it a default                            |
+| `access.cannot_link`   | Rule 55, a warning                                | Add a grant for reading, or leave the relation out of `fields`  |
 | `access.unused_action` | Rule 38, a warning                                | Give a role a grant for it, or remove the action                |
 | `access.unused_field`  | Rule 40, a warning                                | Name the field under `fields` of a grant                        |
 | The four of rule 36    | For a request                                     | Ask for the right. `data.not_found` says nothing about a record |

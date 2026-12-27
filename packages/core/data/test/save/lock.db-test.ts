@@ -59,7 +59,7 @@ const refusedWith =
     assert.deepEqual([error.code, error.message, error.fields], [code, message, fields]);
     return true;
   };
-const notFound = refusedWith("data.not_found", "There is no such record.");
+const notFound = refusedWith("data.not_found", "There is no such record, or you may not see it.");
 const denied = refusedWith("access.denied", "You may not do this.");
 
 test(`${engine}: rule 2: two actions that name the same records in opposite order do not collide`, async (t) => {

@@ -71,7 +71,12 @@ test("(S) whoever may not read the record any more in the last try hears nothing
   };
   const { run } = overtaken(hide, { shows: () => isShown });
   assert.deepEqual(await run("note.update", { id, version: 9, title: "Mine" }), {
-    ...{ ok: false, code: "data.not_found", message: "There is no such record: id.", fields: ["id"] },
+    ...{
+      ok: false,
+      code: "data.not_found",
+      message: "There is no such record, or you may not see it: id.",
+      fields: ["id"],
+    },
   });
 });
 

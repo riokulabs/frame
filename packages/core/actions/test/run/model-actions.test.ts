@@ -77,7 +77,12 @@ type App = ReturnType<typeof appOf>;
 const good = { id: open, version: 3, subject: "Now" };
 const partOf = (name: string) => ({ name, by: ana, asked: true });
 const notFound = (...fields: string[]) => ({
-  ...{ ok: false, code: "data.not_found", message: `There is no such record: ${fields.join(", ")}.`, fields },
+  ...{
+    ok: false,
+    code: "data.not_found",
+    message: `There is no such record, or you may not see it: ${fields.join(", ")}.`,
+    fields,
+  },
 });
 const done = (output: object) => ({ ok: true, output, hidden: false, repeated: false });
 const nothingAsked = ({ data }: App) => assert.deepEqual([data.asked, data.saved], [[], []]);

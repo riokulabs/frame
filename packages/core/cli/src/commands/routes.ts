@@ -19,6 +19,8 @@ type ShownRoute = {
   file: string;
   isOpen: boolean;
   roles: string[];
+  /** The right that a caller needs. The route is an action with this name. */
+  right: string | null;
   /** The key of the plugin that brings it. */
   plugin: string | null;
   /** The role with which it reads and changes, in place of its caller. */
@@ -45,6 +47,7 @@ const isRoute = (value: unknown): value is ShownRoute =>
     file: isText,
     isOpen: isBoolean,
     roles: isTexts,
+    right: (name) => name === null || isText(name),
     plugin: (key) => key === null || isText(key),
     runsAs: (role) => role === null || isText(role),
     rules: listOf(isRule),
@@ -56,12 +59,16 @@ const isResult = (value: unknown): value is RoutesResult =>
   has(value, { routes: listOf(isRoute), closed: listOf(isClosed), ofPlugins: listOf(isOfPlugin) });
 
 const namesIn = (roles: readonly string[]) => roles.map(safeText).join(", ");
-const whoMayCall = ({ isOpen, roles, runsAs }: ShownRoute) =>
-  isOpen
-    ? `anyone${runsAs === null ? ", reads no records" : ""}`
-    : roles.length === 0
-      ? "every member"
-      : `members with the role ${namesIn(roles)}`;
+function whoMayCall({ isOpen, roles, right, runsAs }: ShownRoute): string {
+  if (isOpen) {
+    return `anyone${runsAs === null ? ", reads no records" : ""}`;
+  }
+  const needs = [
+    ...(roles.length === 0 ? [] : [`the role ${namesIn(roles)}`]),
+    ...(right === null ? [] : [`the right ${safeValue(right)}`]),
+  ];
+  return needs.length === 0 ? "every member" : `members with ${needs.join(" and ")}`;
+}
 
 const whereItIs = ({ plugin, file }: ShownRoute) =>
   plugin === null ? `in ${safeText(file)}` : `of the plugin ${safeText(plugin)}`;

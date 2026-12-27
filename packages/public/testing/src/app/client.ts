@@ -78,7 +78,10 @@ export function workspaceIn(
         const where = { field: "id", op: "eq", value: record };
         const { records } = await ask({ from, where, limit: 1, ...(select && { select }) });
         // The same for one that is hidden, one of another workspace and one that nobody has.
-        return records[0] ?? refuseQuestion(new DataError("data.not_found", "There is no such record."));
+        return (
+          records[0] ??
+          refuseQuestion(new DataError("data.not_found", "There is no such record, or you may not see it."))
+        );
       },
       async run(action, input) {
         const answer = await tryRun(action, input);
