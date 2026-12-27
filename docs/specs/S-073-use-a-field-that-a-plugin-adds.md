@@ -69,7 +69,7 @@ As an app developer, I can name the collections or fields for which a plugin wor
 Acceptance criteria:
 
 - Given I name `page` and write down each thing that `review` does there, when I migrate and start the app, then pages have the field, and every other collection is as before. The things are: read, create, change, delete, listen to events, join in when
-  a field changes, and add fields. To read and change the fields that it added itself belongs to adding them
+  a field changes, add fields, and have records that belong to mine (S-068.7). To read and change the fields that it added itself belongs to adding them
 - Given I have said nothing for `review`, or for one of several things that it works on, when the app is checked or started, then it fails with `plugin.names_missing`. The error says what it is for, what `review` would do there, and shows the lines to write. If it reads whole
   records, the error says that this means every field, also prices and what is personal
 - Given `review` wants to do something that I did not write down, when the app is checked or started, then it fails with `access.needs_yes`, which names the plugin and this thing. That holds for a new version too, also after I have locked the app again (S-013)
@@ -79,7 +79,8 @@ Acceptance criteria:
   something that `review` does not know, then with `app.invalid_config`. A closed collection stays closed (S-021.5). Each error names the plugin and my line
 - Given a plugin says of itself less or more than its code does with my collections, when the app is checked or started, then it fails with `plugin.manifest_mismatch`
 - Given the names stand in a variable of one server, when it starts, then they do not count: all servers have the same tables
-- Given Tom may change only the title of a page, when he sends a price through a plugin that saves what it gets, then it fails as it would without the plugin, and nothing is saved. The one exception are fields that the plugin itself has added: there, the right to its action is enough
+- Given Tom may change only the title of a page, when he sends a price through a plugin that saves what it gets, then it fails as it would without the plugin, and nothing is saved. The same holds when he creates or deletes a page through it, and for a condition: if he may change the pages of his team, he changes no other one through a plugin, and moves none to another team. The one exception are fields that
+  the plugin itself has added: there, the right to its action is enough
 - Given somebody sends a plugin the ID of a record in a collection that I did not name for it, when it looks for the record, then the answer is `data.not_found`, the same as for one that is hidden, in the trash or was never there. Given they send the name of such a collection, then it fails with
   `input.invalid`, the same as for a name that does not exist
 
@@ -94,6 +95,20 @@ Acceptance criteria:
 - Given I name `post` again, when it is ready, then each post has the value that it had, and never one of a page
 - Given a role of the app names a field that is hidden by this, when I check, then it fails, and names the role and the field, as in S-073.3
 
+### S-073.6: Let one plugin show what another one brings
+
+As a plugin author, I can leave something for another plugin, such as a panel for an admin, so that the two fit together although neither knows the other's code.
+
+Acceptance criteria:
+
+- Given `sla` leaves a panel with the field `sla_due` of `ticket` for `admin`, when both are enabled, then `admin` gets the panel and hears that it is from `sla`. The app itself can leave one too
+- Given `admin` is not enabled, when the app starts, then nothing happens
+- Given `sla` leaves it for versions of `admin` that do not fit the one that is there, when the app starts, then it works without this panel, and the warning `plugin.addition_left_out` names both
+- Given the version fits, when `admin` takes no such thing, or the panel has a wrong form or names a field that does not exist, then the app does not start: `plugin.invalid_addition` names `sla` and the place
+- Given Tom may not read `sla_due`, when he opens the ticket in `admin`, then the panel gives him no right to it
+- Given several plugins leave panels, when the app runs on several servers, then `admin` gets them in the same order everywhere: those of the app first, then by the keys of the plugins
+- Given an update of `sla` leaves something else, when I lock the app, then I see it in the difference (S-013.1)
+
 ## Limits
 
 - **How many:** at most 20 for each collection, from all enabled plugins together. The app can allow more (S-021.6).
@@ -102,6 +117,7 @@ Acceptance criteria:
 - **A named collection is named as a whole.** A field that I add to `page` later can be read by a plugin that may read pages, without another yes.
 - **How many names:** at most 100 for each thing that a plugin asks for.
 - **Work without a person,** such as a job, has the rights of the plugin alone, for all that I wrote down. It has to ask itself what a person may do. The same holds for a plugin that shows a page to people.
+- **What a plugin leaves for another one:** at most 200 entries in one list, and 1,000 characters in one text. It is text of a stranger for whoever shows it.
 - **If several errors apply,** the order is that of S-049. What S-073.4 adds comes before the schema is merged, but for `schema.unknown_collection`.
 - **Personal data in a hidden field** is still there. Whoever erases a person has to reach it too, which the spec on that has to say.
 
@@ -113,7 +129,7 @@ No difference in what people see. How a field is added while people work is in S
 
 - Deleting what a disabled plugin left behind, for good (EVO-08). Until then it stays.
 - Hiding an added field that is enabled, or giving it another name.
-- Records of a plugin that belong to a record of the app, such as a draft to its page: how they go and come back with it, and whether they can hold it back.
+- Records of a plugin that belong to a record of the app (S-068.7).
 - Fields that the app adds to a collection of a plugin, and fields that a workspace makes for itself.
 - A field that only the code of its plugin may write: there is none (DAT-46).
 - Where the field stands on a screen.

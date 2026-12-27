@@ -114,6 +114,28 @@ Acceptance criteria:
   was written to it since. The portions before it stay
 - Given Ana's change was checked before she lost the role or left the team, when it is saved a moment later, then it counts as made before
 
+### S-042.5: Ask what somebody may, without doing it
+
+As a plugin author, I can ask what the person before me may see and save, so that my plugin, which has rights of its own, shows and does no more for them than the app allows.
+
+In the examples, the plugin `drafts` keeps a new title and a new price of a page.
+
+Acceptance criteria:
+
+- Given Tom may read the title of pages and not the price, when he opens the draft and the plugin asks, then it gets the title, and hears that the price is closed to him. A link to a record that he may not read is marked as unavailable
+- Given the draft moves the page to another team, when Tom may read only pages of one of the two teams, then the answer is the same as for a page that does not exist. A field counts as readable only if he may read it before and after
+- Given the plugin asks whether Tom may save these values, when he then tries it himself, then both give the same yes, or the same error with the same fields. The question looks at rights alone: a wrong version, a value that is taken, a lock and a hook can still stop the change
+- Given the values link to a record that is hidden from Tom, or set a state, when the plugin asks, then it is a no, as `data.not_found` or `access.field_denied`, which name the field
+- Given the plugin asks and saves in one change, when somebody takes Tom's role away or changes the page at that moment, then that happens before the question or after the saving, and never in between
+- Given Tom plans the change for tomorrow, when the job runs and asks, then his rights of tomorrow count. If he has lost them, is suspended, or the token with which he asked has ended, then it is a no
+- Given such a job changes a page with the role of the plugin, when somebody reads the history, then it names the role as the one who did it, and Tom as the one who planned it, to those who may see such names
+- Given nobody is there, such as in work at fixed times, on an address for everybody, for a signed message, or in a job from a release that did not note who planned it, when the plugin asks, then each answer is no
+- Given an agent acts for Tom, when the plugin asks, then it is a yes only if both may do it
+- Given the plugin may not read all of `employee`, when it asks what Tom may do there, then it fails with `access.denied`: the answer would tell what stands in the record. If one record is hidden from the plugin, the answer is that of a record that does not exist
+- Given the plugin wants to ask about anybody but Tom, or who he is, when its author looks for a way, then there is none
+- Given an admin needs all that Tom may do, for its menu, when the app has agreed to that, then it gets each right of his, with the fields, and whether it holds always or only sometimes. Without the yes of the app, it fails with `access.denied`
+- Given an answer is yes, when the plugin goes on, then it has no more rights than before
+
 ## Limits
 
 - **If several errors apply,** who asks comes before what they may do. So every error that starts with `auth.` comes first, but for two. `auth.missing_scope` comes after `access.person_only`: otherwise an assistant would ask its person for more rights, and they would not help. `auth.step_up_required` comes after `access.denied`: nobody is asked to prove who they are for something that they may not do. Then the first of these is given: `access.person_only`, `auth.missing_scope`, `access.denied`, `auth.step_up_required`,
@@ -139,6 +161,7 @@ The answers are the same. How a server of a Galera cluster learns of a change ma
 
 ## Not included
 
+- Making sure that a plugin asks. One that forgets it can show more than it should: its author has to test that.
 - The rules themselves and how they decide (S-025).
 - Whether somebody who left a team may still fetch the file of an export that was made before.
 - Trying out a change of roles before it is saved, and regular reviews of who has what (AUT-13, AUT-14).
