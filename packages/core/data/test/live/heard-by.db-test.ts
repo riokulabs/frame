@@ -156,3 +156,16 @@ test(`${engine}: (S) of random changes, everybody hears exactly what find shows 
     }
   }
 });
+
+test(`${engine}: S-090 of more changes than one question takes, each is heard once`, async (t) => {
+  const { saveIn, hears } = await listening(t, { all: [reads(["title", "shift"])] });
+  const changes = every(450);
+  await saveIn(
+    acme,
+    changes.map(({ record }) => [record, { title: `ticket ${record}` }] as const),
+  );
+  assert.deepEqual(
+    (await hears([member("all")], changes)).map(([record]) => record),
+    changes.map(({ record }) => record),
+  );
+});
