@@ -3,8 +3,9 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, matchesGlob } from "node:path";
+import { changedSince } from "../changed.ts";
 import { repositoryFiles } from "../files.ts";
-import { changedSince, isNeeded } from "./needed.ts";
+import { isNeeded } from "./needed.ts";
 import { env, runFile } from "./run-file.ts";
 
 const root = join(import.meta.dirname, "../../..");
