@@ -56,6 +56,7 @@ test("S-050 the memory for long texts is free once a request, its answer or a jo
     contextOf: notUsed,
     edges: [],
     findRoute: (_, [how]) => ({
+      name: "GET /:how",
       isOpen: true,
       begin: () => ({
         memberOf: async (user) => user,

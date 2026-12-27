@@ -2,7 +2,7 @@
 // the app inside itself.
 import { type LoadedApp, safeText } from "@unpublished/contracts";
 import type { ConnectionsFound, NightProblem } from "@unpublished/database";
-import type { HttpServer } from "@unpublished/http";
+import type { EndedRequest, HttpServer } from "@unpublished/http";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import {
   type ErrorText,
@@ -14,9 +14,11 @@ import {
   type Output,
   openErrorText,
   type ShownError,
+  saidInWords,
   sayStart,
   type WindowLog,
 } from "../observe/observe.ts";
+import type { AppReport } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { loggedRoute } from "./logged-route.ts";
 import { releaseOf } from "./release.ts";
@@ -49,12 +51,24 @@ export interface FailedCode {
   readonly rule?: string;
   /** Something that the app makes once, by its name. It stands in the text alone. */
   readonly singleton?: string;
+  /** What became of the action, if `actions` has decided it. */
+  readonly event?: AppReport["code"];
 }
 
 /** `actions`: in how many of these requests each action was begun that may have saved something. */
 export interface RequestsBrokenOff {
   readonly requests: number;
   readonly actions: Readonly<Record<string, number>>;
+}
+
+/** For the window: a request that is over. */
+export interface ToldRequest extends Omit<EndedRequest, "user" | "asker" | "isStranger"> {
+  readonly isStranger: boolean;
+  readonly request: string;
+  /** Such as `member:<ID>`, or `nobody`. */
+  readonly caller: string;
+  readonly code?: string;
+  readonly milliseconds: number;
 }
 
 /** What the framework itself knows of an error. */
@@ -105,6 +119,8 @@ export interface Reporter extends JobReporter {
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void;
   /** A request was answered with this code, and nothing was thrown. In production alone. */
   refused(code: string, whose: FailedCode): void;
+  /** Each request, for the window of a developer. */
+  endedRequest(ended: ToldRequest): void;
   /** Nobody waited for a promise in a request, and it was rejected. */
   notAwaited(entry: NotAwaitedEntry): void;
   /** Code that still runs 30 seconds after the end of its answer. */
@@ -144,12 +160,21 @@ function failureInWords(names: FailedCode, error: ShownError, known?: KnownCause
     where.length > 0 ? "look at these places" : "look at its code: no line of the app is known for this error";
   const fix = known?.fix ?? `${outside}${places}. The app goes on.`;
   const inRequest = names.request === undefined ? "" : ` It was in the request ${names.request}.`;
-  return inWords({ code: "system.unexpected", message: `The ${subject} ${what}.${why}${inRequest}`, where, fix });
+  // The action went on without this hook, and nothing failed for whoever asked.
+  const isSkipped = names.event === "action.hook_skipped";
+  const problem = {
+    code: isSkipped ? "action.hook_skipped" : "system.unexpected",
+    message: `The ${subject} ${what}${isSkipped ? ", and the action went on without it" : ""}.${why}${inRequest}`,
+    where,
+    fix,
+  };
+  return (isSkipped ? warningInWords : inWords)(problem) + (known === undefined ? saidInWords(error) : ""); // What is known says it better.
 }
 
-function failureEntry(names: FailedCode, error: ShownError, { job, field }: Partial<KnownCause> = {}) {
+function failureEntry({ event, ...names }: FailedCode, error: ShownError, { job, field }: Partial<KnownCause> = {}) {
   const about = { ...names, ...(job !== undefined && { job }), ...(field !== undefined && { field }), error };
-  return [names.action === undefined ? "system.unexpected" : "action.failed", about] as const;
+  const name = event ?? (names.action === undefined ? "system.unexpected" : "action.failed");
+  return [name, { level: name === "action.hook_skipped" ? "warn" : "error" }, about] as const;
 }
 
 /** Such as "route GET /projects of the app", for a sentence. */
@@ -176,7 +201,7 @@ function notAwaitedInWords({ request, error, refusal, ...names }: NotAwaitedEntr
     where: typeof at === "string" ? [] : at,
     fix: "write await before the call, or wait for several together with Promise.all.",
   };
-  return refusal === undefined ? inWords(problem) : warningInWords(problem);
+  return (refusal === undefined ? inWords(problem) : warningInWords(problem)) + saidInWords(error);
 }
 
 const addNotAwaited = (log: Log, { refusal, error, ...about }: NotAwaitedEntry): void =>
@@ -325,7 +350,7 @@ function failedTryInWords({ name, id, try: count, code, isLast, error }: FailedJ
   const { why, where } = knownOf(error);
   const message = `The job ${safeText(name)} (${safeText(id)}) did not succeed in try ${count}: ${code}.${why} ${next}`;
   const problem = { code, message, where, fix: fixOfTry(name, why !== "", where.length > 0) };
-  return isLast ? inWords(problem) : warningInWords(problem);
+  return (isLast ? inWords(problem) : warningInWords(problem)) + saidInWords(error);
 }
 const failedTryEntry = ({ name, id, try: count, code, error }: FailedJobTry) => ({
   job: name,
@@ -522,7 +547,7 @@ export class TerminalReporter implements Reporter {
     if (this.#log === undefined) {
       this.#errors.write(failureInWords(code, error, known));
     } else {
-      this.#log.add(...failureEntry(code, error, known));
+      this.#log.addStated(...failureEntry(code, error, known));
     }
   }
 
@@ -561,6 +586,17 @@ export class TerminalReporter implements Reporter {
     } else {
       this.#log.add(failed.isLast ? "job.failed" : "job.failed_try", failedTryEntry(failed));
     }
+  }
+
+  endedRequest({ request, caller, isStranger, code, kind, name, method, status, milliseconds }: ToldRequest): void {
+    const values = {
+      ...(isStranger && { stranger: true }),
+      ...(code !== undefined && { code: failedEvent(code).name }),
+      ...(name !== undefined && { name }),
+      ...(method !== undefined && { method }),
+      ...(status !== undefined && { status }),
+    };
+    this.#window?.tell("request.ended", { ...values, kind, milliseconds }, { request, caller });
   }
 
   /** Only the window shows it. In production, nothing does. */
@@ -836,7 +872,7 @@ export class ProgramReporter implements Reporter {
       this.#errors.write(failureInWords(code, error, known));
     }
     if (this.#hasTarget) {
-      this.#log.add(...failureEntry(code, error, known));
+      this.#log.addStated(...failureEntry(code, error, known));
     }
   }
 
@@ -882,6 +918,9 @@ export class ProgramReporter implements Reporter {
       this.#log.add(failed.isLast ? "job.failed" : "job.failed_try", failedTryEntry(failed));
     }
   }
+
+  /** A program that opened the app has no window. */
+  endedRequest(): void {}
 
   /** A program that opened the app has no window. */
   endedTry(): void {}

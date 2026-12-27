@@ -9,7 +9,9 @@ import { actingFor, releaseOn } from "../delete/support/acting.ts";
 import { heardBy } from "../delete/support/deleting.ts";
 import { link, modelOf, text } from "../delete/support/models.ts";
 import { acme, idOf, member } from "../save/support/desk.ts";
-import { engine } from "../support/database.ts";
+import { engine, onceOf } from "../support/database.ts";
+
+const once = onceOf(test);
 
 const all = [member("all")];
 const toTicket = link("ticket", "ticket", "cascade", true);
@@ -48,7 +50,8 @@ test(`${engine}: 500 records come back whose texts, and whose values too, are mo
   const body = { owner: "app", id: "fld_body", name: "body", type: "text", required: false } as Field;
   const { add, remove, restore, rows } = await desk(t, modelOf({ ticket: [], task: [toTicket, body, ...counts] }));
   // 499 of 140 columns are 69,860 values, and a server takes 65,535. Of these texts, the long ones have 18 million characters
-  // together. Then they end each statement, so only the short ones show the limit of the values.
+  // together, because MariaDB takes 16 MB in one statement. They end each statement, so only the short ones show the limit of
+  // the values.
   const bodies = ["x".repeat(36_000), "short"];
   const tasksOf = (ticket: number, body: string) =>
     Array.from({ length: 499 }, (_, index) => ({
@@ -71,23 +74,29 @@ test(`${engine}: 500 records come back whose texts, and whose values too, are mo
   }
 });
 
-test(`${engine}: (S) one value among 100 that is taken by now keeps all of them in the trash, and only its field is named`, async (t) => {
-  const { add, remove, restore, rows } = await desk(t, modelOf({ ticket: [], task: [code, toTicket] }));
-  const task = (id: number, ticket: number, value: string) => ({
-    ...{ collection: "task", id: idOf(id), values: { ticket: idOf(ticket), code: value } },
-  });
-  await add(acme, [
-    ...[1, 2].map((id) => ({ collection: "ticket", id: idOf(id) })),
-    ...Array.from({ length: 100 }, (_, index) => task(1000 + index, 1, `T${index}`)),
-  ]);
-  await remove(idOf(1));
-  await add(acme, [task(2000, 2, "T57")]);
-  const before = await rows(acme);
-  await assert.rejects(restore(idOf(1)), (error) => {
-    assert.ok(error instanceof DataError);
-    const { code: refusal, message, fields } = error;
-    assert.deepEqual([refusal, message, fields], ["data.conflict", "Another record has this value already.", ["code"]]);
-    return true;
-  });
-  assert.deepEqual(await rows(acme), before);
-});
+once(
+  `${engine}: (S) one value among 100 that is taken by now keeps all of them in the trash, and only its field is named`,
+  async (t) => {
+    const { add, remove, restore, rows } = await desk(t, modelOf({ ticket: [], task: [code, toTicket] }));
+    const task = (id: number, ticket: number, value: string) => ({
+      ...{ collection: "task", id: idOf(id), values: { ticket: idOf(ticket), code: value } },
+    });
+    await add(acme, [
+      ...[1, 2].map((id) => ({ collection: "ticket", id: idOf(id) })),
+      ...Array.from({ length: 100 }, (_, index) => task(1000 + index, 1, `T${index}`)),
+    ]);
+    await remove(idOf(1));
+    await add(acme, [task(2000, 2, "T57")]);
+    const before = await rows(acme);
+    await assert.rejects(restore(idOf(1)), (error) => {
+      assert.ok(error instanceof DataError);
+      const { code: refusal, message, fields } = error;
+      assert.deepEqual(
+        [refusal, message, fields],
+        ["data.conflict", "Another record has this value already.", ["code"]],
+      );
+      return true;
+    });
+    assert.deepEqual(await rows(acme), before);
+  },
+);

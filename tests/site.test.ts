@@ -41,6 +41,18 @@ test("the tables name every option that there is, and no other", async () => {
   same(namesUnder(ofJob ?? "", "JobCode"), ofCode);
   same(namesUnder(ofJob ?? "", "JobInput"), ofInput);
   same(namesUnder(ofJob ?? "", "JobTry"), await propertiesOf("jobs/define-job.d.ts", "JobTry"));
+  const [actions, clients, hooks] = await Promise.all(
+    ["core/actions.md", "core/clients-and-secrets.md", "core/hooks.md"].map(read),
+  );
+  const rounding = ["round", "divide"];
+  same(namesUnder(actions ?? "", "Options"), await propertiesOf("define-action.d.ts", "ActionCode"));
+  const ofContext = await propertiesOf("action-context.d.ts", "ActionContext");
+  same(namesUnder(actions ?? "", "What `run` gets"), [...ofContext, ...rounding]);
+  same(namesUnder(clients ?? "", "Options"), await propertiesOf("services/define-singleton.d.ts", "SingletonCode"));
+  const ofHook = await Promise.all(
+    ["OfEach", "BeforeHook"].map((name) => propertiesOf("actions/define-hook.d.ts", name)),
+  );
+  same(namesUnder(hooks ?? "", "Options"), ofHook.flat());
   for (const name of ["jobs", "jobs retry"]) {
     const help = await does(root, `node '${command}' ${name} --help`);
     const options = [...help.matchAll(/^ {2}(--\w+(?: <value>)?)/gmu)].map(([, option = ""]) => option);

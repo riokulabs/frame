@@ -3,6 +3,7 @@ export { type OwnSites, type SiteRefusal, type Sites, sitesOf } from "./cross-si
 export {
   type Checked,
   type EdgeAddresses,
+  edgeFinder,
   type FirstChecks,
   type Moment,
   makeFirstChecks,

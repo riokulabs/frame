@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { testsToRun } from "./affected.ts";
+import { mayChangeChecks, testsToRun } from "./affected.ts";
 
 const manifest = (name: string, ...dependencies: readonly string[]) =>
   JSON.stringify({
@@ -67,6 +67,8 @@ test("a change runs each test that it can break, text runs none, and what nobody
     const run = (more: object) => testsToRun(root, tests, { COMPARED_WITH: first, ...more });
     assert.deepEqual(run({ ONLY_AFFECTED: "true" }), inPullRequest, changed.join());
     assert.deepEqual(run({ ONLY_AFFECTED: "false" }), inQueue, changed.join());
+    const proves = (only: string) => mayChangeChecks(root, { COMPARED_WITH: first, ONLY_AFFECTED: only });
+    assert.deepEqual([proves("true"), proves("false")], [changed.join() === "new-folder/a", true], changed.join());
   }
   for (const unknown of [{}, { COMPARED_WITH: "" }, { COMPARED_WITH: "0".repeat(40) }]) {
     assert.deepEqual(testsToRun(root, tests, { ...unknown, ONLY_AFFECTED: "true" }), tests);

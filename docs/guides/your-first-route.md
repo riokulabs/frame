@@ -119,6 +119,8 @@ Hello Tom!
 
 The file `.env.cookies` remembers that you opened the link. Without it, an app in development only says `ready`.
 
+The first terminal now has a line for each request, such as `09:12:41  GET  /hello/:name  nobody  200  3 ms  1b2c7e90…`: when it was over, what was asked for, who asked, the status, how long it took, and its number. The answer of a request that failed has the same number as `request`, so you find its line.
+
 While you write, `npx fw-dev dev` saves you the stopping and starting. It starts the app again after each saved file, and until the new one is ready, the old one answers. If a file has a mistake, it shows which, and the old app goes on. Your browser stays inside. This page uses `start`, so that you see each step.
 
 You wrote nothing for a wrong address or a wrong method, and both have an answer:

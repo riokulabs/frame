@@ -24,6 +24,7 @@ import {
 } from "../checks/checks.ts";
 import { makeCountedSender, proxiesOf, watchProxies } from "../request/request.ts";
 import { type LinkSecrets, makeIsStranger, makeLink, ownNames, startPage, withPort } from "../try-out/try-out.ts";
+import { type EndedRequest, makeAskedFor } from "./asked-for.ts";
 import { type Answered, type CallOptions, type Edge, type EdgeFault, isGone, makeCallEdge } from "./call-edge.ts";
 import { callRoute } from "./call-route.ts";
 import { makeTurns } from "./connection-turns.ts";
@@ -121,6 +122,8 @@ export interface AroundRequest {
   onLeft(listener: () => void): void;
   /** The code of the failure that whoever asked has got. Nothing for a success, and if nobody waited for the answer. */
   readonly failure: string | undefined;
+  /** For the developer: what it asked for, and how it went. Nothing for the question whether the app is ready. */
+  ended(): EndedRequest | undefined;
   /** Fulfilled when nothing more is sent, whether all of the answer was or not. */
   readonly closed: Promise<void>;
   /** Fulfilled when its code has ended, or when the time that it has for an answer is over. */
@@ -129,7 +132,7 @@ export interface AroundRequest {
   onWhole(listener: (bytes: number) => void): void;
 }
 
-const aroundOf = (running: RunningRequest): AroundRequest => {
+const aroundOf = (running: RunningRequest, ended: AroundRequest["ended"]): AroundRequest => {
   const { number, exchange, over } = running;
   return {
     ...{ number, over },
@@ -141,6 +144,7 @@ const aroundOf = (running: RunningRequest): AroundRequest => {
       return exchange.signal;
     },
     onLeft: (listener) => exchange.onLeft(listener),
+    ended,
     closed: exchange.closed,
     onWhole: (listener) => exchange.onWhole((bytes) => (exchange.hasLeft ? undefined : listener(bytes))),
   };
@@ -237,7 +241,14 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
 
   async function respond(running: RunningRequest): Promise<void> {
     const { number, exchange } = running;
-    const moment = { number, isRunning: isRunning && !isClosed, isReady: isRunning && !isStopping };
+    const moment = {
+      number,
+      isRunning: isRunning && !isClosed,
+      isReady: isRunning && !isStopping,
+      heardOf: (user: string) => {
+        running.user = user;
+      },
+    };
     const checked: Checked<Asker, Edge> = await check(exchange, moment).catch((error: unknown) => {
       if (!isGone(error, exchange.signal)) {
         report({ event: "system.unexpected", request: number, error });
@@ -248,6 +259,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
     if (running.isBrokenOff) {
       return;
     }
+    running.asker = checked.passed === undefined ? checked.routed?.member?.asker : checked.passed.asker;
     running.headers = (checked.passed ?? checked.routed ?? checked.signingIn)?.headers ?? {};
     if (checked.passed !== undefined && exchange.hasLeft) {
       // Whoever asked has left since. The code of the edge would run for nobody, and count nowhere. A route sees to that
@@ -278,16 +290,31 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
         mayStream: options.mayStream,
       });
     } else if (checked.signingIn !== undefined) {
-      await signingIn?.answer(checked.signingIn, exchange, number);
+      await signingIn?.answer(checked.signingIn, running);
     } else {
       running.failure = checked.failure;
+      running.isStranger = checked.isStranger === true;
       await exchange.send(checked.answer);
     }
   }
+  const addresses = {
+    edges: options.edges,
+    workspaces: core.workspaces,
+    hasLink: link !== undefined,
+    signInAddresses: signingIn?.addresses ?? [],
+    findRoute: options.findRoute,
+    isTaken: options.isTaken,
+  };
+  const endedOf = makeAskedFor(addresses);
   function begin(exchange: Exchange): void {
     seeProxy(exchange);
     const { around = (_, run) => run() } = options;
-    requests.begin(exchange, (running) => around(aroundOf(running), () => respond(running)));
+    requests.begin(exchange, (running) =>
+      around(
+        aroundOf(running, () => endedOf(running)),
+        () => respond(running),
+      ),
+    );
   }
   const takeTurn = makeTurns({ waiting: limits.waiting, isStopping: () => isStopping });
   const servers: Server[] = [];
@@ -302,12 +329,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
     fetch: makeFetch({ begin, report, taking: limits.taking }),
     listener: makeListener({
       ...{ begin, takeTurn, limits },
-      hasAddress: makeHasAddress({
-        ...{ edges: options.edges, workspaces: core.workspaces, hasLink: link !== undefined },
-        signInAddresses: signingIn?.addresses ?? [],
-        findRoute: options.findRoute,
-        isTaken: options.isTaken,
-      }),
+      hasAddress: makeHasAddress(addresses),
     }),
     async listen() {
       const listening = await listen({

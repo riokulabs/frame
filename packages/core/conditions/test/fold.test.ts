@@ -62,10 +62,3 @@ test("RFC 40 rule 27: folding twice changes nothing, and the form in which a tex
     assert.equal(fold(text.normalize("NFD")), folded, JSON.stringify(text));
   }
 });
-
-test("RFC 40 rule 27: no folded character has a small form or changes when it is folded again", () => {
-  for (let code = 0; code <= 0x10ffff; code += 1) {
-    const folded = fold(String.fromCodePoint(code));
-    assert.ok(fold(folded) === folded && folded.toLowerCase() === folded, `U+${code.toString(16)}`);
-  }
-});

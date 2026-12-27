@@ -108,11 +108,11 @@ async function work(lane: number): Promise<void> {
   /** First for tents, then for chairs and then for seats. */
   const askInRounds = async () => {
     for (const [round, other] of free.entries()) {
-      await askTogether(other, begin + round * 150);
+      await askTogether(other, begin + round * 100);
     }
     for (const [round, pool] of pools.entries()) {
       const [id, chairs] = [newId(), 1 + next(3)];
-      await pause(begin + (free.length + round) * 150 - Date.now());
+      await pause(begin + (free.length + round) * 100 - Date.now());
       if ((await refusalOf(desk.lend(id, pool, chairs, hours(0, 2)))) === "saved") {
         lent[id] = { pool, chairs };
       }
@@ -120,7 +120,7 @@ async function work(lane: number): Promise<void> {
     for (const [round, event] of events.entries()) {
       const [id, seat] = [newId(), ["a1", "b2", "c3"][next(3)] ?? ""];
       const spelling = [seat, seat.toUpperCase(), seat.replace("a", "\u00e1").replace("b", "B\u0301")][next(3)] ?? "";
-      await pause(begin + (free.length + pools.length + round) * 150 - Date.now());
+      await pause(begin + (free.length + pools.length + round) * 100 - Date.now());
       if ((await refusalOf(desk.make("place", { id, event, seat: spelling }))) === "saved") {
         seated[id] = { event, seat };
       }
