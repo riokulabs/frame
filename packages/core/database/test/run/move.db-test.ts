@@ -105,54 +105,51 @@ for (const engine of engines) {
     assert.equal(await codeOf(database, control), undefined);
   });
 
-  once(
-    `${engine}: (S) it does not begin while the app runs, and whoever comes while it moves waits and finds the list gone`,
-    async (t) => {
-      const { records, control, history, many, open } = await appWithOne(t, engine);
-      const before = await rowsOf(records);
-      const now = engine === "postgres" ? "clock_timestamp()" : "UTC_TIMESTAMP(3)";
-      await askServer(
-        records,
-        `INSERT INTO sys_process (id, migration, name, seen_at) VALUES ('${idOf(7)}', '', 'web-1', ${now})`,
-      );
-      const refused = await expandWithin({ database: records, controlName: control.name, history }, waits);
-      assert.deepEqual(refused.ok ? [] : refused.problems.map(({ code, where }) => [code, where]), [
-        ["migration.still_in_use", [{ place: "process web-1" }]],
-      ]);
-      assert.deepEqual(await rowsOf(records), before);
-      // Now the table of the processes is empty, and so is that of the tries: nothing in them could be locked as a row.
-      await askServer(records, "DELETE FROM sys_process", "DELETE FROM sys_try");
+  test(`${engine}: (S) it does not begin while the app runs, and whoever comes while it moves waits and finds the list gone`, async (t) => {
+    const { records, control, history, many, open } = await appWithOne(t, engine);
+    const before = await rowsOf(records);
+    const now = engine === "postgres" ? "clock_timestamp()" : "UTC_TIMESTAMP(3)";
+    await askServer(
+      records,
+      `INSERT INTO sys_process (id, migration, name, seen_at) VALUES ('${idOf(7)}', '', 'web-1', ${now})`,
+    );
+    const refused = await expandWithin({ database: records, controlName: control.name, history }, waits);
+    assert.deepEqual(refused.ok ? [] : refused.problems.map(({ code, where }) => [code, where]), [
+      ["migration.still_in_use", [{ place: "process web-1" }]],
+    ]);
+    assert.deepEqual(await rowsOf(records), before);
+    // Now the table of the processes is empty, and so is that of the tries: nothing in them could be locked as a row.
+    await askServer(records, "DELETE FROM sys_process", "DELETE FROM sys_try");
 
-      const starting = await open();
-      const proxy = await proxyTo(t, records);
-      proxy.plan({ at: /INSERT INTO sys_user_password/, does: "hold" });
-      const moving = many(proxy.options);
-      while (proxy.kept() === 0) {
-        await pause(20);
-      }
-      let ended = 0;
-      const waiting = [
-        announceLater(starting, history),
-        askServer(records, "UPDATE sys_user_password SET hash = 'too late' WHERE hash <> ''"),
-        askServer(
-          records,
-          `INSERT INTO sys_sign_in (hash, user_id, made_at, ends_at) VALUES ('${hash("f")}', '${idOf(1)}', ${at}, ${later})`,
-        ),
-        askServer(records, `INSERT INTO sys_try (id, about, ends_at) VALUES ('${idOf(6)}', 'somebody', ${later})`),
-      ].map((work) => work.finally(() => (ended += 1)));
-      const settled = Promise.allSettled(waiting);
-      await pause(500);
-      assert.equal(ended, 0, "somebody wrote while the rows were moved");
-      proxy.plan(undefined);
-      // It keeps back each later answer on this connection too.
-      const letting = setInterval(proxy.letGo, 20);
-      assert.deepEqual(await moving.finally(() => clearInterval(letting)), []);
-      const [, , signedIn] = await settled;
-      assert.equal(signedIn?.status, "rejected", "a sign-in of nobody");
-      assert.equal(await codeOf(starting), "workspace.list_elsewhere");
-      assert.deepEqual([await rowsOf(control), await rowsOf(records)], [before, nothing(engine)]);
-    },
-  );
+    const starting = await open();
+    const proxy = await proxyTo(t, records);
+    proxy.plan({ at: /INSERT INTO sys_user_password/, does: "hold" });
+    const moving = many(proxy.options);
+    while (proxy.kept() === 0) {
+      await pause(20);
+    }
+    let ended = 0;
+    const waiting = [
+      announceLater(starting, history),
+      askServer(records, "UPDATE sys_user_password SET hash = 'too late' WHERE hash <> ''"),
+      askServer(
+        records,
+        `INSERT INTO sys_sign_in (hash, user_id, made_at, ends_at) VALUES ('${hash("f")}', '${idOf(1)}', ${at}, ${later})`,
+      ),
+      askServer(records, `INSERT INTO sys_try (id, about, ends_at) VALUES ('${idOf(6)}', 'somebody', ${later})`),
+    ].map((work) => work.finally(() => (ended += 1)));
+    const settled = Promise.allSettled(waiting);
+    await pause(500);
+    assert.equal(ended, 0, "somebody wrote while the rows were moved");
+    proxy.plan(undefined);
+    // It keeps back each later answer on this connection too.
+    const letting = setInterval(proxy.letGo, 20);
+    assert.deepEqual(await moving.finally(() => clearInterval(letting)), []);
+    const [, , signedIn] = await settled;
+    assert.equal(signedIn?.status, "rejected", "a sign-in of nobody");
+    assert.equal(await codeOf(starting), "workspace.list_elsewhere");
+    assert.deepEqual([await rowsOf(control), await rowsOf(records)], [before, nothing(engine)]);
+  });
 
   once(
     `${engine}: (S) a control database with which a move only began is never taken for the one that has the list`,
