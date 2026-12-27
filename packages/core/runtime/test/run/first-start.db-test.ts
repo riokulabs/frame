@@ -2,6 +2,7 @@
 // of the app calls the listeners for it.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { type TestContext, test } from "node:test";
 import { makeTestDatabase, readHistory, type Table } from "@unpublished/database";
@@ -43,6 +44,7 @@ const rowIsGone = [
 interface Start {
   readonly port: number;
   readonly name: string;
+  readonly user?: string;
   readonly password?: string;
   /** In place of the settings for production. */
   readonly environment?: Record<string, string>;
@@ -52,7 +54,14 @@ interface Start {
   readonly onWaiting?: (stderr: string, stop: () => void) => void;
 }
 async function run(app: string, start: Start) {
-  const { port, name, password = server.password, before = "", onWaiting = (_: string, stop) => stop() } = start;
+  const {
+    port,
+    name,
+    user = server.user,
+    password = server.password,
+    before = "",
+    onWaiting = (_: string, stop) => stop(),
+  } = start;
   const { environment = { ...production, APP__CORE__PORT: String(await freePort()) } } = start;
   // Told that it waits, the test asks it to stop.
   const stop = `process.stdin.once("data", () => { ${signal} });`;
@@ -64,7 +73,7 @@ async function run(app: string, start: Start) {
       APP__CORE__JOB_PLACES: "0", // What the worker asks has tests of its own, and would come at any time here.
       ...{ ...process.env, ...environment },
       ...{ APP__CORE__DATABASE_ENGINE: engine, APP__CORE__DATABASE_HOST: "127.0.0.1", APP__CORE__DATABASE_NAME: name },
-      ...{ APP__CORE__DATABASE_PORT: String(port), APP__CORE__DATABASE_USER: server.user },
+      ...{ APP__CORE__DATABASE_PORT: String(port), APP__CORE__DATABASE_USER: user },
       ...{ APP__CORE__DATABASE_PASSWORD: "env:DB_PASSWORD", DB_PASSWORD: password, APP__CORE__DATABASE_TLS: "false" },
     },
     timeout: 20_000,
@@ -99,6 +108,21 @@ test(`${engine}: RFC 20 rules 36, 37 and 39: without its migrations, it waits, n
   assert.ok(seconds < 15, `${seconds} s`);
   assert.deepEqual(changes(), []);
   assert.deepEqual([seen.opened, seen.open], [1, 0]);
+});
+
+// On MariaDB, such an account does not even get in, and that looked like a wrong password.
+test(`${engine}: an account that gets its rights with the first migration is told that this one is missing`, async (t) => {
+  const app = await appOf("");
+  const { port } = await watched(t, server);
+  const { name, remove, send } = await makeTestDatabase({ ...setup, name: first }, []);
+  const [user, password] = [`newcomer_${randomBytes(4).toString("hex")}`, randomBytes(12).toString("hex")];
+  const create = { postgres: `ROLE ${user} LOGIN PASSWORD`, mariadb: `USER ${user} IDENTIFIED BY` }[engine];
+  await send(`CREATE ${create} '${password}'`);
+  atEnd(t, () => send(`DROP USER ${user}`).finally(remove));
+  const { status, told, stderr } = await run(app, { port, name, user, password });
+  assert.deepEqual([status, told], [0, ["database.waiting", "stop.done"]]);
+  assert.match(stderr, /^waiting migration\.not_applied\n/u);
+  assert.match(stderr, /Fix: Expand the database with the files of this release\.\n$/u);
 });
 
 test(`${engine}: RFC 20 rule 38: on a database of a newer release, no plugin starts, and its own row is gone`, async (t) => {
