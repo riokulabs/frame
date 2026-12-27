@@ -6,9 +6,10 @@ Rioku Frame is young. Everything on the other pages works today, and this page h
 
 - **No release and no license.** The packages are not on npm, and the framework runs only inside a clone of its repository. Without a license you may read the code, but not use it for a product.
 - **No promise that names stay.** `@unpublished/…`, `fw-dev`, options and files can still change with every update.
-- **No mail is sent.** In development, the window of `dev` shows the code that confirms an address. In production nobody gets that code, so nobody can sign up or choose a new password.
+- **No mail is sent.** In development, the window of `dev` shows the code that confirms an address. In production nobody gets that code.
+- **Nobody can sign in in production.** The addresses below `/.auth/` answer only in development. On a server, only routes for everybody, signed messages and [jobs](./core/jobs.md) work today.
 - **No other way to sign in** than an address and a password: no Google or GitHub, no second factor, no passkeys, no invitations.
-- **No container image** and no guide for a server.
+- **No container image,** and no guide that leads from your computer to a server. What is there: [settings](./online/settings.md), [a proxy](./online/proxy.md), [logs](./online/logs.md) and [how to see whether it runs](./online/health.md).
 
 ## Routes
 
