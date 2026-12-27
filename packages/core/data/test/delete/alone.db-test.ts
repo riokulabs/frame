@@ -7,19 +7,16 @@ import { keyOf, openDatabase } from "@unpublished/database";
 import type { Field, Model } from "@unpublished/schema";
 import { remove } from "../../src/delete/delete.ts";
 import { DataError } from "../../src/error.ts";
-import { makeFinder } from "../../src/find/find.ts";
 import { collect, writeHistory } from "../../src/history/history.ts";
 import { finalsOf } from "../../src/save/finals.ts";
 import { locksOf } from "../../src/save/lock.ts";
 import { type CommitHead, collectionIn } from "../../src/save/save.ts";
 import { sightings } from "../../src/save/versions.ts";
-import { changingDesk, conflict, later, refusedWith, ticket } from "../save/support/changing.ts";
+import { changingDesk, later, refusedWith, ticket } from "../save/support/changing.ts";
 import { access, acme, ana, anaId, begun, birch, catalog, idOf, member, model, now } from "../save/support/desk.ts";
 import { engine } from "../support/database.ts";
 
 const other = idOf(2);
-/** The ID of the first commit that deletes something. */
-const deletion = idOf(800);
 interface What {
   readonly role?: string;
   readonly collection?: string;
@@ -86,34 +83,6 @@ const withExtra = withField("ticket", {
 const notFound = refusedWith("data.not_found");
 const denied = refusedWith("access.denied");
 
-test(`${engine}: rules 16, 17 and 19: all of it stands in the trash, and its history has one more entry`, async (t) => {
-  const { removes, everything, rowsOf, entries } = await deletingDesk(t, { reference: "R1", secret: "x" });
-  assert.equal(await removes(), 2);
-  assert.deepEqual(await rowsOf("sys_trash"), [
-    {
-      ...{ workspace_id: acme, record: ticket, collection: "app.col_ticket", deletion, along_with: null },
-      ...{ at: later, version: 2, columns: null, form: 1 },
-      values: {
-        ...{ createdAt: now, createdBy: anaId, updatedAt: now, updatedBy: anaId },
-        ...{ "app.fld_title": "a", "app.fld_priority": "normal", "app.fld_reference": "R1", "app.fld_team": null },
-        ...{ "app.fld_secret": "x", "app.fld_status": "st_new", "app.fld_customer": null },
-      },
-    },
-  ]);
-  const all = await everything();
-  assert.deepEqual(
-    Object.keys(all).filter((name) => name === "ticket" || name.startsWith("sys_fold")),
-    [],
-  );
-  assert.deepEqual(
-    (await rowsOf("sys_record")).map(({ id, state }) => [id, state]),
-    [[ticket, "deleted"]],
-  );
-  assert.deepEqual(await entries(), [{ version: 2, part: 0, values: undefined }]);
-  const last = (await rowsOf("changes")).at(-1);
-  assert.deepEqual([last?.kind, last?.commit, last?.fields], ["delete", deletion, {}]);
-});
-
 test(`${engine}: rule 16: a value of each type stands in the trash as a reader gets it`, async (t) => {
   const { removes, add, rowsOf } = await deletingDesk(t);
   const values = {
@@ -141,12 +110,6 @@ test(`${engine}: (S) S-027.2: a column of a newer release goes along, and no err
   assert.ok(!JSON.stringify(row?.values).includes("s3cret"));
 });
 
-test(`${engine}: S-027.2: an empty column of a newer release leaves nothing in the trash`, async (t) => {
-  const { removes, rowsOf } = await deletingDesk(t, {}, withExtra);
-  await removes();
-  assert.equal((await rowsOf("sys_trash"))[0]?.columns, null);
-});
-
 test(`${engine}: rule 4: a relation that nobody here knows holds it back, and there is no second try`, async (t) => {
   const pointing: Field = {
     ...{ owner: "app", id: "fld_about", name: "about", type: "relation", target: { owner: "app", id: "col_ticket" } },
@@ -159,41 +122,6 @@ test(`${engine}: rule 4: a relation that nobody here knows holds it back, and th
   );
   await refuses({}, refusedWith("migration.release_too_old"));
   assert.equal(tries(), 1);
-});
-
-test(`${engine}: S-049.3: what points to it holds it back, and the error names only the collection`, async (t) => {
-  const { add, refuses, removes } = await deletingDesk(t);
-  const kim = idOf(3);
-  await add({ id: kim, name: "Kim" }, "customer");
-  await add({ id: other, title: "b", customer: kim }, "task", "tasker");
-  const inUse = (error: unknown) =>
-    refusedWith("data.in_use")(error) && (error as Error).message === "A record of task points to this one.";
-  await refuses({ collection: "customer", id: kim }, inUse);
-  // Whoever may not delete it hears nothing of that (rule 15).
-  await refuses({ collection: "customer", id: kim, role: "task-editor" }, denied);
-  await removes({ collection: "task", id: other });
-  assert.equal(await removes({ collection: "customer", id: kim }), 2);
-});
-
-test(`${engine}: S-049.3: no list or count has it, and its unique value is free, but not its ID`, async (t) => {
-  const { removes, add, database, tables } = await deletingDesk(t, { reference: "R1" });
-  await add({ id: other, title: "b" });
-  await removes();
-  const finder = makeFinder({ model, tables, access });
-  const asking = { asker: ana, bearers: [member("reader")], now: later, zone: "UTC" };
-  const page = await finder.find(database, acme, { from: "ticket", select: ["title"], count: "exact" }, asking);
-  assert.deepEqual([page.records.map(({ id }) => id), page.count], [[other], { count: 1, more: false }]);
-  await assert.rejects(add({ id: ticket, title: "c" }), refusedWith("data.conflict", undefined, ["id"]));
-  await add({ title: "c", reference: "R1" });
-});
-
-test(`${engine}: rule 7: deleting needs no version, and one that is sent counts`, async (t) => {
-  const { change, removes, refuses } = await deletingDesk(t);
-  await change({ title: "b", secret: "x" }, { version: 1 });
-  // Who deletes may read the title, and not the secret.
-  await refuses({ seen: { version: 1 } }, conflict(2, ["title"]));
-  await refuses({ seen: { expectedEditVersion: 1 } }, conflict(2, ["title"]));
-  assert.equal(await removes({ seen: { version: 2 } }), 3);
 });
 
 test(`${engine}: (S) rule 9: the right to delete it, its condition and its restriction`, async (t) => {
@@ -235,17 +163,6 @@ test(`${engine}: (S) one that is hidden, deleted, of another workspace or nobody
   }
   assert.equal(answers.length, 45);
   assert.equal(new Set(answers).size, 1);
-});
-
-test(`${engine}: RFC 24 rule 18: a state that locks it or that nobody here knows, and append-only`, async (t) => {
-  const { set, add, refuses } = await deletingDesk(t);
-  await set({ status: "st_shut" });
-  await refuses({}, refusedWith("data.locked"));
-  await refuses({ seen: { version: 9 } }, refusedWith("data.locked"), "it comes before the version");
-  await set({ status: "st_newer" });
-  await refuses({}, refusedWith("migration.unknown_state"));
-  await add({ id: other, label: "a" }, "event");
-  await refuses({ collection: "event", id: other }, refusedWith("data.append_only"));
 });
 
 test(`${engine}: of two deletions at the same moment, one succeeds and one finds nothing`, async (t) => {

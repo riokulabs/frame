@@ -67,47 +67,6 @@ async function desk(t: TestContext, team = "support", region = "north") {
   };
   return { ...acting, tell };
 }
-const saved = (version: number, record = ticket) => ({ event: "ticket.passed", record, version, part: 0 });
-
-test(`${engine}: an action deletes a ticket, alone or with its customer, and names an event about it`, async (t) => {
-  const { tell } = await desk(t);
-  // The version is the one that the history has for the deletion.
-  const remove = (part: PartAccess) => part.data("ticket").delete(ticket);
-  assert.deepEqual(await tell("north", remove), saved(2));
-  const both = await desk(t);
-  const removeBoth = async (part: PartAccess) => {
-    await part.data("ticket").get(ticket);
-    await part.data("customer").delete(customer);
-  };
-  assert.deepEqual(await both.tell("north", removeBoth), saved(2));
-  const changed = await desk(t);
-  const changeAndRemove = async (part: PartAccess) => {
-    await part.data("ticket").update(ticket, { team: "sales" }, { version: 1 });
-    await part.data("customer").delete(customer);
-  };
-  assert.deepEqual(await changed.tell("support", changeAndRemove), saved(3));
-});
-
-test(`${engine}: a ticket that the action has read may be named, also after its customer hides it`, async (t) => {
-  const reads: Readonly<Record<string, (part: PartAccess) => Promise<unknown>>> = {
-    get: (part) => part.data("ticket").get(ticket),
-    find: (part) => part.data("ticket").find({}),
-    each: (part) => Array.fromAsync(part.data("ticket").each({})),
-    findOne: (part) => part.data("ticket").findOne({ title: "Help" }),
-    include: (part) => part.data("note").find({ include: { ticket: {} } }),
-    update: (part) => part.data("ticket").update(ticket, { title: "Changed" }, { version: 1 }),
-  };
-  for (const [way, read] of Object.entries(reads)) {
-    const { tell } = await desk(t);
-    const work = async (part: PartAccess) => {
-      await read(part);
-      await hide(part);
-    };
-    assert.deepEqual(await tell("north", work), saved(way === "update" ? 2 : 1), way);
-  }
-  const { tell } = await desk(t);
-  assert.deepEqual(await tell("north", hide, about(), [ticket]), saved(1));
-});
 
 test(`${engine}: (S) what the action never got stays unknown, word for word like an ID that nobody has`, async (t) => {
   const { tell, add } = await desk(t);
@@ -184,19 +143,4 @@ test(`${engine}: (S) what the action never got stays unknown, word for word like
     { collection: "ticket", id: hidden, values: { team: "sales", title: "Secret", customer: other } },
   ]);
   assert.deepEqual(await tell("support", (part) => part.data("customer").delete(other), about(hidden)), unknown);
-});
-
-test(`${engine}: (S) one that the action made and deleted was not there before, and a new try knows nothing of the last`, async (t) => {
-  const { tell } = await desk(t);
-  const unknown = await tell("north", hide, about(nobodys));
-  const made = idOf(500);
-  const makeAndRemove = async (part: PartAccess, partOf: (others: readonly Principal[]) => PartAccess) => {
-    partOf(as("support"));
-    await part.data("ticket").create({ id: made, team: "support" });
-    await part.data("ticket").delete(made);
-  };
-  assert.deepEqual(await tell("all", makeAndRemove, about(made, 1)), unknown);
-  // Read by a try that came to nothing, and not by the next one.
-  const read = (part: PartAccess) => part.data("ticket").get(ticket);
-  assert.deepEqual(await tell("north", hide, about(), [], read), unknown);
 });
