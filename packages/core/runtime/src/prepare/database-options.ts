@@ -13,7 +13,7 @@ import {
   storedNames,
   tablesOf,
 } from "@unpublished/database";
-import type { Model } from "@unpublished/schema";
+import type { Model, Ref } from "@unpublished/schema";
 import type { AppModel } from "./read-model.ts";
 
 /** What `openDatabase` takes. */
@@ -78,9 +78,14 @@ export function databaseOf(
   // Everywhere else each kept statement is built anew as well, and compared (RFC 58).
   const usual = mode.mode === "production" ? "kept" : "compared";
   const statements = core.get<DatabaseOptions["statements"]>("databaseStatements") ?? usual;
+  const tables = outcomes.flatMap((one) => (one.ok ? one.tables : []));
+  const own = tables.filter(({ name }) => !name.startsWith("sys_"));
+  const keyOfRef = ({ owner, id }: Ref) => JSON.stringify([owner, id]);
+  const called = new Map(model.collections.map((one) => [keyOfRef(one), one.name]));
+  const names = new Map(own.map(({ name, collection }) => [name, called.get(keyOfRef(collection))]));
   return {
     ok: true,
-    database: { ...address, statements, keyOf: keyOf(outcomes.flatMap((one) => (one.ok ? one.tables : []))) },
+    database: { ...address, statements, keyOf: keyOf(tables), collectionOf: (table) => names.get(table) },
   };
 }
 

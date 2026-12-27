@@ -1,25 +1,102 @@
-// Sends the numbers of an app by OpenTelemetry. This package alone knows it: the framework only hands over what it has measured.
-import { randomUUID } from "node:crypto";
+// Sends the numbers and traces of an app by OpenTelemetry. This package alone knows it: the framework only hands over what it has measured.
+import { randomBytes, randomUUID } from "node:crypto";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
-import { detectResources, envDetector, resourceFromAttributes } from "@opentelemetry/resources";
+import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
+import { detectResources, envDetector, type Resource, resourceFromAttributes } from "@opentelemetry/resources";
 import {
   AggregationType,
   MeterProvider,
   PeriodicExportingMetricReader,
   type PushMetricExporter,
 } from "@opentelemetry/sdk-metrics";
-import type { NumberLabels, NumberName, OpenTelemetry } from "@unpublished/telemetry";
+import type {
+  EndedTrace,
+  NumberLabels,
+  NumberName,
+  OpenTelemetry,
+  Telemetry,
+  TelemetryStart,
+  TelemetryTarget,
+} from "@unpublished/telemetry";
+import { spansOf } from "./spans.ts";
 
 const everyMs = 60_000;
+const tracesEveryMs = 5_000;
 const longestMs = 10_000;
 /** What OpenTelemetry says of a sending that arrived. */
 const sent = 0;
 
-export const openTelemetry: OpenTelemetry = ({ app, release, numbers: { target, kinds, onSent } }) => {
+/** What everything that this process sends is about. */
+interface About {
+  readonly release: string;
+  readonly resource: Resource;
+}
+const addressOf = ({ url, headers }: TelemetryTarget) => ({
+  url: url.reveal(),
+  headers: Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, value.reveal()])),
+});
+
+export const openTelemetry: OpenTelemetry = ({ app, release, numbers, traces }) => {
+  const about: About = {
+    release,
+    // The packages would find out more by themselves, such as the command with its arguments. What the operator has written
+    // into OTEL_RESOURCE_ATTRIBUTES goes along too, and wins.
+    // Another ID for each process, made up here: otherwise a collector takes the numbers of two for those of one.
+    resource: resourceFromAttributes({
+      "service.name": app,
+      "service.version": release,
+      "service.instance.id": randomUUID(),
+    }).merge(detectResources({ detectors: [envDetector] })),
+  };
+  const ofNumbers = numbers && sendNumbers(numbers, about);
+  const ofTraces = traces && sendTraces(traces.target, about);
+  return {
+    number: (...one) => ofNumbers?.number(...one),
+    trace: (ended) => ofTraces?.trace(ended),
+    async close(milliseconds) {
+      await Promise.all([ofNumbers?.close(milliseconds), ofTraces?.close(milliseconds)]);
+    },
+  };
+};
+
+/** Sends every 5 seconds what has ended since. */
+function sendTraces(target: TelemetryTarget, { release, resource }: About): Pick<Telemetry, "trace" | "close"> {
+  const exporterWith = (timeoutMillis: number) => new OTLPTraceExporter({ ...addressOf(target), timeoutMillis });
+  const usual = exporterWith(longestMs);
+  const app = { resource, instrumentationScope: { name: "frame", version: release } };
+  let waiting: EndedTrace[] = [];
+  const sendWith = (exporter: OTLPTraceExporter) => {
+    const spans = waiting.flatMap((ended) => spansOf(ended, app, () => randomBytes(8).toString("hex")));
+    waiting = [];
+    return new Promise<void>((resolve) => {
+      if (spans.length === 0) {
+        resolve();
+      } else {
+        exporter.export(spans, () => resolve());
+      }
+    });
+  };
+  const timer = setInterval(() => void sendWith(usual), tracesEveryMs).unref();
+  return {
+    trace(ended) {
+      waiting.push(ended);
+    },
+    async close(milliseconds) {
+      clearInterval(timer);
+      const last = exporterWith(milliseconds);
+      await sendWith(last);
+      await Promise.all([usual.shutdown(), last.shutdown()]).catch(() => {});
+    },
+  };
+}
+
+function sendNumbers(
+  { target, kinds, onSent }: NonNullable<TelemetryStart["numbers"]>,
+  { release, resource }: About,
+): Pick<Telemetry, "number" | "close"> {
   const exporterWith = (timeoutMillis: number) =>
     new OTLPMetricExporter({
-      url: target.url.reveal(),
-      headers: Object.fromEntries(Object.entries(target.headers).map(([name, value]) => [name, value.reveal()])),
+      ...addressOf(target),
       timeoutMillis,
     });
   const usual = exporterWith(longestMs);
@@ -38,14 +115,7 @@ export const openTelemetry: OpenTelemetry = ({ app, release, numbers: { target, 
     kind.kind === "histogram" || kind.kind === "counter" ? [{ name, ...kind }] : [],
   );
   const provider = new MeterProvider({
-    // The packages would find out more by themselves, such as the command with its arguments. What the operator has written into
-    // OTEL_RESOURCE_ATTRIBUTES goes along too, and wins.
-    // Another ID for each process, made up here: otherwise a collector takes the numbers of two for those of one.
-    resource: resourceFromAttributes({
-      "service.name": app,
-      "service.version": release,
-      "service.instance.id": randomUUID(),
-    }).merge(detectResources({ detectors: [envDetector] })),
+    resource,
     readers: [
       new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: everyMs, exportTimeoutMillis: longestMs }),
     ],
@@ -91,4 +161,4 @@ export const openTelemetry: OpenTelemetry = ({ app, release, numbers: { target, 
       await provider.shutdown({ timeoutMillis: milliseconds }).catch(() => {});
     },
   };
-};
+}

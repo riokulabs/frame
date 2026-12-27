@@ -35,6 +35,7 @@ import type { ServedDatabase } from "./open.ts";
 import { inRequest, type NotAwaited, nameCaller, nameRequest } from "./request-context.ts";
 import { type RequestRecords, readingAs, recordsOn } from "./routes.ts";
 import { scheduleWork } from "./schedules.ts";
+import type { AppTraces } from "./traces.ts";
 
 /** Who hears what goes wrong with jobs. */
 export interface JobReporter {
@@ -70,27 +71,41 @@ const runOf = ({ id, token }: Pick<TakenJob, "id" | "token">): string =>
 export function jobRunnerOf(
   app: PreparedApp,
   open: ServedDatabase,
-  { notAwaited, ...options }: Pick<JobOptions, "runner" | "services" | "links" | "notAwaited">,
+  {
+    notAwaited,
+    traces,
+    ...options
+  }: Pick<JobOptions, "runner" | "services" | "links" | "notAwaited"> & { readonly traces?: AppTraces | undefined },
 ): WorkerOptions["run"] {
   const run = runJobWith(app, open, options);
   return async (job, signal, begins) => {
+    const own = runOf(job);
+    const traced = traces?.job(job, own);
     const running = {
       number: job.request,
-      run: runOf(job),
+      run: own,
       signal,
       onLeft: (listener: () => void) => signal.addEventListener("abort", listener, { once: true }),
     };
     const inItsLine = <T>(work: () => Promise<T>) => {
       const over = Promise.withResolvers<void>();
       running.onLeft(over.resolve); // The try is over, whatever its code still does.
-      return inRequest(running, notAwaited, () =>
+      const inPlace = () =>
         withPlace(() => {
           standIn(job.workspaceId, { asJob: true });
           return work().finally(over.resolve);
-        }, over.promise),
-      );
+        }, over.promise);
+      return inRequest(running, notAwaited, () => (traced === undefined ? inPlace() : traced.inside(inPlace)));
     };
-    const save = await inItsLine(() => run(job, signal, begins));
+    // One that is given up in the middle ends its trace as well.
+    running.onLeft(() => traced?.end({ error: signal.reason }));
+    const save = await inItsLine(() => run(job, signal, begins)).catch((error: unknown) => {
+      traced?.end({ error });
+      throw error;
+    });
+    if (save === undefined) {
+      traced?.end();
+    }
     // What it started is saved after its code, by whoever ends the job, and perhaps several times.
     return (
       save &&
@@ -98,7 +113,16 @@ export function jobRunnerOf(
         inItsLine(() => {
           nameRequest({ job: job.name });
           return save();
-        }))
+        }).then(
+          (isOurs) => {
+            traced?.end();
+            return isOurs;
+          },
+          (error: unknown) => {
+            traced?.end({ error });
+            throw error;
+          },
+        ))
     );
   };
 }

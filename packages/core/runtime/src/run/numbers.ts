@@ -10,7 +10,7 @@ import type { PreparedApp } from "../prepare/prepare.ts";
 import type { Reporter } from "./reporter.ts";
 import { labelsOfRequest } from "./request-numbers.ts";
 
-type Kinds = TelemetryStart["numbers"]["kinds"];
+type Kinds = NonNullable<TelemetryStart["numbers"]>["kinds"];
 type Result = "ok" | "refused" | "failed";
 
 /** In seconds, as the standard for `http.server.request.duration` has them. */
@@ -93,13 +93,10 @@ export class AppNumbers implements PoolWatch {
     this.#database = database;
   }
 
-  /** Sends what is left. A second call has nothing to do. */
-  async close(milliseconds: number): Promise<void> {
+  /** Nothing is measured by itself any more. */
+  stop(): void {
     clearInterval(this.#loop);
-    const telemetry = this.#telemetry;
-    this.#telemetry = undefined;
     this.#database = undefined;
-    await telemetry?.close(milliseconds);
   }
 
   onSent(isSent: boolean): void {

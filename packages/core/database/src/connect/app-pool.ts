@@ -1,4 +1,5 @@
 // What a running app needs besides its pool: a check before a call gets a connection.
+import { beginPart } from "../trace/trace.ts";
 import type { Connection, Pool } from "./connect.ts";
 import { hasBegun, placeOfNow, timeOfNow } from "./place.ts";
 import { usualMax } from "./pool.ts";
@@ -40,6 +41,7 @@ export function appPoolOver(pool: PoolWithSpare, max = usualMax, watch?: PoolWat
     mostConnections: max + 1,
     async use(run, signal, place = placeOfNow(), isChange = false) {
       const hasWaited = timeOfNow()?.begin("waited");
+      const endPart = beginPart({ kind: "waiting", name: "wait for connection" });
       const isServed = watch && waitsIn(watch);
       try {
         const checking = check?.();
@@ -49,6 +51,7 @@ export function appPoolOver(pool: PoolWithSpare, max = usualMax, watch?: PoolWat
         return await pool.use(
           (connection) => {
             hasWaited?.();
+            endPart?.();
             isServed?.(true);
             hasBegun();
             return run(connection);
@@ -59,6 +62,7 @@ export function appPoolOver(pool: PoolWithSpare, max = usualMax, watch?: PoolWat
         );
       } finally {
         hasWaited?.(); // It got none.
+        endPart?.({ failed: "database.busy" });
         isServed?.(false);
       }
     },

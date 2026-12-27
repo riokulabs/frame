@@ -12,7 +12,7 @@ async function serverWith(t: TestContext, answer: RequestListener): Promise<stri
   t.after(() => server.close());
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
-type Kinds = Parameters<typeof openTelemetry>[0]["numbers"]["kinds"];
+type Kinds = NonNullable<Parameters<typeof openTelemetry>[0]["numbers"]>["kinds"];
 /** An app gives all of them. */
 const kindsOf = (some: Partial<Kinds>) => some as Kinds;
 const secret = (text: string) => ({ reveal: () => text });

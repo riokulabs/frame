@@ -161,6 +161,7 @@ export {
   type TokenKeyTable,
   tokenKeysOf,
 } from "./tokens/tokens.ts";
+export { enterPart, inTrace, type PartEnd, partOf, Trace } from "./trace/trace.ts";
 export {
   type CallOptions,
   DatabaseError,
