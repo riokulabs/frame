@@ -49,7 +49,7 @@ The words `some`, `every` and `none` ask about related records:
    | `{ "relation": ..., "every": ... }`, `"none"` | Each related record fits, or none does. Only where there can be several (rule 3) |
 
 2. A field is written by its name, or is `id`, `version`, `createdAt`, `createdBy`, `updatedAt` or `updatedBy`. One that a plugin added has the plugin's key and an underscore in front: `csat_skip` (RFC 49 rule 8).
-3. A relation is a relation field of the collection, such as `customer`: at most one related record, and only `some`. From the other side it is the whole name of a collection, a dot and its field: `task.ticket` stands for all tasks that point to this ticket. A field with several links takes `some`, `every` and `none` too, and [RFC 67](./0067-fields-with-several-links.md) rules 48 to 60 say what they mean. _Changed by [RFC 71](./0071-forms-in-code.md) rule 17._
+3. A relation is a relation field of the collection, such as `customer`: at most one related record, and only `some`. From the other side it is the whole name of a collection, a dot and its field: `task.ticket` stands for all tasks that point to this ticket. A field with several links takes `some`, `every` and `none` too, and [RFC 67](./0067-fields-with-several-links.md) rules 48 to 61 say what they mean. _Changed by [RFC 71](./0071-forms-in-code.md) rule 17._
 4. These comparisons exist:
 
    | `op`                              | For                                                                                                                                                       |
