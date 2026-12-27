@@ -72,7 +72,7 @@ WWW-Authenticate: Bearer
    - a name or value behind the `?` that cannot be decoded. A `+` there is a space.
 
    `/` alone has no part, so it is an address that no edge has.
-8. What Node.js cannot read, such as both `Content-Length` and `Transfer-Encoding`, or more than 16 KB before the body, it refuses by itself with 400, 408 or 431. This answer has no body, and there is no entry in the log. In development, the window has a line for it (RFC 54 rule 36).
+8. What Node.js cannot read, such as both `Content-Length` and `Transfer-Encoding`, or more than 16 KB before the body, it refuses by itself with 400, 408, 413 or 431. This answer has no body, and there is no entry in the log. In development, the window has a line for it (RFC 54 rule 36).
 9. The lines before the body have to be there within 10 seconds. `http` looks for late ones every second (`connectionsCheckingInterval`), not every 30 as Node.js does by itself.
 10. The body is read only when the edge asks for it, so after all checks of rule 12. It has at most `core.bodyLimit` bytes, by default 1,048,576 and at most 16,777,216, and has to be there within 10 seconds. Otherwise the answer is `request.too_large` or `request.too_slow`, and the rest is not read. The answer goes out at once, but a program that sends everything before it reads can lose it with the connection. If `Content-Length` says already that it is too large, nothing is read. With `Expect: 100-continue`, the other side is told to go on only when the edge asks for the body.
 

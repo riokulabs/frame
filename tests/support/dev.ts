@@ -54,6 +54,8 @@ interface StartOptions {
   readonly atTerminal?: boolean;
   /** More files, or others, by their path. */
   readonly more?: Readonly<Record<string, string>>;
+  /** For Node.js itself, such as `--inspect`. */
+  readonly nodeOptions?: readonly string[];
 }
 
 export class Dev {
@@ -63,21 +65,23 @@ export class Dev {
   #ended: Promise<number | null>;
   #cookie = "";
   readonly #command: string;
+  readonly #nodeOptions: readonly string[];
 
-  static async started(t: TestContext, { atTerminal, more, command }: StartOptions = {}): Promise<Dev> {
-    const dev = new Dev(await appToWorkOn(more), atTerminal === true, command);
+  static async started(t: TestContext, { atTerminal, more, command, nodeOptions }: StartOptions = {}): Promise<Dev> {
+    const dev = new Dev(await appToWorkOn(more), atTerminal === true, command, nodeOptions);
     t.after(() => dev.#child.kill("SIGKILL"));
     return dev;
   }
 
-  constructor(folder: string, atTerminal: boolean, command = "dev") {
+  constructor(folder: string, atTerminal: boolean, command = "dev", nodeOptions: readonly string[] = []) {
     this.folder = folder;
     this.#command = command;
+    this.#nodeOptions = nodeOptions;
     [this.#child, this.#ended] = this.#run(atTerminal);
   }
 
   #run(atTerminal: boolean): [ReturnType<typeof spawn>, Promise<number | null>] {
-    const words = [process.execPath, main, this.#command];
+    const words = [process.execPath, ...this.#nodeOptions, main, this.#command];
     const [command = "", ...args] = atTerminal
       ? ["script", "--quiet", "--return", "--command", `exec ${words.join(" ")}`, "/dev/null"]
       : words;

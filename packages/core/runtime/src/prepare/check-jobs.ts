@@ -1,6 +1,6 @@
 // What the start says of a job that the definition alone cannot show: whether its role exists, and whether
 // anybody may do what it changes. And where a job stands.
-import { type EntryProblem, type LoadedApp, safeText, safeValue } from "@unpublished/contracts";
+import { type EntryProblem, fixForCodeAsOwner, type LoadedApp, safeText, safeValue } from "@unpublished/contracts";
 import type { JobProblem, KnownJob } from "@unpublished/jobs";
 import type { OwnCode } from "./own-code.ts";
 
@@ -25,7 +25,7 @@ export function unknownJobRoles(
   return [...jobs.values()].flatMap((job) => {
     const { owner, runsAs } = job;
     const isOfApp = owner === "app";
-    const isKnown = isOfApp ? runsAs !== "owner" && roles.has(String(runsAs)) : runsAs === `${owner}.system`;
+    const isKnown = isOfApp ? roles.has(String(runsAs)) : runsAs === `${owner}.system`;
     if (runsAs === undefined || isKnown) {
       return [];
     }
@@ -37,7 +37,7 @@ export function unknownJobRoles(
         message: `The job ${shown} runs as ${role}, and that is no role ${isOfApp ? "of the app that code may have" : "that this plugin may have"}.`,
         where: [at("runsAs")],
         fix: isOfApp
-          ? "write the name of a role in access/."
+          ? (fixForCodeAsOwner(runsAs) ?? "write the name of a role in access/.")
           : "take it out: a job of a plugin has the role of the plugin.",
       },
     ];

@@ -90,3 +90,20 @@ for (const engine of engines) {
     });
   });
 }
+
+for (const engine of engines) {
+  test(`${engine}: (S) a database whose roles mean something else is refused, and stays as it is`, async (t) => {
+    const { options, database } = await prepare(t, engine, ...expanded(1));
+    const access = (more = "") => `CREATE TABLE sys_access (workspace_id integer PRIMARY KEY, version bigint${more})`;
+    // In a database from before, "owner" was the role that every app has. Now it could be one of the app.
+    await askServer(options, access());
+    const before = await fits(database, release(1));
+    assert.deepEqual([before?.code, before?.where], ["migration.unknown_version", [{ place: "table sys_access" }]]);
+    await askServer(options, "DROP TABLE sys_access");
+    await askServer(options, access(", form smallint NOT NULL"));
+    await askServer(options, "INSERT INTO sys_access (workspace_id, version, form) VALUES (1, 1, 1)");
+    assert.equal(await fits(database, release(1)), undefined);
+    await askServer(options, "INSERT INTO sys_access (workspace_id, version, form) VALUES (2, 1, 2)");
+    assert.equal((await fits(database, release(1)))?.code, "migration.release_too_old");
+  });
+}

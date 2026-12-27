@@ -1,5 +1,5 @@
 // Giving a role and taking it away (RFC 38 rules 2, 12, 13 and 17). No code of an app or a plugin takes part.
-import type { CatalogAction, Checked } from "@unpublished/contracts";
+import { type CatalogAction, type Checked, ownerRole } from "@unpublished/contracts";
 import type { RoleChangeAnswer, Save } from "@unpublished/data";
 import type { Model } from "@unpublished/schema";
 import { splitName } from "../catalog/catalog.ts";
@@ -45,7 +45,7 @@ export const noSuchRole = (
   kinds.get(name) === "give" && roles?.isKnown(String(values["role"])) !== true
     ? failure("input.invalid", {
         fields: ["role"],
-        faults: [{ field: "role", expected: "the name of a role of this app, or owner" }],
+        faults: [{ field: "role", expected: `the name of a role of this app, or ${ownerRole}` }],
       })
     : undefined;
 

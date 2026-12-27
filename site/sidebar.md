@@ -6,6 +6,7 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 
 - [Introduction](./introduction.md): what it is, and the same small app in NestJS and here
 - [Getting started](./getting-started.md): from nothing to an app with data, a route and a test
+- [An app, file by file](./app-files.md): each folder and file, and what belongs there
 - [What is not there yet](./not-there-yet.md): the gaps, and what you can do today
 
 ## Routes
@@ -41,6 +42,12 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 ## Work that happens later
 
 - [Jobs](./core/jobs.md): start, retry, change data, test, and find what failed
+- [Events](./core/events.md): what follows a change, and events of your own
+- [Work at fixed times](./core/fixed-times.md): each morning, each Monday, every 15 minutes
+
+## Other programs
+
+- [REST](./programs/rest.md): the ready-made addresses of each collection, lists, questions and changes
 
 ## Online
 

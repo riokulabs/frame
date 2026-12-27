@@ -238,9 +238,12 @@ test("the log gets every entry as one line, and one that throws does not harm th
   });
   await app.listen();
   await app.close();
-  assert.equal(lines.length, 1);
-  const { time, ...entry } = JSON.parse(lines[0] ?? "");
-  assert.ok(lines[0]?.endsWith("}\n") && Date.parse(time) > 0);
+  assert.deepEqual(
+    lines.map((line) => JSON.parse(line).event),
+    ["start.app", "start.sign_up_off", "app.running", "server.listening", "stop.begun", "stop.done"],
+  );
+  const { time, ...entry } = JSON.parse(lines[3] ?? "");
+  assert.ok(lines[3]?.endsWith("}\n") && Date.parse(time) > 0);
   assert.deepEqual(entry, { level: "info", event: "server.listening", release: "2.1.0", values: { port } });
 });
 

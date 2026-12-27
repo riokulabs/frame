@@ -1,4 +1,4 @@
-// Compiles, checks and runs the code of the pages about routes, and of those about services, clients, actions and hooks.
+// Compiles, checks and runs the code of the pages about routes, and of those about services, clients, actions, hooks, events and fixed times.
 import { cp } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -25,7 +25,7 @@ test(`${engine}: the code of the pages about routes and your code works`, { time
     app,
     ["open-and-signed", "around", "load", "limits", "ready-made", "answers"].map((page) => `routes/${page}.md`),
   );
-  for (const page of ["services", "clients-and-secrets", "actions", "hooks"]) {
+  for (const page of ["services", "clients-and-secrets", "actions", "hooks", "events", "fixed-times"]) {
     await write(app, filesOf(await blocksOf(`core/${page}.md`)));
   }
   await cp(join(import.meta.dirname, "fixtures/site/code-pages.ts"), join(app, "tests/code-pages.ts"));

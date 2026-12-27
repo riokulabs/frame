@@ -18,6 +18,8 @@ export interface EndedRequest extends AskedFor {
   readonly method?: string;
   /** Nothing if nothing was sent. */
   readonly status?: number;
+  /** The connection was closed before the whole answer was sent, or the app gave no answer in time. */
+  readonly isBrokenOff: boolean;
   /** In development, whoever asked did not use the link, and heard only whether the app is ready. */
   readonly isStranger: boolean;
   readonly user?: string;
@@ -69,7 +71,7 @@ export function makeAskedFor({ edges, findRoute, isTaken, workspaces, signInAddr
     );
   };
   return (running: RunningRequest): EndedRequest | undefined => {
-    const { exchange, isStranger, user, asker } = running;
+    const { exchange, isBrokenOff, isStranger, user, asker } = running;
     const { method, status } = exchange;
     if (asksWhetherReady(exchange)) {
       return undefined;
@@ -78,6 +80,7 @@ export function makeAskedFor({ edges, findRoute, isTaken, workspaces, signInAddr
       ...askedFor(exchange, running),
       ...(METHODS.includes(method) && { method }),
       ...(status !== undefined && { status }),
+      isBrokenOff: isBrokenOff || exchange.hasLeft,
       isStranger,
       ...(user !== undefined && { user }),
       ...(asker !== undefined && { asker }),

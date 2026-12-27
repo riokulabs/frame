@@ -1,4 +1,5 @@
 // `workspace create`: a new company in an app that serves many (RFC 35).
+import { ownerRole } from "@unpublished/contracts";
 import { createWorkspace } from "@unpublished/control-plane";
 import { fits, listFits, openDatabase, openDirectory, readHistory } from "@unpublished/database";
 import { addressOf, scheduleTimes } from "@unpublished/runtime";
@@ -92,6 +93,6 @@ export const workspaceCreate: Command<Created> = {
   },
   inWords: ({ id, name }) => [
     `Made the workspace ${name}. Its ID is ${id}.`,
-    `Nobody is in it yet. For the first member: "${program} member add --workspace=${name} --address=you@example.com --roles=owner".`,
+    `Nobody is in it yet. For the first member: "${program} member add --workspace=${name} --address=you@example.com --roles=${ownerRole}".`,
   ],
 };

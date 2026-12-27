@@ -57,7 +57,7 @@ async function desk(t: TestContext, people: People = {}) {
     await addToken(session, { member: ana, id: ofAna, state, secrets, ...(endsAt === undefined ? {} : { endsAt }) });
     await addToken(session, { member: olga, id: ofOlga, secrets: [] });
     await addToken(session, { member: ben, id: uuid("b9"), stoppedAt: past, secrets: [] });
-    const roles = { [ana]: people.ana ?? [], [ben]: people.ben ?? [], [olga]: ["owner"] };
+    const roles = { [ana]: people.ana ?? [], [ben]: people.ben ?? [], [olga]: ["core.owner"] };
     const rows = Object.entries(roles).flatMap(([id, names]) =>
       names.map((role) => ({ workspace_id: acme, member_id: id, role, given_by: null, given_at: time(past) })),
     );
@@ -131,7 +131,7 @@ test(`${engine}: (S) RFC 39 rule 21: without the right, that of somebody else is
 
 test(`${engine}: (S) RFC 39 rule 21: with the right, only that of a member all of whose roles they hold`, async (t) => {
   const outcomes: Record<string, string> = {};
-  for (const role of ["agent", "guard", "boss", "owner", "gone"]) {
+  for (const role of ["agent", "guard", "boss", "core.owner", "gone"]) {
     const { stop, everything } = await desk(t, {
       ana: ["agent", role].filter((one, at, all) => all.indexOf(one) === at),
       ben: ["guard"],
@@ -148,11 +148,11 @@ test(`${engine}: (S) RFC 39 rule 21: with the right, only that of a member all o
     }
   }
   const no = "access.not_held";
-  assert.deepEqual(outcomes, { agent: "stopped", guard: "stopped", boss: no, owner: no, gone: no });
+  assert.deepEqual(outcomes, { agent: "stopped", guard: "stopped", boss: no, "core.owner": no, gone: no });
 });
 
 test(`${engine}: (S) a member who is suspended stops none, not even their own`, async (t) => {
-  const { stop, everything } = await desk(t, { ana: ["owner"], state: "suspended" });
+  const { stop, everything } = await desk(t, { ana: ["core.owner"], state: "suspended" });
   const before = await everything();
   await assert.rejects(stop(ana, ofAna), { code: "access.denied" });
   await assert.rejects(stop(ana, ofOlga), notFound);
