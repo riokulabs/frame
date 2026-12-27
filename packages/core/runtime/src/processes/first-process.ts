@@ -2,6 +2,7 @@
 // when all of them have ended.
 import cluster, { type Worker } from "node:cluster";
 import type { Log } from "../observe/observe.ts";
+import { HandedOver } from "./handed-over.ts";
 import { Lines } from "./lines.ts";
 import { isState, type ProcessState, type StopSignal, variableFor } from "./other-process.ts";
 
@@ -47,7 +48,8 @@ export function runOthers({ options, ...start }: Start & { readonly options: rea
     execArgv: [...process.execArgv, ...options],
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
-  return new FirstProcess(start, (variables) => cluster.fork(variables)).run();
+  const handedOver = new HandedOver();
+  return new FirstProcess(start, (variables) => handedOver.watch(cluster.fork(variables))).run();
 }
 
 export class FirstProcess {

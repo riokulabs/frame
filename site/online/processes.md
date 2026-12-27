@@ -52,7 +52,7 @@ Each line has `process`, with a number from 1 on. The lines of all processes com
 
 ## When one ends or hangs
 
-- **A process that ends is replaced at once,** and the others go on answering. What it was doing is lost, as with a server that dies, and its [jobs](../core/jobs.md) begin again after a minute.
+- **A process that ends is replaced at once,** and the others go on answering. What it was doing is lost, as with a server that dies, and its [jobs](../core/jobs.md) begin again after a minute. Whoever waits for it hears at once that the connection is gone, and can ask again with the same [`Idempotency-Key`](../programs/rest.md#the-same-request-twice).
 - **One that hangs is ended after 30 seconds,** and then replaced. That happens to code that never ends, such as an endless loop.
 - **One that ends before it runs** is tried again after 1, 2, 4, 8 and 16 seconds, and then every 30.
 - **If none has run for a minute,** the app ends with exit code 1, so Docker or systemd see it. It goes on while they wait for the database.
