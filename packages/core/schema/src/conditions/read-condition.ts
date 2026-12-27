@@ -34,10 +34,9 @@ import {
   formOf,
   type KnownParams,
   operatorsOf,
-  type Relation,
   readItem,
-  relationsOf,
 } from "./operators.ts";
+import { type Relation, relationsOf } from "./relations.ts";
 
 export interface ConditionOptions {
   readonly kind: Kind;
@@ -180,7 +179,7 @@ class Reading {
     if (relation === undefined) {
       return this.#refuse(placeIn(place, "relation"), this.#relationFault(all, around));
     }
-    const { part, collection, isSingle } = relation;
+    const { part, collection, isSingle, links } = relation;
     if (isSingle && quantifier !== "some") {
       const why = "because it leads to at most one record";
       return this.#refuse(placeIn(place, quantifier), `Expected: "some", ${why}.`);
@@ -190,7 +189,10 @@ class Reading {
     return (
       both && {
         condition: { relation: part, [quantifier]: both.condition } as Condition,
-        checked: { relation: part, collection, [quantifier]: both.checked } as CheckedCondition,
+        checked: {
+          ...{ relation: part, collection, ...(links && { several: true }) },
+          [quantifier]: both.checked,
+        } as CheckedCondition,
       }
     );
   }
@@ -218,13 +220,21 @@ class Reading {
     const operators = operatorsOf(compared, this.#options.kind);
     const op = operators.find((one) => one === given.get("op"));
     if (op === undefined) {
+      if (compared.several) {
+        const instead = this.#isFilter
+          ? `{ "relation": \u2026, "some": { "field": "id", "op": "eq", "value": \u2026 } }`
+          : "`some`, `every` or `none`, with a condition about each";
+        const message = `Expected: "isEmpty". Several records can stand here. To ask about them, write ${instead}.`;
+        return this.#refuse(placeIn(place, "op"), message);
+      }
       const hint = this.#isFilter ? ` ${opposite}` : "";
       return this.#refuse(placeIn(place, "op"), `Expected: one of these: ${listOf(operators)}.${hint}`);
     }
-    const { part: field, target } = compared;
+    const { part: field, target, several } = compared;
     const more = {
       form: formOf(compared),
       ...(target === undefined ? {} : { collection: target }),
+      ...(several && { several }),
       ...(compared.type === "money" ? { isAmount: true as const } : {}),
     };
     if (op === "isEmpty") {

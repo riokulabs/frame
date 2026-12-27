@@ -1,7 +1,7 @@
 // What comes back of a field with several links, on either end.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { as, linkedDesk } from "../delete/support/several-links.ts";
+import { as, linkedDesk, onlyRed } from "../delete/support/several-links.ts";
 import { acme, idOf } from "../save/support/desk.ts";
 import { engine } from "../support/database.ts";
 
@@ -147,6 +147,22 @@ test(`${engine}: a service that was deleted before it had such a field comes bac
   assert.deepEqual(await standing(501), [[], 3, 3]);
   const [entry] = (await look(as("all"), "service", idOf(501))).entries;
   assert.deepEqual([entry?.kind, entry?.fields], ["restore", []]);
+});
+
+test(`${engine}: (S) whoever may restore only services on red devices brings back none that had another one, also if that is gone`, async (t) => {
+  const { devices, services, remove, restore, standing } = await linkedDesk(t, "unlink", { red: onlyRed });
+  await devices([1], { name: "red" });
+  await devices([2], { name: "blue" });
+  await services([501], [1, 2]);
+  await services([502], [1]);
+  await remove("service", 501);
+  await remove("service", 502);
+  // Only the red one of 501 is still there, and nobody can ask the blue one any more.
+  await remove("device", 2);
+  await assert.rejects(restore("service", 501, "red"), { code: "data.not_found" });
+  assert.equal(await standing(501), undefined);
+  await restore("service", 502, "red");
+  assert.deepEqual(await standing(502), [[1], 3, 3]);
 });
 
 test(`${engine}: a team takes its devices out of many services, and they all come back into each`, async (t) => {

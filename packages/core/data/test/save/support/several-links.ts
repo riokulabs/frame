@@ -8,6 +8,8 @@ import {
   defineRestriction,
   defineRole,
   type RuleFunction,
+  type RuleRecord,
+  related,
   type Seen,
 } from "@unpublished/contracts";
 import { type Database, openDatabase, type Session, stored } from "@unpublished/database";
@@ -82,6 +84,38 @@ const roles = {
   ],
   /** Sees only the services with this name. */
   "sees-mail": [allow("service.read", { fields: all, where: ({ record }) => record.name.eq("mail") }), seesAll],
+  /** May change a service only while all its devices are of the team red. */
+  "keeps-red": [
+    ...["service.create", "service.update"].map((right) =>
+      allow(right, {
+        fields: given,
+        where: ({ record }) => record.devices.every((one: RuleRecord) => one.team.eq("red")),
+      }),
+    ),
+    ...[reads, seesAll],
+  ],
+  /** May change a draft, and any other service only while all its devices are of the team red. */
+  "drafts-or-red": [
+    allow("service.update", {
+      fields: given,
+      where: ({ record }) =>
+        related(record, "devices")
+          .every((one) => one.team.eq("red"))
+          .or(record.name.eq("draft")),
+    }),
+    ...[reads, seesAll],
+  ],
+  /** May change a service as long as it has no part, or none that shares one with it is called shut. */
+  "keeps-open": [
+    allow("service.update", {
+      fields: given,
+      where: ({ record }) =>
+        record.parts
+          .none((part: RuleRecord) => related(part, "service.parts").some((one) => one.name.eq("shut")))
+          .or(record.parts.isEmpty()),
+    }),
+    ...[reads, seesAll],
+  ],
   namer: [allow("service.update", { fields: ["name"] }), reads, seesAll],
   "of-mail": [
     allow("service.update", { fields: given, where: ({ record }) => record.name.eq("mail") }),

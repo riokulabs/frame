@@ -20,6 +20,7 @@ export {
   type AttributeValue,
   type FieldWords,
   field,
+  isPathStep,
   type MemberValue,
   type Related,
   type RuleCondition,

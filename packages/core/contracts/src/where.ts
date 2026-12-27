@@ -39,10 +39,21 @@ type CheckedPath<Value, Given> = [Value] extends [never]
 /** At a relation from the other side: `some` or `none`, with values of the records there. */
 type CheckedRelated<Name, Given> =
   Given extends RelatedCondition<infer Values> ? RelatedCondition<ShortWhere<EntryOf<Name>, Values>> : RelatedCondition;
+/** At a field with several links: `includes`, whether it is empty, or what `some` and `none` say of the records behind it. */
+type CheckedSeveral<Links, Name, Given> =
+  Given extends RelatedCondition<object>
+    ? Name extends keyof Links
+      ? Links[Name] extends readonly [infer Target]
+        ? CheckedRelated<Target, Given>
+        : Given
+      : Given
+    : Given;
 /** Takes the place of each name that nobody has, so that the error stands there. */
 type Checked<E, Given> = {
   readonly [Name in keyof Given]: Name extends keyof RecordIn<E>
-    ? CheckedOption<RecordIn<E>[Name], Given[Name]>
+    ? RecordIn<E>[Name] extends readonly string[]
+      ? CheckedSeveral<LinksOf<E>, Name, Given[Name]>
+      : CheckedOption<RecordIn<E>[Name], Given[Name]>
     : unknown extends LinksOf<E>
       ? Name extends `${string}.${string}`
         ? Given[Name]

@@ -45,11 +45,17 @@ const counts = (row: Row) => row.values.fld_shown === true;
 
 /** All of them, hidden ones too. */
 export function relatedTo(world: World, row: Row, way: Way): readonly Row[] {
+  if ("to" in way && nameIn(way.to) === "watchers") {
+    return row.watchers;
+  }
   if ("to" in way) {
     const one = row.links[nameIn(way.to) as Link];
     return one ? [one] : [];
   }
   const { collection, field } = way.from;
+  if (nameIn(field) === "watchers") {
+    return world.ticket.filter(({ watchers }) => watchers.includes(row));
+  }
   return world[nameIn(collection) as Name].filter((one) => one.links[nameIn(field) as Link] === row);
 }
 
@@ -57,7 +63,8 @@ function ofRelated(asked: Asked, row: Row, condition: Relation): Truth {
   const word = "some" in condition ? "some" : "every" in condition ? "every" : "none";
   const all = relatedTo(asked.world, row, condition.relation);
   const related = all.filter(counts);
-  const isHidden = "to" in condition.relation && all.length > related.length;
+  // Of several links, those to hidden records are as good as not there.
+  const isHidden = "to" in condition.relation && condition.several === undefined && all.length > related.length;
   let truth: Truth = "unknown"; // Rule 16 about one that does not count, and rule 13 about none at all.
   if (!isHidden && (asked.kind === "filter" || related.length > 0)) {
     const inner = (condition as unknown as Record<string, CheckedCondition>)[word] as CheckedCondition;
@@ -65,11 +72,17 @@ function ofRelated(asked: Asked, row: Row, condition: Relation): Truth {
     truth = word === "none" ? opposite(joined(parts, false)) : joined(parts, word === "every");
   }
   asked.seen.add(`${word} ${truth}`);
+  if (condition.several) {
+    asked.seen.add(`${"to" in condition.relation ? "watchers" : "watched"} ${word} ${truth}`);
+  }
   return truth;
 }
 
 function compared(asked: Asked, row: Row, { field, op, value, isAmount, collection }: Comparison): Truth {
   const { kind, params, seen } = asked;
+  if ("id" in field && nameIn(field) === "watchers") {
+    return !row.watchers.some(counts);
+  }
   const isAboutCurrency = "currencyOf" in field;
   const name = isAboutCurrency ? "fee" : "id" in field ? nameIn(field) : "";
   const linked = collection === undefined ? undefined : row.links[name as Link];

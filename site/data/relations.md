@@ -210,7 +210,7 @@ With `"many": true`, one field points to any number of records. A bundle has sev
 A new bundle takes a list of IDs: `data.bundle.create({ name: "Garden", products: [chair, table] })`. Later, add or remove single ones:
 
 ```ts title="routes/bundles.ts"
-import { id, route } from "@unpublished/sdk";
+import { id, includes, route } from "@unpublished/sdk";
 
 const params = { bundle: id("bundle") };
 const body = { product: id("product", { required: true }) };
@@ -245,8 +245,8 @@ export const bundlesWithProducts = route("GET /bundles", {
 export const bundlesOfProduct = route("GET /products/:product/bundles", {
   params: { product: id("product") },
   async handle({ params, data }) {
-    const product = await data.product.get(params.product, { include: { "bundle.products": { select: ["name"] } } });
-    return product["bundle.products"].records.map(({ name }) => name);
+    const { records } = await data.bundle.find({ where: { products: includes(params.product) }, select: ["name"] });
+    return records.map(({ name }) => name);
   },
 });
 ```
@@ -261,8 +261,37 @@ export const bundlesOfProduct = route("GET /products/:product/bundles", {
 - **What the caller may not see is left out.** Then the record has `moreHidden: ["products"]`, which never says how many there are. A whole list keeps these links.
 - **1,000 links at most for one record.** One more gives 409 `data.too_many_links`.
 - **`required`, `unique` and `"cascade"` cannot stand there,** and the links have no order of their own.
-- **You cannot search by it yet:** a condition on `products` is refused, in a question and in a role. Ask from the other side with `include`, as in the last route above.
 - **A relation that is there cannot become one with `many`,** nor the other way round. Add a second field. A plugin cannot have such a field yet.
+
+### Find by one of them
+
+| Condition                                          | Fits if                                              |
+| -------------------------------------------------- | ---------------------------------------------------- |
+| `products: includes(id)`, `not(includes(id))`      | This product is among them, or is not                |
+| `products: some({ name: "Chair" })`, `none({ … })` | One of them has all of these values, or none has     |
+| `products: empty()`, `notEmpty()`                  | There is none, or there is one                       |
+| `"bundle.products": some({ … })`                   | The same from a product: one of its bundles has them |
+
+What the caller may not see does not count, as [above](#find-by-a-related-record). The long form also has `every`. `exists` takes only `empty()` of them, so ask with `count` or `findOne`.
+
+In a role, `related` asks about each of them. Whoever has this role changes a bundle only while the company makes all of its products itself:
+
+```ts title="access/own-bundles.ts"
+import { allow, defineRole, related } from "@unpublished/sdk";
+
+export const ownBundles = defineRole("own-bundles", {
+  grants: [
+    allow(["bundle.read", "product.read"]),
+    allow("bundle.update", {
+      where: ({ record }) => related(record, "products").every((product) => product.madeBy.isSet()),
+    }),
+  ],
+});
+```
+
+- **A role counts every link,** also one that the person cannot see. Otherwise somebody could change a bundle with a product that they know nothing about.
+- **Without any link, `some`, `every` and `none` never fit in a role.** So nobody with this role changes an empty bundle, or takes the last product out. If they may, add `.or(record.products.isEmpty())`.
+- **The rule holds before and after a change.** Who adds a product that does not fit gets 403 `access.denied`.
 
 Over [REST](../programs/rest.md), it is the same: `PATCH /api/v1/bundles/<ID>` with `{ "products": { "add": ["<ID>"] } }`.
 

@@ -1,5 +1,13 @@
 // A condition as the `where` of a statement (RFC 21 rules 27 to 31 and 38).
-import { checkedParams, foldNumber, type Item, type Params, type Part, type Plain } from "@unpublished/conditions";
+import {
+  checkedParams,
+  foldNumber,
+  type Item,
+  type Params,
+  type Part,
+  type Plain,
+  type Way,
+} from "@unpublished/conditions";
 import type { Form, Ref } from "@unpublished/contracts";
 import { type ComparisonOperatorExpression, type Expression, expressionBuilder, type SqlBool } from "kysely";
 import { type Column, comparedColumns, systemNames, type Table } from "../tables/tables.ts";
@@ -79,7 +87,7 @@ function partOf(statement: Statement, source: Source, plain: Plain): Expression<
 
 /** Without a join, so that no record comes twice (rule 28). */
 function related(statement: Statement, source: Source, plain: Relation): Expression<SqlBool> {
-  const { relation, collection } = plain;
+  const { relation, collection, several } = plain;
   const inner = "some" in plain ? plain.some : plain.none;
   if (inner === undefined) {
     throw new TypeError("The plain form asks about related records only with `some` and `none`.");
@@ -90,6 +98,10 @@ function related(statement: Statement, source: Source, plain: Relation): Express
   if (!isGlobal(table) && source.tied === undefined) {
     throw new TypeError(`Nothing ties the table ${table.name} to a workspace.`);
   }
+  if (several) {
+    const records = severalLinks(statement, source, other, { relation, inner });
+    return "some" in plain ? build.exists(records) : build.not(build.exists(records));
+  }
   const [from, to] =
     "to" in relation
       ? [`${other.name}.id`, columnOf(source, relation.to)]
@@ -98,6 +110,42 @@ function related(statement: Statement, source: Source, plain: Relation): Express
   const own = isGlobal(table) ? all : all.whereRef(`${name}.workspace_id`, "=", `${source.tied}.workspace_id`);
   const records = own.whereRef(from, "=", to).where(partOf(statement, other, inner));
   return "some" in plain ? build.exists(records) : build.not(build.exists(records));
+}
+
+/**
+ * The links of the record, with the record behind each. If nothing is asked about that one, the links are enough: a foreign
+ * key keeps both ends. Each table is tied to the workspace.
+ */
+function severalLinks(
+  statement: Statement,
+  source: Source,
+  other: Source,
+  { relation, inner }: { readonly relation: Way; readonly inner: Plain },
+) {
+  const [holder, field] =
+    "to" in relation ? [source.table.collection, relation.to] : [relation.from.collection, relation.from.field];
+  const table = statement.tables.find(
+    ({ links, collection }) => links !== undefined && isSame(links, field) && isSame(collection, holder),
+  );
+  if (table === undefined || source.tied !== source.name || other.tied !== other.name) {
+    throw new TypeError(`There is no table with the links of the field ${field.owner}.${field.id}.`);
+  }
+  const name = statement.newName();
+  const [here, there] = "to" in relation ? ["record", "target"] : ["target", "record"];
+  const links = build
+    .selectFrom(`${table.name} as ${name}`)
+    .select(`${name}.${there}`)
+    .whereRef(`${name}.workspace_id`, "=", `${source.name}.workspace_id`)
+    .whereRef(`${name}.${here}`, "=", `${source.name}.id`);
+  return "and" in inner && inner.and.length === 0
+    ? links
+    : links
+        .innerJoin(`${other.table.name} as ${other.name}`, (join) =>
+          join
+            .onRef(`${other.name}.workspace_id`, "=", `${name}.workspace_id`)
+            .onRef(`${other.name}.id`, "=", `${name}.${there}`),
+        )
+        .where(partOf(statement, other, inner));
 }
 
 interface ComparisonInSql {
@@ -309,6 +357,8 @@ function tableOf(tables: readonly Table[], { owner, id }: Ref): Table {
   }
   return table;
 }
+
+const isSame = (one: Ref, other: Ref) => one.owner === other.owner && one.id === other.id;
 
 /** The table of a `global` collection. */
 const isGlobal = ({ columns }: Table) => !columns.some(({ name }) => name === "workspace_id");
