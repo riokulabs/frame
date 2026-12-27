@@ -118,7 +118,7 @@ class Running {
     });
     const driver = containers.start(
       {
-        ...{ name: "load", image: nodeImage, processors: 2, memory: "2g", folder: repository },
+        ...{ name: "load", image: nodeImage, processors: 1, memory: "1g", folder: repository },
         command: ["node", join(import.meta.dirname, "drive.ts")],
         volumes: [`${repository}:${repository}:ro`, `${folder}:${folder}`],
         environment: {

@@ -190,7 +190,7 @@ export async function startDatabase(containers: TrialContainers, engine: Engine,
   const { image, accounts, password, command } = kinds[engine];
   const passwords = { app: newPassword(), migrations: newPassword() };
   const container = containers.start({
-    ...{ name: "database", image, command, processors: 2, memory: "2g" },
+    ...{ name: "database", image, command, processors: 2, memory: "1536m" },
     environment: {
       [password]: newPassword(),
       DATABASE_NAME: name,

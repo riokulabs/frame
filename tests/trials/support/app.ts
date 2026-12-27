@@ -17,6 +17,17 @@ export interface Change {
 
 /** How long a bill takes. In the example it is written in a moment, and hardly any kill would meet that. */
 const billTakesMs = 1000;
+/**
+ * What an app does once a change is saved, before it answers, such as telling somebody. A server that dies in this moment has saved a
+ * change of which nobody hears. Without it, that moment is about a millisecond long, and hardly any kill would meet it.
+ */
+const afterSaving = `import { around } from "@unpublished/sdk";
+
+export const afterSaving = around("/invoices/*", async (_, next) => {
+  await next();
+  await new Promise((resolve) => setTimeout(resolve, 40));
+});
+`;
 
 export const changesFor = (receiver: string): readonly Change[] => [
   { file: "services/mailing.ts", from: "https://mail.example.com/letters", to: `http://${receiver}/letters` },
@@ -44,6 +55,7 @@ export function copyApp(folder: string, changes: readonly Change[]): void {
   for (const { file, from, to } of changes) {
     changeFile(join(folder, file), from, to);
   }
+  writeFileSync(join(folder, "routes/after-saving.ts"), afterSaving);
 }
 
 export function changeFile(path: string, from: string, to: string): void {

@@ -21,7 +21,7 @@ const perSecond = 100;
 /** Of 100 requests, 80 read and 5 search. The changes come by turns, so that there is always something to send and to pay. */
 const changes = [
   ...["project.create", "customer.change", "invoice.create", "project.create", "customer.create"],
-  ...["invoice.send", "customer.change", "project.create", "invoice.pay", "invoice.create"],
+  ...["customer.create", "customer.change", "project.create", "invoice.pay", "invoice.create"],
   ...["invoice.send", "project.create", "customer.change", "invoice.billLater", "customer.create"],
 ] as const;
 const due = "2099-12-31";
@@ -58,9 +58,9 @@ export class Load {
       }
     };
     await times(100, "customer.create");
-    await times(260, "project.create");
-    await times(130, "invoice.create");
-    await times(100, "invoice.send");
+    await times(360, "project.create");
+    await times(230, "invoice.create");
+    await times(30, "invoice.send");
   }
 
   /** Ends when the last request was sent, and not when it was answered. */
@@ -85,7 +85,9 @@ export class Load {
   /** Changes at this server until it is gone, always so many at once. */
   async press(server: string, atOnce: number, isGone: () => boolean): Promise<void> {
     const one = async (first: number) => {
-      const kinds: readonly RequestKind[] = ["customer.create", "project.create", "customer.change"];
+      // Every second one goes through the code that works on after saving.
+      const [send, ...others] = ["invoice.send", "customer.create", "project.create", "customer.change"] as const;
+      const kinds: readonly RequestKind[] = others.flatMap((kind) => [send, kind]);
       for (let count = first; !isGone(); count += 1) {
         await this.do(kinds[count % kinds.length] ?? "customer.create", server);
       }

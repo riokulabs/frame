@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { rmSync } from "node:fs";
+import { loadavg } from "node:os";
 import { parseArgs } from "node:util";
 import { faults } from "./killed-servers/faults.ts";
 import { runTrial, type TrialResult } from "./killed-servers/trial.ts";
@@ -15,7 +16,9 @@ const usage = `node --run trial -- killed-servers [options]
   --seed=4711           the same servers are killed at the same times as in the trial that printed this number
   --prove               four short trials with a planted fault each. Every one has to be found`;
 
-const report = (line: string) => console.log(`${new Date().toISOString().slice(11, 19)}  ${line}`);
+/** With how busy the computer is: other programs on it can make every answer slow. */
+const report = (line: string) =>
+  console.log(`${new Date().toISOString().slice(11, 19)}  ${line}  (load ${loadavg()[0]?.toFixed(1)})`);
 let close = async () => {};
 const onOpen = (how: () => Promise<void>) => {
   close = how;
