@@ -64,14 +64,16 @@ export interface LogOptions {
 }
 
 export interface Log {
-  /** Never throws, and nobody waits for it. */
-  add(event: EventName, about?: About): void;
+  /** Never throws, and nobody waits for it. `ofApp`: what the code of the app said about it. It was checked. */
+  add(event: EventName, about?: About, ofApp?: AppEntry): void;
   /** For an event that is stated elsewhere. `name` is a whole name, and was checked. */
   addStated(name: string, event: LogEvent, about?: About): void;
   /** For what the code of the app or of a plugin writes. It was checked. */
   addOfApp(entry: AppEntry, about: Omit<About, "values" | "error">): void;
   /** `dropped` counts the entries that no `log.missing` has told of yet. */
   state(): { readonly isClosed: boolean; readonly dropped: number };
+  /** How many entries did not arrive since the start. */
+  lost(): number;
   /** Waits until everything is written, but 1 second at most. Then the process may end. */
   end(): Promise<void>;
 }
@@ -101,27 +103,24 @@ export const makeWindowLog = (options: LogOptions & { readonly output: Output })
 
 function makeBoth({ output = process.stdout, now = Date.now, ...about }: LogOptions): WindowLog {
   const lineOf = lineMaker({ ...about, now });
-  const { write, state, end } = writer(output, now, (dropped, seconds) =>
+  const { write, state, lost, end } = writer(output, now, (dropped, seconds) =>
     lineOf("log.missing", events["log.missing"], { values: { dropped, seconds } }),
   );
-  const addStated = (name: string, event: ToldEvent, about: About = {}) => {
+  const addStated = (name: string, event: ToldEvent, about: About = {}, ofApp?: AppEntry) => {
     if (!state().isClosed) {
-      write(lineOf(name, event, about));
+      write(lineOf(name, event, about, ofApp));
     }
   };
   return {
-    add: (event, about) =>
+    add: (event, about, ofApp) =>
       Object.hasOwn(events, event)
-        ? addStated(event, events[event], about)
+        ? addStated(event, events[event], about, ofApp)
         : addStated("log.unknown_event", events["log.unknown_event"], about),
     addStated,
-    addOfApp(entry, about) {
-      if (!state().isClosed) {
-        write(lineOf("app.log", { level: entry.level }, about, entry));
-      }
-    },
+    addOfApp: (entry, about) => addStated("app.log", { level: entry.level }, about, entry),
     tell: (event, values, about) => addStated(event, windowEvents[event], { ...about, values }),
     state,
+    lost,
     end,
   };
 }
@@ -133,7 +132,7 @@ function lineMaker({
   process: number,
 }: Omit<LogOptions, "output" | "now"> & { readonly now: () => number }) {
   return (name: string, { level, values: types }: ToldEvent, about: About, ofApp?: AppEntry): string => {
-    const { values, leftOut } = checked(names, types, about.values);
+    const { values, shown: shownNames, leftOut } = allValues(checked(names, types, about.values), ofApp);
     const entry = {
       time: new Date(now()).toISOString(),
       ...{ level, event: name, release, process: about.process ?? number },
@@ -149,12 +148,12 @@ function lineMaker({
       plugin: known(about.plugin, names.plugin),
       route: known(about.route, names.route ?? new Set()),
       role: known(about.role, names.role ?? new Set()),
-      error: ofApp?.error ?? about.error,
+      error: about.error ?? ofApp?.error,
       text: ofApp?.text,
       at: ofApp?.at,
-      values: ofApp?.values ?? (Object.keys(values).length === 0 ? undefined : values),
-      shown: ofApp?.shown,
-      leftOut: ofApp?.leftOut ?? (leftOut === 0 ? undefined : leftOut),
+      values: Object.keys(values).length === 0 ? undefined : values,
+      shown: shownNames,
+      leftOut: leftOut === 0 ? undefined : leftOut,
     };
     // Shown as in RFC 8 rule 39, so a terminal cannot be made to show something else.
     const shown = (unit: string) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`;
@@ -166,6 +165,7 @@ function lineMaker({
 export function writer(output: Output, now: () => number, missing: (dropped: number, seconds: number) => string) {
   let isClosed = false;
   let dropped = 0;
+  let allLost = 0;
   let droppedSince = 0;
   let open = 0;
   /** Several apps in a process can wait for the same output. */
@@ -174,10 +174,11 @@ export function writer(output: Output, now: () => number, missing: (dropped: num
   let hasBrokenLine = false;
 
   /** `count` and `since` are what is missing when this line does not arrive. */
-  function write(line: string, count = 1, since = now()): void {
+  function write(line: string, count = 1, since = now(), isReport = false): void {
     const drop = () => {
       droppedSince = dropped === 0 ? since : Math.min(droppedSince, since);
       dropped += count;
+      allLost += isReport ? 0 : count; // What a report tells of was lost before.
     };
     const text = hasBrokenLine ? `\n${line}` : line;
     if (output.writableLength + text.length > mostWaiting) {
@@ -206,7 +207,7 @@ export function writer(output: Output, now: () => number, missing: (dropped: num
   function tellMissing(): void {
     const [count, since] = [dropped, droppedSince];
     dropped = 0;
-    write(missing(count, Math.max(0, now() - since) / 1_000), count, since);
+    write(missing(count, Math.max(0, now() - since) / 1_000), count, since, true);
   }
 
   async function end(): Promise<void> {
@@ -221,7 +222,12 @@ export function writer(output: Output, now: () => number, missing: (dropped: num
   }
 
   output.on("error", () => {}); // Each write hears of its own error. Without this, the first one would end the app.
-  return { write: (line: string) => write(line), state: () => ({ isClosed, dropped }), end };
+  return {
+    write: (line: string) => write(line),
+    state: () => ({ isClosed, dropped }),
+    lost: () => allLost,
+    end,
+  };
 }
 
 /** Nobody reads it any more, and nobody will. */
@@ -244,6 +250,19 @@ const known = (name: string | undefined, all: ReadonlySet<string>) =>
 function knownCounts(given: Readonly<Record<string, number>> = {}, all: ReadonlySet<string>) {
   const counts = Object.entries(given).filter(([name, count]) => all.has(name) && Number.isSafeInteger(count));
   return counts.length === 0 ? undefined : Object.fromEntries(counts);
+}
+
+/** Those of the framework stay. One of the app that has the same name is counted as left out. */
+function allValues(own: ReturnType<typeof checked>, ofApp: AppEntry | undefined) {
+  const isFree = (name: string) => !Object.hasOwn(own.values, name);
+  const given = Object.entries(ofApp?.values ?? {});
+  const free = given.filter(([name]) => isFree(name));
+  const shown = (ofApp?.shown ?? []).filter(isFree);
+  return {
+    values: { ...own.values, ...Object.fromEntries(free) },
+    shown: shown.length === 0 ? undefined : shown,
+    leftOut: own.leftOut + (ofApp?.leftOut ?? 0) + given.length - free.length,
+  };
 }
 
 /** Takes only what is stated and fits its type, and counts the rest. None of the code in `given` runs. */

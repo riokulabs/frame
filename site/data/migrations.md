@@ -116,6 +116,12 @@ New rules become binding: a field that has to be filled, a value that is there o
 | `migration.unsupported_change` | See above                                | Leave it open                                    |
 | `cli.wrong_target`             | The name is not that of this database    | Look which one the settings name                 |
 
+## A new version of the framework
+
+The framework has tables of its own, such as those for jobs and members. If a new version needs them changed, `migrate expand` does that too, before your migrations. You write nothing for it, and find no file about it: `plan` and `expand` only say what it is.
+
+Until you run `contract`, the version before goes on working beside the new one. If you skipped a version that is needed in between, `expand` changes nothing and names the one to install first (`migration.version_skipped`).
+
 ## Work in a team
 
 - **Commit `migrations/` and never change a file in it.** Every database has to go the same way.

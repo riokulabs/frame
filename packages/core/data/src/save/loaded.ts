@@ -1,6 +1,14 @@
 // What a rule asks of one record that is there, read in one statement (RFC 24 rules 3 and 6).
 import type { Rule } from "@unpublished/access";
-import { type Item, type Loaded, needsOf, type Part, type Plain, type Way } from "@unpublished/conditions";
+import {
+  type Item,
+  type Loaded,
+  needsOf,
+  type Part,
+  type Plain,
+  type Related as RelatedTo,
+  type Way,
+} from "@unpublished/conditions";
 import type { Forms } from "@unpublished/contracts";
 import { type Session, type Table, whereOf } from "@unpublished/database";
 import { columnsOf } from "../find/find.ts";
@@ -56,13 +64,17 @@ export const wholeOf = ({ sides, must }: Rule): Plain => ({
 const keyOf = (part: Part) => JSON.stringify(part);
 export const askedOf = (relation: Way, some: Plain) => JSON.stringify([relation, some]);
 
-export type Related = Pick<Extract<Plain, { relation: Way }>, "relation" | "collection"> & { readonly some: Plain };
+export type Related = RelatedTo & { readonly some: Plain };
+export const wayOf = ({ relation, collection, several }: RelatedTo): RelatedTo => ({
+  ...{ relation, collection },
+  ...(several && { several }),
+});
 
 /** Each question about related records, with its condition. That none fits is the opposite of the same question. */
 export function relatedIn(plain: Plain): Related[] {
   if ("relation" in plain) {
     const some = "some" in plain ? plain.some : plain.none;
-    return some === undefined ? [] : [{ relation: plain.relation, collection: plain.collection, some }];
+    return some === undefined ? [] : [{ ...wayOf(plain), some }];
   }
   const inside = "and" in plain ? plain.and : "or" in plain ? plain.or : [];
   return inside.flatMap(relatedIn);

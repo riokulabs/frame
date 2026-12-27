@@ -63,7 +63,7 @@ const cases: [what: string, values: Readonly<Record<string, unknown>>, used: str
     "a relation from the other side",
     role(
       grant("ticket.read", ({ record }) =>
-        related(record, "approver.ticket").none((approver: Given["record"]) => approver.active.eq(true)),
+        related(record, "approvers").none((approver: Given["record"]) => approver.active.eq(true)),
       ),
     ),
     ["approver.ticket", "approver.active"],
@@ -72,7 +72,7 @@ const cases: [what: string, values: Readonly<Record<string, unknown>>, used: str
     "each of its records",
     role(
       grant("ticket.read", ({ record }) =>
-        related(record, "message.ticket").every((message: Given["record"]) => message.title.eq("a")),
+        related(record, "messages").every((message: Given["record"]) => message.title.eq("a")),
       ),
     ),
     ["message.title", "message.ticket"],
@@ -94,7 +94,7 @@ const cases: [what: string, values: Readonly<Record<string, unknown>>, used: str
     {
       ...role(grant("ticket.read", ({ record, principal }) => record.team.in(principal.teams))),
       ...attribute("teams", "team", ({ record, principal }) =>
-        related(record, "seat.team").some((seat: Given["record"]) => seat.member.eq(principal.member)),
+        related(record, "seats").some((seat: Given["record"]) => seat.member.eq(principal.member)),
       ),
     },
     ["ticket.team", "seat.team", "seat.member"],
@@ -126,7 +126,7 @@ test("S-049.3: `uses` tells from which side a condition goes along a relation", 
     return [uses(ticketOf), uses(ticketOf, "from the other side")];
   };
   const none: Asked = ({ record }) =>
-    related(record, "approver.ticket").none((approver: Given["record"]) => approver.active.eq(true));
+    related(record, "approvers").none((approver: Given["record"]) => approver.active.eq(true));
   assert.deepEqual(sidesOf(none, "ticket.read"), [true, true]);
   assert.deepEqual(
     sidesOf(({ record }) => record.ticket.title.eq("a"), "approver.read"),
@@ -136,7 +136,7 @@ test("S-049.3: `uses` tells from which side a condition goes along a relation", 
 
 test("(S) S-049.3: from which side a condition looks changes nothing for reading and for changing", () => {
   const noneActive: Asked = ({ record }) =>
-    related(record, "approver.ticket").none((approver: Given["record"]) => approver.active.eq(true));
+    related(record, "approvers").none((approver: Given["record"]) => approver.active.eq(true));
   const ofFree: Asked = ({ record }) => record.ticket.title.eq("free");
   // The role has no right to an approver but to read one, and none to delete anything.
   const access = accessIn(

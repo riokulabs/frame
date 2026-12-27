@@ -99,10 +99,11 @@ export async function claimControl(
   { engine, waits, signal }: Means,
   control: Pool,
   { next: _, ...names }: ControlFound,
+  own?: number,
 ): Promise<void> {
   // Without rights: until it is known whose tables they are, the account of this app gets none.
   await onServer(control, engine, async (query) => {
-    await makeJournal(query, engine, formTables(engine));
+    await makeJournal(query, engine, formTables(engine), own);
     await makeControl(query, engine, async () => {});
   });
   const attempt = async () => {
@@ -117,6 +118,7 @@ export async function bringControl(
   { records, control }: Both,
   { next, ...names }: ControlFound,
   watched: ReadonlySet<string>,
+  own?: number,
 ): Promise<void> {
   await onServer(control, engine, (query) =>
     give(
@@ -148,7 +150,7 @@ export async function bringControl(
     }
     // Only now: before the move, it would stand beside the real ones.
     await makeTokenKey(query, engine);
-    await endForm(query);
+    await endForm(query, own);
   });
 }
 

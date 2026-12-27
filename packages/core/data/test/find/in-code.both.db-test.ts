@@ -47,8 +47,8 @@ test(`${engine}: rule 50: a field in \`restricted\` throws when it is read by na
     }
     assert.ok(!JSON.stringify(records).includes("s3cret"));
     // A list that came along, from the other side.
-    const [kim] = (await data("customer").find({ include: { "ticket.customer": { select: ["secret"] } } })).records;
-    const list = kim?.["ticket.customer"] as { readonly records: readonly Readonly<Record<string, unknown>>[] };
+    const [kim] = (await data("customer").find({ include: { tickets: { select: ["secret"] } } })).records;
+    const list = kim?.["tickets"] as { readonly records: readonly Readonly<Record<string, unknown>>[] };
     assert.equal(list.records[0]?.["secret"], "own");
     assert.throws(() => list.records[1]?.["secret"], refused("secret"));
     const one = await data("ticket").findOne({ title: "b" });

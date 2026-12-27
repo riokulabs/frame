@@ -3,6 +3,8 @@
 import type { Settings } from "@unpublished/contracts";
 import {
   type Answers,
+  changesOfForms,
+  type FormChange,
   findOpen,
   finishMigration,
   type History,
@@ -13,7 +15,7 @@ import {
 import { quoted, warningInWords } from "@unpublished/kernel";
 import { expandApp, readModel } from "@unpublished/runtime";
 import { asProblem, failed, type Shown, shown } from "../answer.ts";
-import { changeInWords, withoutFill } from "../changes.ts";
+import { changeInWords, costs, withoutFill } from "../changes.ts";
 import { readAnswers } from "../given-answers.ts";
 import { finishedOf, type ProgramBetween, runAt, warningTo } from "../migrations.ts";
 import { writeNames } from "../names-for-typescript.ts";
@@ -32,6 +34,8 @@ type Planned = {
   /** From the folder of the app. `null` if nothing changed. */
   file: string | null;
   changes: string[];
+  /** What this version of the framework does with its own tables in a database that is older. No file has it. */
+  framework?: FormChange[];
   needed: Needed;
   warnings: Shown[];
 };
@@ -60,6 +64,10 @@ async function askedFor(migration: Migration, agrees: (question: string) => Prom
     adopt: adopt.filter((_, at) => said[confirm.length + at]),
   };
 }
+
+/** Whoever contracts it cannot go back to an older version. */
+const frameworkInWords = ({ form, version, change, cost, part }: FormChange) =>
+  `  form ${form} (version ${version}): ${change}: ${costs[cost]}${part === "contract" ? ", with contract, and there is no way back" : ""}`;
 
 export const migratePlan: Command<Planned> = {
   name: "migrate plan",
@@ -95,9 +103,11 @@ export const migratePlan: Command<Planned> = {
       return failed(planned.problems);
     }
     const { migration } = planned;
+    const framework = changesOfForms();
     const result: Planned = {
       file: migration === undefined ? null : "migrations/next.json",
       changes: migration?.changes.map((change) => changeInWords(migration, change)) ?? [],
+      ...(framework.length > 0 && { framework: [...framework] }),
       needed: migration === undefined ? { confirm: [], adopt: [] } : neededIn(migration),
       warnings: [
         ...[...warnings.map(asProblem), ...(migration === undefined ? [] : withoutFill(migration))].map(shown),
@@ -107,9 +117,11 @@ export const migratePlan: Command<Planned> = {
     const open = migration === undefined ? [] : findOpen(migration);
     return open.length > 0 ? failed(open, result) : { ok: true, result, problems: [] };
   },
-  inWords: ({ file, changes, needed, warnings }) => [
+  inWords: ({ file, changes, framework = [], needed, warnings }) => [
     ...(file === null ? ["Nothing changed, so there is no plan."] : [`Planned in ${file}:`]),
     ...changes.map((change) => `  ${change}`),
+    ...(framework.length === 0 ? [] : ["The framework changes its own tables in a database of an older version:"]),
+    ...framework.map(frameworkInWords),
     ...warnings.map((warning) => warningInWords(warning).trimEnd()),
     ...(needed.confirm.length + needed.adopt.length === 0
       ? []
@@ -139,6 +151,8 @@ export const migrateFinish: Command<{ file: string }> = {
 type Expanded = {
   /** From the folder of the app. */
   done: string[];
+  /** What was done to the tables of the framework, if anything was. */
+  framework?: FormChange[];
   /** Whether the database counts as one for production. `null` if none was asked. */
   production: boolean | null;
   /** Only if the control database has another name than the one to which the list of workspaces went. */
@@ -180,14 +194,22 @@ export const migrateExpand: Command<Expanded> = {
     }
     const done = outcome.done.map((name) => `migrations/${name}.json`);
     const renamed = outcome.renamed && { renamed: { ...outcome.renamed } };
+    const own = changesOfForms(outcome.framework ?? []).filter(({ part }) => part === "expand");
+    const framework = own.length > 0 && { framework: own };
     const production = read.target.mode.mode === "production";
-    return { ok: true, result: { done, production, ...renamed, ...warning.between }, problems: [] };
+    return { ok: true, result: { done, production, ...framework, ...renamed, ...warning.between }, problems: [] };
   },
-  inWords: ({ done, production }) => [
+  inWords: ({ done, framework = [], production }) => [
+    ...(framework.length === 0 ? [] : ["The framework brought its own tables along:"]),
+    ...framework.map(frameworkInWords),
     ...(production === null
       ? ["The app has no migration, so no database was asked."]
       : done.length === 0
-        ? ["Nothing to do: the database has every finished migration."]
+        ? [
+            framework.length === 0
+              ? "Nothing to do: the database has every finished migration."
+              : "The app has nothing new.",
+          ]
         : ["Brought to the database:", ...done.map((file) => `  ${file}`)]),
     ...(production ? ["This database counts as production."] : []),
   ],

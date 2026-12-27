@@ -1,5 +1,5 @@
 // The role that a plugin asks for in its manifest, and the roles that actions run as (RFC 22 rules 17 to 21).
-import type { CheckedCondition } from "@unpublished/conditions";
+import { askedOfRelated, type CheckedCondition } from "@unpublished/conditions";
 import { type CatalogAction, closestName, type Ref, safeText, safeValue } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
 import type { ReadCondition } from "./read-function.ts";
@@ -101,11 +101,10 @@ function visitsOf({ condition, place: start }: ReadCondition, about: Ref): reado
     } else if ("not" in one) {
       visit(one.not, collection, `${place}.not`);
     } else if ("relation" in one) {
-      const { relation: _, collection: related, ...parts } = one;
+      const { collection: related } = one;
+      const [word, part] = askedOfRelated(one);
       visits.push({ collection: related, place, isComparison: false });
-      for (const [word, part] of Object.entries(parts)) {
-        visit(part, related, `${place}.${word}`);
-      }
+      visit(part, related, `${place}.${word}`);
     } else {
       visits.push({ collection, place, isComparison: true });
     }

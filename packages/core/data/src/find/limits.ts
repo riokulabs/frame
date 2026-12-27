@@ -1,5 +1,5 @@
 // How much a question may ask for (RFC 27 rules 6, 7, 9, 10, 40 to 42 and 44).
-import type { CheckedCondition, Part } from "@unpublished/conditions";
+import { askedOfRelated, type CheckedCondition, type Part } from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import { type AnyCollection, type ConditionFault, coreMember } from "@unpublished/schema";
 import type { ReadQuestion } from "./read-question.ts";
@@ -116,6 +116,9 @@ function comparisonsIn(condition: CheckedCondition = { and: [] }): Compared[] {
 }
 
 function partsOf(condition: Exclude<CheckedCondition, Compared>): CheckedCondition[] {
-  const { relation: _relation, collection: _collection, ...parts } = { relation: 0, collection: 0, ...condition };
-  return Object.values(parts).flat();
+  if ("relation" in condition) {
+    const [, asked] = askedOfRelated(condition);
+    return [asked];
+  }
+  return Object.values(condition).flat();
 }

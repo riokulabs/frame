@@ -456,11 +456,12 @@ export class Worker {
     }
     // Put back, it would come after its time is over.
     const { code = "job.failed", error = undefined } = end.how === "back" ? { code: end.code } : end;
+    const reason = end.how === "failed" ? end.reason : undefined;
     const random = this.#options.random ?? Math.random;
     const afterMs = end.how === "again" ? nextTryAfter(job, until, random()) : undefined;
     const { name, id, try: count } = job;
     const isLast = afterMs === undefined;
-    if (await this.#writeFailure(job, isLast ? { how: "failed", code } : { how: "again", code, afterMs })) {
+    if (await this.#writeFailure(job, isLast ? { how: "failed", code, reason } : { how: "again", code, afterMs })) {
       this.#options.onFailedTry({ name, id, try: count, code, isLast, error });
       tell(isLast ? "failed" : "again");
     }
@@ -548,7 +549,7 @@ export class Worker {
       case "parked":
         return store.park(job);
       case "failed":
-        return store.fail(job, end.code);
+        return store.fail(job, end.code, end.reason);
       case "again":
         return store.again(job, end.code, end.afterMs);
     }
@@ -558,5 +559,5 @@ export class Worker {
 type Written =
   | Extract<TryEnd, { readonly how: "done" | "back" }>
   | { readonly how: "parked" }
-  | { readonly how: "failed"; readonly code: string }
+  | { readonly how: "failed"; readonly code: string; readonly reason: string | undefined }
   | { readonly how: "again"; readonly code: string; readonly afterMs: number };

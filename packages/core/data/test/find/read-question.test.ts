@@ -96,15 +96,7 @@ test("RFC 27 rules 5 and 7: a name that is not there is refused, and its place i
     "customer.",
     "nothing.number",
   ];
-  for (const name of [
-    ...names,
-    "customer.parent.number",
-    "message.ticket.sent",
-    "devices.number",
-    "toString",
-    1,
-    null,
-  ]) {
+  for (const name of [...names, "customer.parent.number", "messages.sent", "devices.number", "toString", 1, null]) {
     assert.deepEqual(refused(about({ sort: ["id", name] })), ["input.invalid", "sort[1]"], String(name));
   }
 });
@@ -207,7 +199,7 @@ test("S-050.1: whoever may not read the collection can be told that first", () =
 
 test("RFC 27 rule 6: what comes along has a question of its own, with fewer keys", () => {
   const message = { where: { field: "sent", op: "isEmpty" }, select: ["sent"], sort: ["-sent"], limit: 5 };
-  const include = { customer: { select: ["name"], include: { "ticket.customer": {} } }, "message.ticket": message };
+  const include = { customer: { select: ["name"], include: { tickets: {} } }, messages: message };
   const [customer, messages] = good(about({ include })).include;
   assert.deepEqual(customer, {
     ...{ name: "customer", relation: { to: ref("fld_customer") }, isSingle: true },
@@ -215,7 +207,7 @@ test("RFC 27 rule 6: what comes along has a question of its own, with fewer keys
       ...{ collection: ref("col_customer"), select: [ref("fld_name")], sort: [], limit: 25 },
       include: [
         {
-          ...{ name: "ticket.customer", isSingle: false },
+          ...{ name: "tickets", isSingle: false },
           relation: { from: pointing("ticket", "customer") },
           question: { collection: ref("col_ticket"), include: [], sort: [], limit: 25 },
         },
@@ -225,8 +217,8 @@ test("RFC 27 rule 6: what comes along has a question of its own, with fewer keys
   assert.deepEqual(messages?.question.limit, 5);
   assert.deepEqual(messages?.relation, { from: pointing("message", "ticket") });
   for (const key of ["from", "after", "offset", "count", "strong"]) {
-    const place = `include["message.ticket"].${key}`;
-    assert.deepEqual(refused(about({ include: { "message.ticket": { [key]: 1 } } })), ["input.invalid", place]);
+    const place = `include.messages.${key}`;
+    assert.deepEqual(refused(about({ include: { messages: { [key]: 1 } } })), ["input.invalid", place]);
   }
   for (const [key, value] of Object.entries(message).filter(([name]) => name !== "select")) {
     assert.deepEqual(refused(about({ include: { customer: { [key]: value } } })), [
@@ -281,7 +273,7 @@ test("S-050.1: no fault shows a value, and none names what a related collection 
     { field: "status", op: "eq", value: "x" },
   ];
   for (const where of conditions) {
-    const include = { "ticket.customer": { where } };
+    const include = { tickets: { where } };
     for (const outcome of [read({ from: "customer", include }), about({ include: { customer: { include } } })]) {
       assert.equal(refused(outcome).length, 2);
       assert.doesNotMatch(JSON.stringify(outcome), /astring|csat|message\.ticket|low|opened/);

@@ -18,7 +18,23 @@ There is no code to write. The app sends once a minute, and what is left when it
 
 ## What you get
 
-`http.server.request.duration` is a histogram in seconds: from the head of a request to the beginning of its answer. So it also counts the requests, and those that failed. It has these labels:
+| Number                         | What it is                                                                        | Labels             |
+| ------------------------------ | --------------------------------------------------------------------------------- | ------------------ |
+| `http.server.request.duration` | From the head of a request to the beginning of its answer                         | See below          |
+| `fw.http.refused`              | Requests refused by a [limit](../routes/limits.md) or in a rush                   | `code`             |
+| `fw.action.duration`           | How long an [action](../core/actions.md) took                                     | `action`, `result` |
+| `fw.job.duration`              | How long one try of a [job](../core/jobs.md) took                                 | `name`, `result`   |
+| `fw.job.oldest_age`            | How long the oldest job is due that nobody has begun. 0 is good                   |                    |
+| `fw.measure.duration`          | What your code [measures](./logs.md#measure-a-part-yourself), also in jobs        | `name`, `result`   |
+| `fw.db.pool.wait`              | How long a call waited for a connection to the database                           |                    |
+| `fw.db.pool.waiting`           | How many calls wait for one now                                                   |                    |
+| `fw.db.transaction.retries`    | Transactions run again, because another one was in their way                      |                    |
+| `fw.eventloop.delay`           | How much later than planned the process came to its next work: code that computes |                    |
+| `fw.log.dropped`               | Lines of the [log](./logs.md) that did not arrive                                 |                    |
+
+Each duration is a histogram in seconds, so it also counts. `result` is `ok`, `refused` or `failed`: refused is a mistake of whoever asked, and failed one of the app. Of a job, it is `done`, `again` if another try follows, and `failed` if none does.
+
+`http.server.request.duration` has the labels of the standard:
 
 | Label                       | What it is                                                                     |
 | --------------------------- | ------------------------------------------------------------------------------ |
@@ -55,9 +71,22 @@ Some platforms set the address in every container. With [`APP__CORE__TELEMETRY=f
 | `telemetry.wrong_version` | Install the package in the version of the framework                        |
 | `settings.invalid_value`  | The address has to be one with `http:` or `https:`                         |
 
+## Two alarms to begin with
+
+Wake somebody up for these two, and look at the rest by day:
+
+- **Work waits:** `fw.job.oldest_age` is above 60 for 5 minutes.
+- **Requests fail:** more than 1 of 100 in `http.server.request.duration` have a status from 500 on, for 5 minutes.
+
+For Prometheus, both stand in [`alerts.yaml`](https://github.com/riokulabs/frame/blob/main/docs/operations/alerts.yaml), and each names a page that says what to do.
+
+## If the tool is away
+
+No request notices. The [log](../reference/log-events.md) says `numbers.not_sent` once, and `numbers.sent_again` when it arrives again. The numbers count from the start of the app, so only the moments between are missing.
+
 ## Not there yet
 
-Numbers about jobs, actions and the database, and traces. Until then, the [log](./logs.md) says where the time of a slow request went.
+Traces, which show the parts of one request. Until then, the [log](./logs.md) says where the time of a slow request went.
 
 ## Related
 

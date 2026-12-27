@@ -7,10 +7,13 @@ import type { KnownJob } from "./catalog.ts";
 /** Ends a job for good. Trying again would not help. */
 export class JobEnded extends Error {
   readonly code: string;
+  /** Is kept with the job, so it can hold nothing that somebody typed. */
+  readonly reason: string | undefined;
 
-  constructor(code: string, message: string, options?: ErrorOptions) {
+  constructor(code: string, message: string, options?: ErrorOptions & { readonly reason?: string | undefined }) {
     super(message, options);
     this.code = code;
+    this.reason = options?.reason;
   }
 }
 
@@ -29,7 +32,8 @@ export type SaveEnd = () => Promise<boolean>;
 
 export type TryEnd =
   | { readonly how: "done"; readonly save?: SaveEnd | undefined }
-  | { readonly how: "failed" | "again"; readonly code: string; readonly error?: unknown }
+  | { readonly how: "failed"; readonly code: string; readonly reason?: string; readonly error?: unknown }
+  | { readonly how: "again"; readonly code: string; readonly error?: unknown }
   /** It was no try. */
   | { readonly how: "back"; readonly afterMs: number; readonly code?: string };
 
@@ -54,7 +58,8 @@ export const canSaveAgain = (error: unknown): boolean =>
 
 export function endWith(error: unknown): TryEnd {
   if (error instanceof JobEnded) {
-    return { how: "failed", code: error.code, error };
+    const { code, reason } = error;
+    return { how: "failed", code, ...(reason !== undefined && { reason }), error };
   }
   if (error instanceof NotYetPossible) {
     return { how: "again", code: error.code, error };

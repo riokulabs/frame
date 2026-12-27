@@ -4,6 +4,7 @@ import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type TestContext, test } from "node:test";
 import { openTelemetry } from "@unpublished/frame-telemetry";
+import { numbersIn } from "../../../../tests/shared/numbers-sent.ts";
 
 async function serverWith(t: TestContext, answer: RequestListener): Promise<string> {
   const server = createServer(answer);
@@ -11,6 +12,9 @@ async function serverWith(t: TestContext, answer: RequestListener): Promise<stri
   t.after(() => server.close());
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
+type Kinds = Parameters<typeof openTelemetry>[0]["numbers"]["kinds"];
+/** An app gives all of them. */
+const kindsOf = (some: Partial<Kinds>) => some as Kinds;
 const secret = (text: string) => ({ reveal: () => text });
 
 test("(S) the key goes to no other host if the collector leads there, and nothing of it is printed", async (t) => {
@@ -37,11 +41,57 @@ test("(S) the key goes to no other host if the collector leads there, and nothin
     release: "1.0.0",
     numbers: {
       target: { url: secret(`${collector}/v1/metrics`), headers: { "api-key": secret("the-key") } },
-      kinds: { "http.server.request.duration": kind },
+      kinds: kindsOf({ "http.server.request.duration": kind }),
+      onSent: () => {},
     },
   });
   telemetry.number("http.server.request.duration", 0.2, {});
   await telemetry.close(5_000);
   assert.deepEqual(reached, ["the-key, application/x-protobuf"]);
   assert.equal(printed.join("").includes("the-key"), false);
+});
+
+test("after two sendings the numbers are those since the start, each once, and it says which one arrived", async (t) => {
+  const got: Buffer[] = [];
+  const arrived: boolean[] = [];
+  const both = Promise.withResolvers<void>();
+  const collector = await serverWith(t, async (incoming, response) => {
+    got.push(Buffer.concat(await incoming.toArray()));
+    response.writeHead(got.length === 1 ? 200 : 400).end();
+  });
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const about = { unit: "1", description: "A test" };
+  const telemetry = openTelemetry({
+    app: "helpdesk",
+    release: "1.0.0",
+    numbers: {
+      target: { url: secret(`${collector}/v1/metrics`), headers: {} },
+      kinds: kindsOf({
+        "http.server.request.duration": { ...about, kind: "histogram", steps: [1], mostLabels: 2 },
+        "fw.http.refused": { ...about, kind: "counter", mostLabels: 1 },
+        "fw.db.pool.waiting": { ...about, kind: "gauge", now: async () => got.length + 5 },
+        "fw.log.dropped": { ...about, kind: "total", now: async () => 7 },
+        "fw.job.oldest_age": { ...about, kind: "gauge", now: async () => undefined },
+      }),
+      onSent(isSent) {
+        arrived.push(isSent);
+        both.resolve();
+      },
+    },
+  });
+  const tell = () => {
+    telemetry.number("http.server.request.duration", 0.5, { route: "a" });
+    telemetry.number("fw.http.refused", 1, { code: "limit.exceeded" });
+  };
+  tell();
+  t.mock.timers.tick(60_000);
+  await both.promise;
+  tell();
+  await telemetry.close(5_000);
+  const counts = got.map((body) => Object.fromEntries(numbersIn(body).map(({ name, count }) => [name, count])));
+  assert.deepEqual(counts, [
+    { "http.server.request.duration": 1, "fw.http.refused": 1, "fw.db.pool.waiting": 5, "fw.log.dropped": 7 },
+    { "http.server.request.duration": 2, "fw.http.refused": 2, "fw.db.pool.waiting": 6, "fw.log.dropped": 7 },
+  ]);
+  assert.deepEqual(arrived, [true, false]);
 });

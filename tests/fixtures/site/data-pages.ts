@@ -68,7 +68,8 @@ export async function relationsPage(app: TestApp): Promise<void> {
 }
 
 export async function severalLinksPage(app: TestApp): Promise<void> {
-  const ana = await allIn(await app.workspace());
+  const company = await app.workspace();
+  const ana = await allIn(company);
   const [chair, table] = [
     await create(ana, "product", { name: "Chair" }),
     await create(ana, "product", { name: "Table" }),
@@ -82,6 +83,15 @@ export async function severalLinksPage(app: TestApp): Promise<void> {
   assert.deepEqual(await (await ana.get("/bundles")).json(), [{ name: "Garden", products: ["Table"] }]);
   assert.deepEqual(await (await ana.get(`/products/${table}/bundles`)).json(), ["Garden"]);
   assert.deepEqual(await (await ana.get(`/products/${chair}/bundles`)).json(), []);
+  // The table was made by nobody of the company, and the lamp by Ana.
+  const kim = await company.member({ roles: ["own-bundles"] });
+  const lamp = await create(ana, "product", { name: "Lamp", madeBy: ana.member });
+  const own = await create(ana, "bundle", { name: "Light", products: [lamp] });
+  const add = (bundle: string, change: object) =>
+    kim.patch(`/api/v1/bundles/${bundle}`, { body: { products: change } });
+  assert.deepEqual(await codeOf(await add(id, { add: [lamp] })), [403, "access.denied"]);
+  assert.deepEqual(await codeOf(await add(own, { add: [table] })), [403, "access.denied"]);
+  assert.deepEqual(await codeOf(await add(own, { remove: [lamp] })), [403, "access.denied"]);
 }
 
 export async function savingPage(app: TestApp): Promise<void> {

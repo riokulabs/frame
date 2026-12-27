@@ -40,7 +40,7 @@ A relation is a field that points to another record. It stands on the side that 
 }
 ```
 
-Nothing is written on the side of the invoice. The other direction is there by itself, and is called `"line.invoice"`: the collection, a dot and the field. The invoices are those of [Getting started](../getting-started.md). After a change in `schema/`, [plan a migration](../getting-started.md#add-your-data).
+Nothing is written on the side of the invoice. The other direction is there by itself, and is called `lines`: the `plural` of the collection that points here. For another name, write `inverse` beside `target`, such as `"inverse": "positions"`. If two relations of one collection lead to the same place, one of them needs it. The invoices are those of [Getting started](../getting-started.md). After a change in `schema/`, [plan a migration](../getting-started.md#add-your-data).
 
 ## Save a link
 
@@ -98,21 +98,21 @@ export const withLines = route("GET /invoices/:invoice/lines", {
   params: { invoice: id("invoice") },
   async handle({ params, data }) {
     const invoice = await data.invoice.get(params.invoice, {
-      include: { "line.invoice": { select: ["pieces", "price"], include: { product: { select: ["name"] } } } },
+      include: { lines: { select: ["pieces", "price"], include: { product: { select: ["name"] } } } },
     });
-    return invoice["line.invoice"].records;
+    return invoice.lines.records;
   },
 });
 ```
 
 `get`, `findOne`, `find` and `each` all take `include`. Each relation is one more question to the database, however many records there are, so there is nothing to optimize for a list.
 
-| In `include`, a relation takes | To one record | To many: `"line.invoice"` | What it does                                        |
-| ------------------------------ | ------------- | ------------------------- | --------------------------------------------------- |
-| `true`                         | yes           | yes                       | All fields that are allowed                         |
-| `select`                       | yes           | yes                       | Only these fields                                   |
-| `include`                      | yes           | yes                       | Relations of that record, 3 levels deep             |
-| `where`, `sort`, `limit`       | no            | yes                       | Which of them, as in [`find`](./reading.md#options) |
+| In `include`, a relation takes | To one record | To many: `lines` | What it does                                        |
+| ------------------------------ | ------------- | ---------------- | --------------------------------------------------- |
+| `true`                         | yes           | yes              | All fields that are allowed                         |
+| `select`                       | yes           | yes              | Only these fields                                   |
+| `include`                      | yes           | yes              | Relations of that record, 3 levels deep             |
+| `where`, `sort`, `limit`       | no            | yes              | Which of them, as in [`find`](./reading.md#options) |
 
 ### When it is hidden, gone or empty
 
@@ -155,7 +155,7 @@ import { gte, none, route, some } from "@unpublished/sdk";
 export const withProduct = route("GET /products/:name/invoices", {
   async handle({ params, data }) {
     const { records } = await data.invoice.find({
-      where: { "line.invoice": some({ "product.name": params.name, pieces: gte(2) }) },
+      where: { lines: some({ "product.name": params.name, pieces: gte(2) }) },
       select: ["customer"],
     });
     return records;
@@ -163,21 +163,21 @@ export const withProduct = route("GET /products/:name/invoices", {
 });
 
 export const withoutLines = route("GET /invoices/without-lines", {
-  handle: ({ data }) => data.invoice.count({ "line.invoice": none() }),
+  handle: ({ data }) => data.invoice.count({ lines: none() }),
 });
 ```
 
-| Condition                          | Fits if                                                                     |
-| ---------------------------------- | --------------------------------------------------------------------------- |
-| `"product.name": "Chair"`          | The related record has this value. With any function, such as `lt` or `not` |
-| `"product.madeBy.name": "Ana"`     | The same over two relations, which is the most                              |
-| `"line.invoice": some({ … })`      | One of the related records has **all** of these values                      |
-| `"line.invoice": none({ … })`      | None of them has                                                            |
-| `"line.invoice": some()`, `none()` | There is one, or there is none                                              |
+| Condition                      | Fits if                                                                     |
+| ------------------------------ | --------------------------------------------------------------------------- |
+| `"product.name": "Chair"`      | The related record has this value. With any function, such as `lt` or `not` |
+| `"product.madeBy.name": "Ana"` | The same over two relations, which is the most                              |
+| `lines: some({ … })`           | One of the related records has **all** of these values                      |
+| `lines: none({ … })`           | None of them has                                                            |
+| `lines: some()`, `none()`      | There is one, or there is none                                              |
 
 - **`empty()` and `not` also fit if there is no related record:** a line without a product has no `"product.name"` either.
 - **It works everywhere:** in `find`, `each`, `findOne`, `exists`, `count` and `sum`.
-- **`every`** is there only in the long form of a [condition](./reading.md#or): `{ relation: "line.invoice", every: { … } }`. It also finds an invoice without any line. There, `some` and `none` are written in the same way.
+- **`every`** is there only in the long form of a [condition](./reading.md#or): `{ relation: "lines", every: { … } }`. It also finds an invoice without any line. There, `some` and `none` are written in the same way.
 
 **What the caller may not see does not count.** An invoice is not found by a line that is hidden from them, and `none()` can be true although there is one. Behind a hidden product, nothing fits, not even `not`. Whoever may read no line at all gets 403 `access.field_not_readable`, for `some` and `none` as for `include`.
 
@@ -210,7 +210,7 @@ With `"many": true`, one field points to any number of records. A bundle has sev
 A new bundle takes a list of IDs: `data.bundle.create({ name: "Garden", products: [chair, table] })`. Later, add or remove single ones:
 
 ```ts title="routes/bundles.ts"
-import { id, route } from "@unpublished/sdk";
+import { id, includes, route } from "@unpublished/sdk";
 
 const params = { bundle: id("bundle") };
 const body = { product: id("product", { required: true }) };
@@ -245,8 +245,8 @@ export const bundlesWithProducts = route("GET /bundles", {
 export const bundlesOfProduct = route("GET /products/:product/bundles", {
   params: { product: id("product") },
   async handle({ params, data }) {
-    const product = await data.product.get(params.product, { include: { "bundle.products": { select: ["name"] } } });
-    return product["bundle.products"].records.map(({ name }) => name);
+    const { records } = await data.bundle.find({ where: { products: includes(params.product) }, select: ["name"] });
+    return records.map(({ name }) => name);
   },
 });
 ```
@@ -261,8 +261,37 @@ export const bundlesOfProduct = route("GET /products/:product/bundles", {
 - **What the caller may not see is left out.** Then the record has `moreHidden: ["products"]`, which never says how many there are. A whole list keeps these links.
 - **1,000 links at most for one record.** One more gives 409 `data.too_many_links`.
 - **`required`, `unique` and `"cascade"` cannot stand there,** and the links have no order of their own.
-- **You cannot search by it yet:** a condition on `products` is refused, in a question and in a role. Ask from the other side with `include`, as in the last route above.
 - **A relation that is there cannot become one with `many`,** nor the other way round. Add a second field. A plugin cannot have such a field yet.
+
+### Find by one of them
+
+| Condition                                          | Fits if                                              |
+| -------------------------------------------------- | ---------------------------------------------------- |
+| `products: includes(id)`, `not(includes(id))`      | This product is among them, or is not                |
+| `products: some({ name: "Chair" })`, `none({ … })` | One of them has all of these values, or none has     |
+| `products: empty()`, `notEmpty()`                  | There is none, or there is one                       |
+| `bundles: some({ … })`                             | The same from a product: one of its bundles has them |
+
+What the caller may not see does not count, as [above](#find-by-a-related-record). The long form also has `every`. `exists` takes only `empty()` of them, so ask with `count` or `findOne`.
+
+In a role, `related` asks about each of them. Whoever has this role changes a bundle only while the company makes all of its products itself:
+
+```ts title="access/own-bundles.ts"
+import { allow, defineRole, related } from "@unpublished/sdk";
+
+export const ownBundles = defineRole("own-bundles", {
+  grants: [
+    allow(["bundle.read", "product.read"]),
+    allow("bundle.update", {
+      where: ({ record }) => related(record, "products").every((product) => product.madeBy.isSet()),
+    }),
+  ],
+});
+```
+
+- **A role counts every link,** also one that the person cannot see. Otherwise somebody could change a bundle with a product that they know nothing about.
+- **Without any link, `some`, `every` and `none` never fit in a role.** So nobody with this role changes an empty bundle, or takes the last product out. If they may, add `.or(record.products.isEmpty())`.
+- **The rule holds before and after a change.** Who adds a product that does not fit gets 403 `access.denied`.
 
 Over [REST](../programs/rest.md), it is the same: `PATCH /api/v1/bundles/<ID>` with `{ "products": { "add": ["<ID>"] } }`.
 
@@ -304,14 +333,15 @@ Without the last line, saving the link is 404 `data.not_found`, although the mem
 
 ## Options of the field
 
-| Option     | Type                                    | Default      | What it does                                              |
-| ---------- | --------------------------------------- | ------------ | --------------------------------------------------------- |
-| `target`   | name of a collection                    | needed       | Where it points                                           |
-| `onDelete` | `"restrict"`, `"cascade"` or `"unlink"` | `"restrict"` | See [above](#what-a-deletion-does)                        |
-| `required` | `true`                                  | `false`      | It cannot be empty                                        |
-| `unique`   | `true`                                  | `false`      | Only one record can point there: one to one               |
-| `many`     | `true`                                  | `false`      | It points to [several records](#point-to-several-records) |
-| `personal` | `true` or `false`                       | needed       | Whether the link itself says something about a person     |
+| Option     | Type                                    | Default                         | What it does                                              |
+| ---------- | --------------------------------------- | ------------------------------- | --------------------------------------------------------- |
+| `target`   | name of a collection                    | needed                          | Where it points                                           |
+| `onDelete` | `"restrict"`, `"cascade"` or `"unlink"` | `"restrict"`                    | See [above](#what-a-deletion-does)                        |
+| `required` | `true`                                  | `false`                         | It cannot be empty                                        |
+| `inverse`  | a name                                  | the `plural` of this collection | What the target calls the records that point to it        |
+| `unique`   | `true`                                  | `false`                         | Only one record can point there: one to one               |
+| `many`     | `true`                                  | `false`                         | It points to [several records](#point-to-several-records) |
+| `personal` | `true` or `false`                       | needed                          | Whether the link itself says something about a person     |
 
 Every relation has an index by itself.
 
@@ -328,16 +358,16 @@ The two with 500 are mistakes in your code, so the caller gets `system.unexpecte
 
 ## Coming from Prisma or TypeORM
 
-| There                                                | Here                                                          |
-| ---------------------------------------------------- | ------------------------------------------------------------- |
-| `lines Line[]`, `@OneToMany()`                       | Nothing. `"line.invoice"` is there by itself                  |
-| `@relation(fields: [invoiceId], references: [id])`   | `"type": "relation", "target": "invoice"`                     |
-| `invoiceId` beside `invoice`                         | One field, `invoice`                                          |
-| `include: { lines: { include: { product: true } } }` | `include: { "line.invoice": { include: { product: true } } }` |
-| `where: { product: { name: "Chair" } }`              | `where: { "product.name": "Chair" }`                          |
-| `where: { lines: { some: { … } } }`                  | `where: { "line.invoice": some({ … }) }`                      |
-| `onDelete: Cascade`, `SetNull`, `Restrict`           | `"cascade"`, `"unlink"`, `"restrict"`                         |
-| `tags Tag[]` on both sides, `@ManyToMany()`          | `"many": true` on one side                                    |
+| There                                                | Here                                                 |
+| ---------------------------------------------------- | ---------------------------------------------------- |
+| `lines Line[]`, `@OneToMany()`                       | Nothing. `lines` is there by itself                  |
+| `@relation(fields: [invoiceId], references: [id])`   | `"type": "relation", "target": "invoice"`            |
+| `invoiceId` beside `invoice`                         | One field, `invoice`                                 |
+| `include: { lines: { include: { product: true } } }` | `include: { lines: { include: { product: true } } }` |
+| `where: { product: { name: "Chair" } }`              | `where: { "product.name": "Chair" }`                 |
+| `where: { lines: { some: { … } } }`                  | `where: { lines: some({ … }) }`                      |
+| `onDelete: Cascade`, `SetNull`, `Restrict`           | `"cascade"`, `"unlink"`, `"restrict"`                |
+| `tags Tag[]` on both sides, `@ManyToMany()`          | `"many": true` on one side                           |
 
 ## Related
 

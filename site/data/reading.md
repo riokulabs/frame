@@ -18,7 +18,7 @@ export const late = route("GET /invoices/late", {
 
 `data` is there in routes, jobs, services, actions and hooks, always the same. The examples use the invoices of [Getting started](../getting-started.md).
 
-**How new an answer is:** what the caller saved before is there at once, and what others saved after 5 seconds at the latest. If you decide something by it, such as whether there is enough money, ask with `strong: true`. Then everything is there that was saved before the request began:
+**How new an answer is:** what the caller saved before is there at once, and what others saved after 5 seconds at the latest. For a page that shows what counts right now, such as the balance of an account, ask with `strong: true`. Then everything is there that was saved before the request began:
 
 ```ts
 const invoice = await data.invoice.get(id, { strong: true });
@@ -26,6 +26,16 @@ const open = await data.invoice.find({ where: { status: "open" }, strong: true }
 ```
 
 Today every answer is that new, with one database server. Write `strong` all the same where it matters: once the app also reads from copies of the database, only that is promised. An action always reads the newest, so there it changes nothing.
+
+**`strong` keeps nobody else out.** Two payouts at the same moment can both read that there is enough money, and both go through. So before you save something because of what you read, lock the record first, all in one route with `writes`:
+
+```ts
+const { stock } = await data.product.get(product, { lock: true }); // Whoever comes second waits here.
+if (stock < 3) refuse("There are not enough left.");
+await data.product.update(product, { stock: stock - 3 });
+```
+
+[Count](./saving.md#count) says more about it.
 
 On this page: [which method](#which-method) · [conditions](#conditions) · [or](#or) · [older than](#older-than) · [the next page](#the-next-page) · [long lists](#long-lists) · [fields that are hidden](#fields-that-are-hidden) · [limits](#limits)
 
@@ -293,7 +303,7 @@ Of `find`. `each` has the first four and `strong`.
 | `{ status: { not: "paid" } }`        | `{ status: not("paid") }`, which finds empty ones too |
 | `{ status: { in: […] } }`            | `{ status: oneOf([…]) }`                              |
 | `OR: […]`                            | `{ or: […] }`, in the long form                       |
-| `include: { lines: true }`           | `include: { "line.invoice": true }`                   |
+| `include: { lines: true }`           | `include: { lines: true }`                            |
 | `aggregate({ _sum })`, `count()`     | `sum("total")`, `count()`                             |
 | `groupBy`                            | Not there. One `sum` for each group                   |
 | `$queryRaw`                          | Not there                                             |

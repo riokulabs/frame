@@ -1,7 +1,7 @@
 // Who hears what goes wrong in an app, and what it does: the terminal of the command `start`, or the program that opened
 // the app inside itself.
 import { type LoadedApp, safeText } from "@unpublished/contracts";
-import type { ConnectionsFound, Database, NightProblem } from "@unpublished/database";
+import type { ConnectionsFound, Database, MonthsWaiting, NightProblem } from "@unpublished/database";
 import type { EndedRequest, HttpServer } from "@unpublished/http";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import {
@@ -83,25 +83,37 @@ export interface ToldRequest extends Omit<EndedRequest, "user" | "asker"> {
 /** The request in which something was written, and whose code wrote it. */
 export type LoggedWhere = Omit<About, "values" | "error">;
 
+type AboutSaid = { readonly [Name in "text" | "at" | "values" | "leftOut"]?: AppEntry[Name] | undefined };
+
 /** One line, and below it where an error came from. */
 function appEntryInWords(
-  { level, text, at, values = {}, leftOut, error }: AppEntry,
+  { level, text, at, values, leftOut, error }: AppEntry,
   { plugin, request }: LoggedWhere,
   inProduction?: OnlyForWindow,
 ): string {
-  const notNamed = (leftOut ?? 0) - (inProduction?.values.length ?? 0);
   const parts = [
     ...(plugin === undefined ? [level] : [level, plugin]),
-    text ??
-      `${inProduction?.text ?? ""} (not in production, because this text is not written out in the code of the app: ${at})`.trimStart(),
-    ...Object.entries(values).map(([name, value]) => `${name}=${typeof value === "string" ? value : String(value)}`),
-    ...(inProduction?.values ?? []).map(({ name, value }) => `${name}=${value} (not in production)`),
-    ...(notNamed > 0 ? [`(${notNamed} left out)`] : []),
+    ...saidByApp({ text, at, values, leftOut }, inProduction),
     ...(request === undefined ? [] : [request]),
   ];
   const place =
     error === undefined ? "" : `  ${error.code ?? "an error"} at ${[error.at].flat().map(String).join(", ")}\n`;
   return `${parts.map(safeText).join("  ")}\n${place && `${safeText(place.trimEnd())}\n`}${error === undefined ? "" : saidInWords(error)}`;
+}
+
+/** The text and the values, and what production leaves out of them. */
+function saidByApp(
+  { text, at, values = {}, leftOut = 0 }: AboutSaid,
+  inProduction: OnlyForWindow | undefined,
+): string[] {
+  const notNamed = leftOut - (inProduction?.values.length ?? 0);
+  return [
+    text ??
+      `${inProduction?.text ?? ""} (not in production, because this text is not written out in the code of the app: ${at})`.trimStart(),
+    ...Object.entries(values).map(([name, value]) => `${name}=${typeof value === "string" ? value : String(value)}`),
+    ...(inProduction?.values ?? []).map(({ name, value }) => `${name}=${value} (not in production)`),
+    ...(notNamed > 0 ? [`(${notNamed} left out)`] : []),
+  ];
 }
 
 /** What the framework itself knows of an error. */
@@ -140,13 +152,17 @@ export interface Reporter extends JobReporter {
   /** Called once for each outage, with the code of its first error. */
   signFailure(code: string): void;
   /** The work of the night fails. Called once a day at most. */
-  nightProblem(problem: NightProblem): void;
+  nightProblem(problem: NightProblem | MonthsWaiting): void;
   /** The database took this long to say what time it is, in milliseconds. */
   slowClock(tookMs: number): void;
   /** All processes together may open more connections than the database allows. */
   manyConnections(found: ConnectionsFound): void;
   /** The database keeps no names of statements, so they go on without. */
   namesOff(): void;
+  /** What the app measures did not arrive. Called once, until it does. */
+  numbersNotSent(): void;
+  /** After so many sendings that failed. */
+  numbersSentAgain(failed: number): void;
   /** The key for tokens with this ID is damaged. */
   damagedKey(id: string): void;
   /** The keys for tokens could not be read. */
@@ -186,6 +202,8 @@ export interface Reporter extends JobReporter {
   answering(server: HttpServer): void;
   /** Whether the log arrives, for the state of the app. */
   logState(): ReturnType<Log["state"]>;
+  /** How many entries of the log did not arrive since the start. */
+  lostEntries(): number;
   /** Nobody can ask this process for its state. */
   noStateSocket(): void;
   /** Waits until the log is written. */
@@ -266,18 +284,44 @@ const nightEvents = {
   months: "database.few_months",
   old_keys: "database.old_keys_kept",
   old_trash: "database.old_trash_kept",
+  old_months: "database.old_months_kept",
 } as const;
 const nightFixes: Readonly<Record<NightProblem["reason"], string>> = {
   held: "look which program holds a table for so long, such as a backup, and let it run at another time or in pieces.",
   not_allowed: 'the account of the app lacks a right. Run "migrate expand": it gives the rights that are missing.',
   other: 'run "migrate expand", and look into the log of the database.',
 };
+function monthsWaitingInWords({ waiting }: MonthsWaiting): string {
+  const names = waiting.map(({ table, month }) => `${month} of ${table}`).join(", ");
+  return inWords({
+    code: "database.old_months_waiting",
+    message: `These months of the history are older than the app keeps it, and still there: ${names}.`,
+    where: ['settings["core"]["keepHistory"]', 'settings["core"]["keepValues"]'],
+    fix: "do nothing if that is right: one month of each table goes each night. If a setting is wrong, correct it now.",
+  });
+}
+function monthsWaitingEntry({ waiting }: MonthsWaiting) {
+  const months = [...new Set(waiting.map(({ month }) => Number(month)))].toSorted((a, b) => a - b);
+  return { values: { months: months.length, first: months[0] ?? 0, last: months.at(-1) ?? 0 } };
+}
+function nightInWords(problem: NightProblem | MonthsWaiting): string {
+  return "waiting" in problem ? monthsWaitingInWords(problem) : nightProblemInWords(problem);
+}
+/** Adds the entry of one night to a log. */
+function addNight(log: Pick<Log, "add">, problem: NightProblem | MonthsWaiting): void {
+  if ("waiting" in problem) {
+    log.add("database.old_months_waiting", monthsWaitingEntry(problem));
+  } else {
+    log.add(nightEvents[problem.work], nightEntry(problem));
+  }
+}
 function nightProblemInWords({ work, reason, code, months }: NightProblem): string {
   const ahead = months === undefined ? "" : ` It has ${months} months ahead.`;
   const message = {
     months: `No more months could be made for the history of the app: ${code}.${ahead}`,
     old_keys: `Old repeat keys, with the answers saved for them, could not be deleted: ${code}.`,
     old_trash: `What was deleted more than 30 days ago could not be removed from the trash: ${code}.`,
+    old_months: `A month of the history that is older than the app keeps it could not be emptied: ${code}.`,
   }[work];
   const fix = `${nightFixes[reason]} The app goes on, and tries again each hour.`;
   return inWords({ code: nightEvents[work], message, where: ['settings["core"]'], fix });
@@ -323,6 +367,16 @@ function namesOffInWords(): string {
     "set max_prepared_statements of PgBouncer to 100 or more, and start the app again. Without it all works too, only a little slower.";
   return inWords({ code: "database.names_off", message, where: ['settings["core"]'], fix });
 }
+
+function notSentInWords(): string {
+  const message =
+    "What the app measures did not arrive at the address that is set for it. The app goes on, and tries again each minute.";
+  const fix =
+    "look whether the tool runs, and whether the address in OTEL_EXPORTER_OTLP_ENDPOINT and the key for it are right.";
+  return warningInWords({ code: "numbers.not_sent", message, where: [], fix });
+}
+const sentAgainInWords = (failed: number): string =>
+  `What the app measures arrives again, after ${failed} ${failed === 1 ? "sending" : "sendings"} that did not.\n`;
 
 function damagedKeyInWords(id: string): string {
   const message = `The key ${safeText(id)} in the table sys_token_key is damaged. The app refuses each token that was made with it.`;
@@ -384,7 +438,16 @@ function fixOfTry(name: string, isUnreached: boolean, hasPlaces: boolean): strin
   return `${outside}. ${places}`;
 }
 
-function failedTryInWords({ name, id, try: count, code, isLast, error }: FailedJobTry): string {
+function failedTryInWords({ name, id, try: count, code, isLast, error, given }: FailedJobTry): string {
+  if (given !== undefined) {
+    const { entry, leftOut } = given;
+    const { where } = knownOf(error);
+    const { why } = knownOf(entry.error);
+    const said = saidByApp(entry, leftOut).map(safeText).join("  ");
+    const message = `The job ${safeText(name)} (${safeText(id)}) gave up in try ${count}, and nobody tries it again.${why} It says: ${said}`;
+    const fix = 'repair what it says. Then "jobs retry" with its ID starts it again.';
+    return inWords({ code, message, where, fix }) + saidInWords(entry.error);
+  }
   if (code === "job.handler_missing") {
     return inWords({
       code,
@@ -399,10 +462,10 @@ function failedTryInWords({ name, id, try: count, code, isLast, error }: FailedJ
   const problem = { code, message, where, fix: fixOfTry(name, why !== "", where.length > 0) };
   return (isLast ? inWords(problem) : warningInWords(problem)) + saidInWords(error);
 }
-const failedTryEntry = ({ name, id, try: count, code, error }: FailedJobTry) => ({
+const failedTryEntry = ({ name, id, try: count, code, error, given }: FailedJobTry) => ({
   job: name,
   values: { id, try: count },
-  error: { at: "not known" as const, ...error, code },
+  error: { at: "not known" as const, ...error, code, ...(given?.entry.error && { cause: given.entry.error }) },
 });
 const unknownJobInWords = (name: string): string =>
   warningInWords({
@@ -647,6 +710,22 @@ export class TerminalReporter implements Reporter {
     }
   }
 
+  numbersNotSent(): void {
+    if (this.#log === undefined) {
+      this.#errors.write(notSentInWords());
+    } else {
+      this.#log.add("numbers.not_sent");
+    }
+  }
+
+  numbersSentAgain(failed: number): void {
+    if (this.#log === undefined) {
+      this.#errors.write(sentAgainInWords(failed));
+    } else {
+      this.#log.add("numbers.sent_again", { values: { failed } });
+    }
+  }
+
   keysFailure(code: string): void {
     if (this.#log === undefined) {
       this.#errors.write(keysFailureInWords(code));
@@ -671,11 +750,11 @@ export class TerminalReporter implements Reporter {
     }
   }
 
-  nightProblem(problem: NightProblem): void {
+  nightProblem(problem: NightProblem | MonthsWaiting): void {
     if (this.#log === undefined) {
-      this.#errors.write(nightProblemInWords(problem));
+      this.#errors.write(nightInWords(problem));
     } else {
-      this.#log.add(nightEvents[problem.work], nightEntry(problem));
+      addNight(this.#log, problem);
     }
   }
 
@@ -749,7 +828,7 @@ export class TerminalReporter implements Reporter {
     if (this.#log === undefined) {
       this.#errors.write(failedTryInWords(failed));
     } else {
-      this.#log.add(failed.isLast ? "job.failed" : "job.failed_try", failedTryEntry(failed));
+      this.#log.add(failed.isLast ? "job.failed" : "job.failed_try", failedTryEntry(failed), failed.given?.entry);
     }
   }
 
@@ -859,6 +938,10 @@ export class TerminalReporter implements Reporter {
   /** In development there is no log that somebody could miss. */
   logState(): ReturnType<Log["state"]> {
     return this.#log?.state() ?? { isClosed: false, dropped: 0 };
+  }
+
+  lostEntries(): number {
+    return this.#log?.lost() ?? 0;
   }
 
   noStateSocket(): void {
@@ -1010,6 +1093,24 @@ export class ProgramReporter implements Reporter {
     }
   }
 
+  numbersNotSent(): void {
+    if (this.#writesText) {
+      this.#errors.write(notSentInWords());
+    }
+    if (this.#hasTarget) {
+      this.#log.add("numbers.not_sent");
+    }
+  }
+
+  numbersSentAgain(failed: number): void {
+    if (this.#writesText) {
+      this.#errors.write(sentAgainInWords(failed));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("numbers.sent_again", { values: { failed } });
+    }
+  }
+
   keysFailure(code: string): void {
     if (this.#writesText) {
       this.#errors.write(keysFailureInWords(code));
@@ -1037,12 +1138,12 @@ export class ProgramReporter implements Reporter {
     }
   }
 
-  nightProblem(problem: NightProblem): void {
+  nightProblem(problem: NightProblem | MonthsWaiting): void {
     if (this.#writesText) {
-      this.#errors.write(nightProblemInWords(problem));
+      this.#errors.write(nightInWords(problem));
     }
     if (this.#hasTarget) {
-      this.#log.add(nightEvents[problem.work], nightEntry(problem));
+      addNight(this.#log, problem);
     }
   }
 
@@ -1130,7 +1231,7 @@ export class ProgramReporter implements Reporter {
       this.#errors.write(failedTryInWords(failed));
     }
     if (this.#hasTarget) {
-      this.#log.add(failed.isLast ? "job.failed" : "job.failed_try", failedTryEntry(failed));
+      this.#log.add(failed.isLast ? "job.failed" : "job.failed_try", failedTryEntry(failed), failed.given?.entry);
     }
   }
 
@@ -1223,6 +1324,10 @@ export class ProgramReporter implements Reporter {
 
   logState(): ReturnType<Log["state"]> {
     return this.#log.state();
+  }
+
+  lostEntries(): number {
+    return this.#log.lost();
   }
 
   /** No program that opened the app gets a socket. */

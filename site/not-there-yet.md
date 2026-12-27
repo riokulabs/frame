@@ -28,7 +28,6 @@ Rioku Frame is young. Everything on the other pages works today, and this page h
 | Not there                                                 | What you can do today                                                                                        |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Fields of type `json`, `file`, `secret` or `richText`     | A collection of its own for a list, or `text`                                                                |
-| A condition on a relation with `many`                     | `include` from the other side, as in [Relations](./data/relations.md#point-to-several-records)               |
 | SQL of your own, or an ORM beside `data`                  | `find`, `each`, `count` and `sum`                                                                            |
 | Changing many records with one call                       | A loop with `each`, and a job for each part of a long list                                                   |
 | `add`, which adds to a number in one call                 | [Lock the record, read the number and save the new one](./data/saving.md#count)                              |
@@ -58,7 +57,7 @@ Rioku Frame is young. Everything on the other pages works today, and this page h
 | Not there                                    | What you can do today                                                                      |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | A cache, and locks across servers            | A client of your own, such as one for Redis                                                |
-| Traces, and numbers about more than requests | The [log](./online/logs.md), and [the duration of requests](./online/numbers.md)           |
+| Traces                                       | The [log](./online/logs.md), and [numbers](./online/numbers.md)                            |
 | Web pages with components, an admin          | `html` for a simple page, and any framework in the browser beside it                       |
 | Generators for a route or a job              | Copy one from these pages                                                                  |
 | Hooks inside an action or on a changed field | [An event](./core/jobs.md#after-an-event) that starts a job, or the code of your own route |

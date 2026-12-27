@@ -8,7 +8,7 @@ import { accessIn, checkIn, type Given, readable, teams, type World } from "./su
 
 const attribute = (name: string, from: string, where: unknown) => defineAttribute(name, { from, where } as never);
 const sits = ({ record, principal }: Given) =>
-  related(record, "seat.team").some((seat) => seat.member.eq(principal.member));
+  related(record, "seats").some((seat) => seat.member.eq(principal.member));
 const mine = attribute("teams", "team", sits);
 const blue = attribute("blue", "team", ({ record }: Given) => record.name.eq("Blue"));
 const agent = (where: unknown, right = "ticket.read") =>
@@ -91,7 +91,7 @@ test("RFC 22 rule 13: an attribute stands only in `in` and `notIn`, for `id` or 
     [({ record, principal }: Given) => record.createdBy.in(principal.teams), "value", "teams", "team.read"],
     [
       ({ record, principal }: Given) =>
-        record.title.eq("a").or(related(record, "approver.ticket").none((one) => one.id.notIn(principal.teams))),
+        record.title.eq("a").or(related(record, "approvers").none((one) => one.id.notIn(principal.teams))),
       "or[1].none.not.value",
       "teams",
     ],
@@ -172,7 +172,7 @@ test("RFC 22 rule 13: an attribute of related records, for every one and for non
   const seats = attribute("seats", "seat", ({ record, principal }: Given) => record.member.eq(principal.member));
   const read = (where: unknown) =>
     readable(accessIn({ "a.ts seats": seats, "a.ts agent": agent(where, "team.read") }), [ana("agent")], teams, "team");
-  const inTeam = (record: Given["record"]) => related(record, "seat.team");
+  const inTeam = (record: Given["record"]) => related(record, "seats");
   assert.deepEqual(
     read(({ record, principal }: Given) => inTeam(record).every((seat) => seat.id.in(principal.seats))),
     ["Red", "Closed"],

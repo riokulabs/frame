@@ -1,7 +1,7 @@
 // Reading a field that points to several records, and what is hidden behind it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { FoundRecord, Page } from "@unpublished/contracts";
+import { empty, type FoundRecord, includes, none, not, type Page, some } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
 import { DataError } from "../../src/error.ts";
 import { amongThese } from "../../src/find/find.ts";
@@ -152,13 +152,13 @@ test(`${engine}: (S) a link to a record that is gone is a mark, and never an ID`
 
 test(`${engine}: (S) whoever may not read the field on every service gets no list from the other side, as for one link`, async (t) => {
   const { make, ask, reading, inAction } = await serviceDesk(t);
-  const back = { from: "device", include: { "service.devices": {} } };
+  const back = { from: "device", include: { services: {} } };
   const refusals = async () => [await heard(ask(back, "blind")), await heard(ask(back, "blind-when-shut"))];
   // From the rights alone: no link, one at a service whose links they may read, and one at another that hides them too.
   const none = await refusals();
   assert.deepEqual(
     none.map(({ code, fields }) => [code, ...fields]),
-    Array(2).fill(["access.field_not_readable", "service.devices"]),
+    Array(2).fill(["access.field_not_readable", "services"]),
   );
   await inAction({ action: "service.create" }, (data) =>
     data("service").create({ id: idOf(501), name: "open", devices: ids(1) }),
@@ -180,7 +180,7 @@ test(`${engine}: (S) such a field in a condition, an order or a sum is refused w
     await heard(
       ask({ from: "service", where: { relation: "devices", has: { field: "team", op: "eq", value: "red" } } }, role),
     ),
-    await heard(ask({ from: "device", where: { relation: "service.devices", has: { and: [] } } }, role)),
+    await heard(ask({ from: "device", where: { relation: "services", has: { and: [] } } }, role)),
     await heard(ask({ from: "service", sort: ["devices"] }, role)),
     await heard(ask({ from: "service", sort: ["devices.team"] }, role)),
     await reading((data) => data("service").sum("devices"), role).catch((error: Error) => error.message),
@@ -207,4 +207,69 @@ test(`${engine}: (S) whether somebody may hear of a change asks for the right to
   const one = { id: service, version: 1 };
   assert.deepEqual(await seenBy("of-red"), { found: [one], sent: 1 });
   assert.deepEqual(await seenBy("blind"), { found: [{ ...one, restricted: ["devices"] }], sent: 1 });
+});
+
+test(`${engine}: (S) in a question, a hidden device counts for nothing, and whoever may not read the field hears the same for every device`, async (t) => {
+  const { make, ask, reading, inAction } = await serviceDesk(t);
+  await make({ name: "both", devices: ids(1, 11) });
+  await inAction({ action: "service.create" }, async (data) => {
+    await data("service").create({ name: "blue", devices: ids(11) });
+    await data("service").create({ name: "empty" });
+  });
+  const team = (value: string) => ({ field: "team", op: "eq", value });
+  const cases: [long: object, short: Record<string, unknown> | undefined, ofRed: string[], all: string[]][] = [
+    [{ relation: "devices", some: team("blue") }, { devices: some({ team: "blue" }) }, [], ["blue", "both"]],
+    [
+      { relation: "devices", none: team("blue") },
+      { devices: none({ team: "blue" }) },
+      ["blue", "both", "empty"],
+      ["empty"],
+    ],
+    [{ relation: "devices", every: team("red") }, undefined, ["blue", "both", "empty"], ["empty"]],
+    [
+      { relation: "devices", some: { field: "id", op: "eq", value: idOf(11) } },
+      { devices: includes(idOf(11)) },
+      [],
+      ["blue", "both"],
+    ],
+    [
+      { not: { relation: "devices", some: { field: "id", op: "eq", value: idOf(11) } } },
+      { devices: not(includes(idOf(11))) },
+      ["blue", "both", "empty"],
+      ["empty"],
+    ],
+    [{ field: "devices", op: "isEmpty" }, { devices: empty() }, ["blue", "empty"], ["empty"]],
+    [{ relation: "devices", some: { and: [] } }, { devices: some() }, ["both"], ["blue", "both"]],
+  ];
+  for (const [long, short, ofRed, all] of cases) {
+    for (const [role, names] of [
+      ["of-red", ofRed],
+      ["editor", all],
+    ] as const) {
+      const what = `${role} ${JSON.stringify(long)}`;
+      const page = await ask({ from: "service", where: long, count: "exact" }, role);
+      assert.deepEqual(page.records.map(({ name }) => name).sort(), names, what);
+      assert.deepEqual(page.count, { count: names.length, more: false }, what);
+      if (short !== undefined) {
+        assert.equal(await reading((data) => data("service").count(short), role), names.length, what);
+      }
+    }
+  }
+  const back = { relation: "services", some: { field: "name", op: "eq", value: "both" } };
+  assert.deepEqual(
+    (await ask({ from: "device", where: back }, "of-red")).records.map(({ id }) => id),
+    ids(1),
+  );
+
+  const refused = async (number: number) => {
+    const some_ = { relation: "devices", some: { field: "id", op: "eq", value: idOf(number) } };
+    return Promise.all([
+      heard(ask({ from: "service", where: some_ }, "blind")),
+      heard(ask({ from: "service", where: { field: "devices", op: "isEmpty" } }, "blind")),
+      heard(ask({ from: "device", where: { and: [back, { field: "id", op: "eq", value: idOf(number) }] } }, "blind")),
+    ]);
+  };
+  const first = await refused(1);
+  assert.deepEqual(new Set(first.map(({ code }) => code)), new Set(["access.field_not_readable"]));
+  assert.deepEqual([await refused(11), await refused(77)], [first, first]);
 });

@@ -6,11 +6,11 @@ import {
   type ConditionFault,
   collectionIn,
   entriesOf,
-  includableIn,
   itemsOf,
   type LinkField,
   type Model,
   placeIn,
+  relationsOf,
 } from "@unpublished/schema";
 import { expectedField, expectedKey, expectedOrder, expectedRelation, orLeaveOut, placeOf } from "./expected.ts";
 import { most, tooLarge, tooMuch, usualLimit } from "./limits.ts";
@@ -225,14 +225,14 @@ class Reading {
     if (collection === undefined) {
       return [];
     }
-    const relations = new Map(includableIn(this.#model, collection).map((one) => [one.name, one]));
+    const relations = new Map(relationsOf(this.#model, collection).map((one) => [one.name, one]));
     const unknown = [...entries.keys()].filter((name) => !relations.has(name));
     const unnamed = new Set(unknown.slice(mostRefused));
     const read = [...entries].filter(([name]) => !unnamed.has(name));
     return read.flatMap(([name, inside]) => {
       const [at, relation] = [placeOf(there, name), relations.get(name)];
       if (relation === undefined) {
-        return this.refuse(at, expectedRelation(this.#model, collection, level > 0)) ?? [];
+        return this.refuse(at, expectedRelation(this.#model, collection, name, level > 0)) ?? [];
       }
       const inner = entriesOf(inside);
       if (inner === undefined) {

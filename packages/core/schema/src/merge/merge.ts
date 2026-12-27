@@ -12,6 +12,7 @@ import { checkReferences } from "./references.ts";
 import { checkSeveralLinks } from "./several-links.ts";
 import { findSizes, findWarnings } from "./sizes.ts";
 import { checkTaken } from "./takes.ts";
+import { checkWaysBack } from "./ways-back.ts";
 
 // What a check of a finished model needs too (rule 75).
 export { partsOfAdded } from "./added.ts";
@@ -59,6 +60,8 @@ export function mergeSchema(app: SchemaVersion, plugins: readonly PluginSchema[]
     ...checkAdditions(files, additions),
     ...checkSeveralLinks(all),
     ...findBetween(files, targets),
+    // Not of a model in a migration: it can be older than these names, and nobody asks it for one.
+    ...checkWaysBack(files),
   ];
   const warnings = problemsFrom(findWarnings(files));
   return found.length > 0

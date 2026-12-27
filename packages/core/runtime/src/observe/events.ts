@@ -122,6 +122,13 @@ export const events = {
   "database.old_keys_kept": { level: "warn", values: { reason: nightReasons } },
   /** What was deleted more than 30 days ago could not be removed for good, for 3 days. Once a day. The code is in `error`. */
   "database.old_trash_kept": { level: "warn", values: { reason: nightReasons } },
+  /** A month of the history that is too old could not be emptied for 3 days. Once a day. The code is in `error`. */
+  "database.old_months_kept": { level: "warn", values: { reason: nightReasons } },
+  /**
+   * So many months of the history are too old and still there, because one of each table goes in a night. Each night. The first
+   * and the last of them are numbers such as 202612.
+   */
+  "database.old_months_waiting": { level: "warn", values: { months: "integer", first: "integer", last: "integer" } },
   /**
    * At the start or after a jump of the clock, the database took more than half a second to say what time it is. So the
    * times of this server can be wrong by half of `duration_ms`.
@@ -137,6 +144,10 @@ export const events = {
    * Until the app starts again, the database reads each statement anew, which is a little slower. Once.
    */
   "database.names_off": { level: "warn" },
+  /** What the app measures did not arrive at the tool of whoever runs it. Once, until it arrives again. No request notices. */
+  "numbers.not_sent": { level: "warn" },
+  /** It arrives again, after so many sendings that did not. Nothing is missing but the moments between. */
+  "numbers.sent_again": { level: "info", values: { failed: "integer" } },
   /**
    * The app could not read the keys for tokens, although its database takes its signs of life. A key that was ended meanwhile
    * goes on here for up to a minute. Once for each time that this lasts. The code is in `error`.

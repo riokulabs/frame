@@ -41,19 +41,21 @@ interface Words {
   /** Only for a relation. */
   isReadable(): RuleCondition;
 }
+/** Only for a field with several links. Each asks about the records behind it. */
+interface SeveralWords {
+  some(ask: Ask): RuleCondition;
+  every(ask: Ask): RuleCondition;
+  none(ask: Ask): RuleCondition;
+}
 /** A field, and the fields behind it if it is a relation. */
-export type FieldWords = Words & ByName;
+export type FieldWords = Words & SeveralWords & ByName;
 export type RuleRecord = { readonly [N in SystemField]: Words } & ByName;
 export type RulePrincipal = { readonly member: MemberValue } & ByName;
 export type RuleFunction = (given: { readonly record: RuleRecord; readonly principal: RulePrincipal }) => RuleCondition;
 
 type Ask = (record: RuleRecord) => RuleCondition;
 /** The records that point to this one. */
-export interface Related {
-  some(ask: Ask): RuleCondition;
-  every(ask: Ask): RuleCondition;
-  none(ask: Ask): RuleCondition;
-}
+export type Related = SeveralWords;
 
 /** One call of a rule, with all that was made in it. */
 interface Call {
@@ -119,9 +121,20 @@ function use(about: About, given: unknown): object | null {
   return null;
 }
 
+const steps = new WeakSet<object>();
+/**
+ * Whether this part of a condition comes from a path, such as `record.customer.region`, and not from a word such as `some`. A
+ * path that could lead to several records would mean "one of them", and nobody has written that.
+ */
+export const isPathStep = (written: object): boolean => steps.has(written);
+
 /** Puts `inner`, which is about the last record of the path, behind the relations that lead there. */
 const reach = (relations: Place["path"], inner: object): object =>
-  relations.reduceRight<object>((some, relation) => Object.freeze({ relation, some: Object.freeze(some) }), inner);
+  relations.reduceRight<object>((some, relation) => {
+    const step = Object.freeze({ relation, some: Object.freeze(some) });
+    steps.add(step);
+    return step;
+  }, inner);
 
 const comparisons: Readonly<Record<Exclude<keyof Words, "isReadable">, readonly [op: string, isOpposite: boolean]>> = {
   eq: ["eq", false],
@@ -177,6 +190,9 @@ function wordOf({ about, path }: Place, word: string): ((...all: readonly unknow
   if (word === "isReadable") {
     return (...all) => make(about, reach(relations, { readable: name, ...given(word, all) }));
   }
+  if (word === "some" || word === "every" || word === "none") {
+    return (...all) => askEach({ about, path: relations }, name ?? null, word, all);
+  }
   if (!Object.hasOwn(comparisons, word)) {
     return;
   }
@@ -185,6 +201,20 @@ function wordOf({ about, path }: Place, word: string): ((...all: readonly unknow
     const comparison = Object.freeze({ field: name, op, ...given(op, all) });
     return make(about, reach(relations, isOpposite ? { not: comparison } : comparison));
   };
+}
+
+/** What a function says about each related record. One value too many, or something else than a function, is no condition. */
+function askEach(
+  { about, path }: Place,
+  relation: string | null,
+  word: keyof SeveralWords,
+  all: readonly unknown[],
+): RuleCondition {
+  const [ask] = all;
+  const inner: About = { call: about.call };
+  const isAsked = all.length === 1 && typeof ask === "function";
+  const given: unknown = isAsked ? ask(objectAt({ about: inner, path: [] })) : all;
+  return make(about, reach(path, { relation, [word]: use(inner, given) }));
 }
 
 function objectAt(place: Place): FieldWords & RuleRecord {
@@ -209,12 +239,8 @@ export function field(record: RuleRecord, name: string): FieldWords {
 
 /** The records of another collection that point to this one with a relation, such as "task.ticket". */
 export function related(record: RuleRecord, relation: string): Related {
-  const { about, path } = placeOf(record);
-  const asking = (word: keyof Related) => (ask: Ask) => {
-    const inner: About = { call: about.call };
-    const written = use(inner, ask(objectAt({ about: inner, path: [] })));
-    return make(about, reach(path, { relation: nameOf(relation), [word]: written }));
-  };
+  const place = placeOf(record);
+  const asking = (word: keyof Related) => (ask: Ask) => askEach(place, nameOf(relation), word, [ask]);
   return { some: asking("some"), every: asking("every"), none: asking("none") };
 }
 

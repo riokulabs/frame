@@ -1,6 +1,6 @@
 // Services that run on several devices, in teams that take both along when they go.
 import type { TestContext } from "node:test";
-import { allow, defineRole, type Json } from "@unpublished/contracts";
+import { allow, defineRole, type Json, type RuleFunction, type RuleRecord, related } from "@unpublished/contracts";
 import { type Database, stored } from "@unpublished/database";
 import { acme, idOf, member } from "../../save/support/desk.ts";
 import { actingFor, releaseOn } from "./acting.ts";
@@ -35,6 +35,8 @@ const reads = (more: { readonly service?: readonly string[] } = {}) => [
   ],
   allow("service.read", { fields: more.service ?? [...fields, "status"] }),
 ];
+const onRed: RuleFunction = ({ record }: { readonly record: RuleRecord }) =>
+  related(record, "devices").every((one) => one.name.eq("red"));
 const own = {
   all: defineRole("all", { grants: [...every, ...reads()] }),
   /** May read a service, and not what it runs on. */
@@ -45,15 +47,27 @@ const own = {
   }),
   reader: defineRole("reader", { grants: reads() }),
 };
-type Role = keyof typeof own;
+/** Reads and restores only services whose devices are all red. With such a role, every change of a device asks for more. */
+export const onlyRed = defineRole("red", {
+  grants: [
+    ...[allow("service.read", { fields, where: onRed }), allow("service.restore", { where: onRed })],
+    ...[allow("device.read"), allow("team.read")],
+  ],
+});
+type Role = keyof typeof own | "red";
 const key = "app.fld_devices";
 const numberOf = (id: unknown) => Number(String(id).slice(-12));
 const service = (number: number) => idOf(number);
 
-export async function linkedDesk(t: TestContext, onDelete: "restrict" | "unlink" = "unlink") {
+export async function linkedDesk(
+  t: TestContext,
+  onDelete: "restrict" | "unlink" = "unlink",
+  more: { readonly red?: typeof onlyRed } = {},
+) {
   const model = modelWith(onDelete);
   const actions = { "service.sweep": ["service", "device"] };
-  const desk = await actingFor(t, { model, own, actions });
+  const roles = { ...own, ...more };
+  const desk = await actingFor(t, { model, own: roles, actions });
   let sent = 0;
   const heard: Database = {
     ...desk.others,
@@ -61,7 +75,7 @@ export async function linkedDesk(t: TestContext, onDelete: "restrict" | "unlink"
       desk.others.transaction(workspace, (session) => work(heardBy(session, () => (sent += 1))), ...more),
   };
   /** The same, over connections of their own, and with a count of what is sent. */
-  const others = releaseOn({ model, own, actions, database: heard, tables: desk.tables, from: 900_000 });
+  const others = releaseOn({ model, own: roles, actions, database: heard, tables: desk.tables, from: 900_000 });
   const tableOf = (field: string, collection = "service") =>
     desk.tables.find((one) => one.links?.id === `fld_${field}` && one.collection.id === `col_${collection}`)?.name ??
     "";

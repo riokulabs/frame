@@ -24,6 +24,7 @@ import { type AppEntry, errorShower, namesInModel, type ShownError } from "../ob
 import type { PreparedApp } from "../prepare/prepare.ts";
 
 export { type RunningServices, type ServicesOptions, servicesOf } from "./app-services.ts";
+export { knownToApp, type LoggingApp } from "./known-to-app.ts";
 export type { CloseProblem } from "./singletons.ts";
 
 /** `error` has the code and the places of what was thrown, and never its text (RFC 30 rule 11). */
@@ -82,6 +83,13 @@ type KeptFor = NonNullable<StoreOptions["keptFor"]>;
 function keptForIn({ app: { core } }: Pick<PreparedApp, "app">): KeptFor {
   const msOf = (name: string) => (secondsOf(core.get<string>(name)) ?? 0) * 1000;
   return { entriesMs: msOf("keepHistory"), valuesMs: msOf("keepValues") };
+}
+
+/** The same in whole days, for the database. */
+export function keptDaysIn(app: Pick<PreparedApp, "app">): { readonly entries: number; readonly values: number } {
+  const dayMs = 24 * 60 * 60 * 1000;
+  const { entriesMs, valuesMs } = keptForIn(app);
+  return { entries: entriesMs / dayMs, values: valuesMs / dayMs };
 }
 
 /** What restoring needs to know of the fields that a record had when it was deleted. */

@@ -1,7 +1,7 @@
 // Whether each field that decides which records come, or in which order, is readable on all of them (RFC 27 rule 13).
 import { isDeepStrictEqual } from "node:util";
 import type { Access, Principal } from "@unpublished/access";
-import type { CheckedCondition, Part, Way } from "@unpublished/conditions";
+import { askedOfRelated, type CheckedCondition, type Part, type Way } from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import { collectionIn, comparedIn, type Model, placeIn, relationsOf } from "@unpublished/schema";
 import type { SortPart } from "./names.ts";
@@ -85,12 +85,13 @@ function usesIn(model: Model, collection: Ref, condition: CheckedCondition): Use
     const name = comparedIn(collectionIn(model, collection)).find(({ part }) => isDeepStrictEqual(part, field))?.name;
     return [{ name: name ?? "", needs: [{ collection, field }] }];
   }
-  const { relation, collection: related, ...parts } = condition;
+  const { relation, collection: related } = condition;
+  const [, asked] = askedOfRelated(condition);
   const name = relationsOf(model, collectionIn(model, collection)).find(({ part }) =>
     isDeepStrictEqual(part, relation),
   );
   const link: Use = { name: name?.name ?? "", needs: [linkOf(collection, relation)] };
-  const inside = Object.values(parts).flatMap((one) => usesIn(model, related, one));
+  const inside = usesIn(model, related, asked);
   // Without a field behind it, it still tells whether there is a related record.
   return inside.length === 0
     ? [link]

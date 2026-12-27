@@ -104,7 +104,7 @@ A job did not succeed, and is tried again. `try` says which try it was.
 
 ## job.failed
 
-A job has failed for good. Repair the cause, then start it again with `fw-dev jobs retry`.
+A job has failed for good. If its code gave up, `text` and the values are what it gave to `giveUp`. Repair the cause, then start it again with `fw-dev jobs retry`.
 
 ## server.broken_off
 
@@ -162,6 +162,14 @@ Old `Idempotency-Key`s could not be deleted for 3 days. The tables grow, and not
 
 What was deleted more than 30 days ago could not be removed for good, for 3 days.
 
+## database.old_months_kept
+
+A month of the history that is older than `keepHistory` or `keepValues` could not be emptied for 3 days. Nobody is shown it, but it still stands in the database.
+
+## database.old_months_waiting
+
+More than one month of the history is too old, and one of each table goes each night. That is right after an app was off for long, or after you made `keepHistory` or `keepValues` shorter. If a setting is wrong, correct it now: what is still there is shown again. `first` and `last` are months such as `202612`.
+
 ## database.slow_clock
 
 The database was slow to say what time it is, so the times of this server can be a little off.
@@ -173,6 +181,14 @@ All running apps together may open more connections than the database allows. Lo
 ## database.names_off
 
 The database did not keep a statement that the app had prepared, as behind PgBouncer. Everything works, only a little slower. Set `max_prepared_statements` of PgBouncer to 100 or more, and start the app again.
+
+## numbers.not_sent
+
+What the app measures did not arrive at your [monitoring](../online/numbers.md). The app goes on, and tries again each minute. Look whether the tool runs, and whether the address and the key are right.
+
+## numbers.sent_again
+
+It arrives again. `failed` says how many sendings did not. The numbers count from the start of the app, so only the moments between are missing.
 
 ## database.keys_not_read
 

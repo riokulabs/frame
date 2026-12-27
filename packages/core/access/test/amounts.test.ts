@@ -135,10 +135,10 @@ test("RFC 22 rule 12: an amount and a currency behind a relation, and of the rec
     ["task", ({ record }) => record.ticket.fee.lte(eur("5")), ["euros"]],
     ["task", ({ record }) => record.ticket.fee.currency.eq("EUR"), ["euros"]],
     ["task", ({ record }) => record.ticket.fee.currency.ne("EUR"), ["dollars"]],
-    ["team", ({ record }) => related(record, "ticket.team").some((one) => one.fee.currency.eq("EUR")), ["red"]],
-    ["team", ({ record }) => related(record, "ticket.team").every((one) => one.fee.currency.eq("EUR")), ["red"]],
-    ["team", ({ record }) => related(record, "ticket.team").none((one) => one.fee.currency.eq("USD")), ["red"]],
-    ["team", ({ record }) => related(record, "ticket.team").every((one) => one.fee.lte(eur("5"))), ["red"]],
+    ["team", ({ record }) => related(record, "tickets").some((one) => one.fee.currency.eq("EUR")), ["red"]],
+    ["team", ({ record }) => related(record, "tickets").every((one) => one.fee.currency.eq("EUR")), ["red"]],
+    ["team", ({ record }) => related(record, "tickets").none((one) => one.fee.currency.eq("USD")), ["red"]],
+    ["team", ({ record }) => related(record, "tickets").every((one) => one.fee.lte(eur("5"))), ["red"]],
   ];
   for (const [collection, asked, expected] of cases) {
     assert.deepEqual(found(collection, asked), expected, String(asked));

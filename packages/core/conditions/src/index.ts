@@ -1,6 +1,7 @@
 // The condition format, its limits and evaluation in memory.
 export {
   type Amount,
+  askedOfRelated,
   type Checked,
   type CheckedCondition,
   type Condition,
@@ -13,6 +14,8 @@ export {
   type Param,
   type Params,
   type Part,
+  type Quantifier,
+  type Related,
   type Way,
 } from "./condition.ts";
 export { fold, foldNumber } from "./fold/fold.ts";

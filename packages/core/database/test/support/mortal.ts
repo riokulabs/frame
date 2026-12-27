@@ -4,8 +4,9 @@ import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import type { TestContext } from "node:test";
 import type { DatabaseOptions } from "../../src/connect/connect.ts";
 
-/** What changes a table or ends a step in the journal. The table that each run only tries out does not count. */
-const changes = /(?:CREATE|ALTER|DROP) (?:UNIQUE )?(?:TABLE|INDEX)[^\0]*|UPDATE sys_migration SET/;
+/** What changes a table, fills one of the framework or ends a step in the journal. The table that each run only tries out does not count. */
+const changes =
+  /(?:CREATE|ALTER|DROP) (?:UNIQUE )?(?:TABLE|INDEX)[^\0]*|UPDATE sys_migration SET|UPDATE .sys_member. SET[^\0]*/;
 /** Its text holds statements for tables. Each run looks for it after its migrations, as it does for the rights. */
 const isProcedure = /CREATE OR REPLACE PROCEDURE/;
 const isTried = /sys_try_|sys_migration["`]|sys_migration_lease["`]|sys_process["`]/;

@@ -18,7 +18,7 @@ const attribute = (name: string, where: Asked) => ({
 });
 const mine: Asked = ({ record, principal }) => record.lead.eq(principal.member);
 const sits: Asked = ({ record, principal }) =>
-  related(record, "seat.team").some((seat) => seat.member.eq(principal.member));
+  related(record, "seats").some((seat) => seat.member.eq(principal.member));
 const titled: Asked = ({ record }) => record.title.eq("a");
 
 test("(S) a rule says that it names the member, wherever that stands", () => {
@@ -39,7 +39,7 @@ test("(S) a rule says that it names the member, wherever that stands", () => {
       "team.read",
       role(
         grant("team.read", ({ record, principal }) =>
-          related(record, "seat.team").none((seat) => seat.member.eq(principal.member)),
+          related(record, "seats").none((seat) => seat.member.eq(principal.member)),
         ),
       ),
     ],
@@ -126,7 +126,7 @@ test("(S) what compares with the member gives nothing to whoever stands in, also
     assert.deepEqual(readable(access, withoutMember([ana("agent")]), world), []);
   }
   const free: Asked = ({ record, principal }) =>
-    related(record, "seat.team").none((seat) => seat.member.eq(principal.member));
+    related(record, "seats").none((seat) => seat.member.eq(principal.member));
   const access = accessIn(role(grant("team.read", free)));
   assert.ok(readable(access, [ana("agent")], world, "team").length > 0);
   assert.deepEqual(readable(access, withoutMember([ana("agent")]), world, "team"), []);

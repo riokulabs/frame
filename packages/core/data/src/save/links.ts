@@ -5,10 +5,20 @@ import { holds, type Loaded, type Params, type Plain } from "@unpublished/condit
 import { type Session, type Table, whereOf } from "@unpublished/database";
 import { collectionIn, type Model } from "@unpublished/schema";
 import { notFound } from "../error.ts";
-import { askedOf, type Related, relatedIn, wholeOf } from "./loaded.ts";
+import { askedOf, type Related, relatedIn, wayOf, wholeOf } from "./loaded.ts";
 import { tableIn } from "./places.ts";
 import { outOfReach } from "./reach.ts";
-import { type Answers, isItself, type Link, linkFor, linksOf, loadedNext, type NextRecord } from "./rights.ts";
+import {
+  type Answer,
+  type Answers,
+  isAnything,
+  isItself,
+  type Link,
+  linksAlong,
+  linksOf,
+  loadedNext,
+  type NextRecord,
+} from "./rights.ts";
 import type { NamedRecord } from "./save.ts";
 
 interface Place {
@@ -84,9 +94,9 @@ interface Question {
 async function answer(question: Question, plain: Plain): Promise<void> {
   const { record, answers } = question;
   for (const related of relatedIn(plain)) {
-    const link = linkFor(record, related.relation);
-    const itself = link !== undefined && isItself(record, link);
-    if (itself) {
+    const links = linksAlong(record, related.relation);
+    const others = links.filter((link) => !isItself(record, link));
+    if (others.length < links.length) {
       await answer(question, related.some);
     }
     const key = askedOf(related.relation, related.some);
@@ -94,9 +104,9 @@ async function answer(question: Question, plain: Plain): Promise<void> {
       continue;
     }
     if ("from" in related.relation && record.wasThere === true) {
-      answers.set(key, await askOthers(question, related));
-    } else if ("to" in related.relation && link !== undefined && !itself) {
-      answers.set(key, await ask(question, link, await withNext(question, related.some)));
+      answers.set(key, { fits: await askOthers(question, related) });
+    } else if ("to" in related.relation && others.length > 0) {
+      answers.set(key, await ask(question, others, await withNext(question, related.some)));
     }
   }
 }
@@ -122,23 +132,24 @@ async function withNext(question: Question, plain: Plain): Promise<Plain> {
     return plain;
   }
   const { relation, collection } = plain;
+  const way = wayOf(plain);
   const { record } = question;
   const stale = record.wasThere === true && isOwn(record, collection);
   const others = await withNext(question, related.some);
-  const isPointing = "from" in relation && linkFor(record, relation) !== undefined;
-  const isAsked = isPointing || (stale && "to" in relation);
+  const pointed = "from" in relation ? linksAlong(record, relation).map(({ id }) => id) : [];
+  const isAsked = pointed.length > 0 || (stale && "to" in relation);
   if (isAsked) {
     await answer(question, related.some);
   }
   const fits = isAsked && holds(related.some, question.loaded, question.params);
   const without: Plain = stale ? { and: [others, byId(record.id, "ne")] } : others;
   const some: Plain = fits && "to" in relation ? { or: [without, byId(record.id, "eq")] } : without;
-  const old: Plain = "some" in plain ? { relation, collection, some } : { relation, collection, none: some };
-  const link = "from" in relation && fits ? linkFor(record, relation) : undefined;
-  if (link === undefined) {
+  const old: Plain = "some" in plain ? { ...way, some } : { ...way, none: some };
+  if (pointed.length === 0 || !fits) {
     return old;
   }
-  return "some" in plain ? { or: [old, byId(link.id, "eq")] } : { and: [old, byId(link.id, "ne")] };
+  const isPointed = { field: { system: "id" }, form: "id", value: pointed } as const;
+  return "some" in plain ? { or: [old, { ...isPointed, op: "in" }] } : { and: [old, { ...isPointed, op: "notIn" }] };
 }
 
 async function eachWithNext(question: Question, parts: readonly Plain[]): Promise<Plain[]> {
@@ -150,17 +161,17 @@ async function eachWithNext(question: Question, parts: readonly Plain[]): Promis
 }
 
 /** Whether one of the other records points to this one and fits. */
-async function askOthers(question: Question, { relation, collection, some }: Related): Promise<boolean> {
+async function askOthers(question: Question, related: Related): Promise<boolean> {
   const { place, record, params } = question;
   const { tables, session } = place;
-  const inside = await withNext(question, some);
-  const others: Plain = isOwn(record, collection) ? { and: [inside, byId(record.id, "ne")] } : inside;
+  const inside = await withNext(question, related.some);
+  const others: Plain = isOwn(record, related.collection) ? { and: [inside, byId(record.id, "ne")] } : inside;
   const table = tableIn(tables, record.collection);
   const at = { tables, collection: table.collection, name: "t" };
   const [row] = await session.rows(
     session.build
       .selectFrom(`${table.name} as t`)
-      .select(({ and }) => and([whereOf(at, { relation, collection, some: others }, params)]).as("fits"))
+      .select(({ and }) => and([whereOf(at, { ...wayOf(related), some: others }, params)]).as("fits"))
       .where("t.workspace_id", "=", session.workspaceId)
       .where("t.id", "=", record.id),
     { fits: "boolean" },
@@ -169,31 +180,43 @@ async function askOthers(question: Question, { relation, collection, some }: Rel
 }
 
 /**
- * Reads a target that was given only if it can still be read: another action can have hidden or deleted it since the look
- * before. One that stays as it was says nothing about who may read it.
+ * Whether the condition fits one of these targets. One that was given has to be readable still: another action can have hidden
+ * or deleted it since the look before. One that stays as it was says nothing about who may read it.
  */
-async function ask({ place, readers, params }: Question, link: Link, some: Plain): Promise<boolean> {
+async function ask({ place, readers, params }: Question, links: readonly Link[], some: Plain): Promise<Answer> {
+  const [{ name: field, target } = nothing()] = links;
+  const given = links.filter(({ isGiven }) => isGiven);
+  if (given.length === 0 && isAnything(some)) {
+    return { fits: true };
+  }
   const { model, tables, access, session } = place;
-  const name = collectionIn(model, link.target).name;
-  const table = tableIn(tables, link.target);
-  const reading = access.ruleOf(readers, `${name}.read`);
-  const mayRead: Plain = link.isGiven ? reading.where : { and: [] };
+  const table = tableIn(tables, target);
+  const reading = access.ruleOf(readers, `${collectionIn(model, target).name}.read`);
   const at = { tables, collection: table.collection, name: "t" };
-  const [row] = await session.rows(
+  const rows = await session.rows(
     session.build
       .selectFrom(`${table.name} as t`)
       .select("t.id")
-      .select(({ and }) => and([whereOf(at, some, params)]).as("fits"))
+      .select(({ and }) => [
+        and([whereOf(at, some, params)]).as("fits"),
+        and([whereOf(at, reading.where, reading.params)]).as("seen"),
+      ])
       .where("t.workspace_id", "=", session.workspaceId)
-      .where("t.id", "=", link.id)
-      .where(whereOf(at, mayRead, reading.params)),
-    { id: "id", fits: "boolean" },
+      .where(
+        "t.id",
+        "in",
+        links.map(({ id }) => id),
+      ),
+    { id: "id", fits: "boolean", seen: "boolean" },
   );
-  if (row === undefined && !link.isGiven) {
-    return false; // Of a deleted record, the target can be gone too.
+  const there = new Map(rows.map((row) => [String(row.id), row]));
+  if (given.some(({ id }) => there.get(id)?.seen !== true)) {
+    throw notFound([field]);
   }
-  if (row === undefined) {
-    throw notFound([link.name]);
-  }
-  return row.fits === true; // An empty answer is no yes.
+  // Of a deleted record, a target can be gone too. An empty answer is no yes.
+  return { fits: rows.some(({ fits }) => fits === true), isOneGone: there.size < links.length };
+}
+
+function nothing(): never {
+  throw new TypeError("Nobody said which records to ask about.");
 }
