@@ -129,6 +129,10 @@ How many processes [`start`](./cli/start.md) runs behind one port, in production
 
 How many requests each running app has in progress at once. The next one gets 503 `system.busy` at once. With several `processes`, they share this number. If you do not set it, each of them has 1000.
 
+## slowMs
+
+From how many milliseconds on a request is slow. The [log](../online/logs.md#slow-requests) then has a line that says where the time went.
+
 ## signUp
 
 Whether strangers can sign up. In production, the log says so at each start.

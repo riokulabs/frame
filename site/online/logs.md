@@ -57,6 +57,40 @@ grep 1ac6ada0dab7a30cc48f75303550b977 app.log
 
 An alarm for `"level":"error"` is a good beginning. Lines with `info`, such as `auth.required`, come every day.
 
+## Slow requests
+
+A request that takes a second or longer has a line that says where the time went, in milliseconds:
+
+```json
+{
+  "level": "warn",
+  "event": "request.slow",
+  "request": "0af7651916cd43dd8448eb211c80319c",
+  "values": {
+    "ms": 1840,
+    "route": "POST /invoices/:invoice/send",
+    "waited": 12,
+    "database": 1697,
+    "questions": 7,
+    "measured": 0,
+    "rest": 131,
+    "busy": 24
+  }
+}
+```
+
+| Value       | What it is                                                                              | If it is large                                                                |
+| ----------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `waited`    | Waiting for a connection to the database                                                | Too much runs at once, or something keeps its connection for long             |
+| `database`  | The database at work                                                                    | Look for an index that is missing, or for many `questions`, such as in a loop |
+| `questions` | How often the code asked `data`                                                         | Ask for several records at once                                               |
+| `rest`      | Everything else, such as another server that your code asked                            | If `busy` is small, the code waited for something                             |
+| `busy`      | For so long the process was computing in this time, for this request or for another one | Move a long calculation into a [job](../core/jobs.md)                         |
+
+`waited`, `database`, `measured` and `rest` are the whole time together. It ends when the answer begins, so somebody who reads or sends slowly makes no request slow. `measured` is always 0 for now.
+
+The setting [`slowMs`](../reference/settings.md) says from when on a request is slow. In a rush, there are ten such lines in a second, and `request.slow_more` with the number of the others.
+
 ## Send it elsewhere
 
 The app writes to its standard output, and leaves the rest to what runs it. Docker, systemd and Kubernetes collect that already, and Loki, Datadog and others read JSON as it is.

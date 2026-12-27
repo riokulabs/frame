@@ -130,6 +130,14 @@ Nobody caught an error in the server, in a route or in a plugin. `error` has the
 
 Something is not as it should be, and does not keep the app from running. `error` has the code.
 
+## request.slow
+
+The beginning of an answer took `slowMs` or longer. [Slow requests](../online/logs.md#slow-requests) says what the values mean.
+
+## request.slow_more
+
+So many more requests were slow in the same second. The log has only ten of them.
+
 ## request.runs_on
 
 The code of a route still runs 30 seconds after its answer. Look for work that belongs in a job.

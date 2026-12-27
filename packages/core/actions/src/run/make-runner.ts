@@ -127,6 +127,8 @@ export interface RunnerOptions {
    * Without it, or outside of a request, the runner makes one.
    */
   readonly requestNumber?: () => string | undefined;
+  /** Called for each question of code to `data`, and for each change of it. */
+  readonly asksData?: () => void;
   /** For tests, like `newIds`. Without it, the clock of the computer. */
   readonly now?: () => Date;
   /** Called once for each request, when it comes in. What it gives makes every ID of this request. */

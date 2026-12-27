@@ -1,6 +1,6 @@
 // What a running app needs besides its pool: a check before a call gets a connection.
 import type { Connection, Pool } from "./connect.ts";
-import { hasBegun, placeOfNow } from "./place.ts";
+import { hasBegun, placeOfNow, timeOfNow } from "./place.ts";
 import { usualMax } from "./pool.ts";
 import type { SpareConnection } from "./spare.ts";
 
@@ -29,18 +29,24 @@ export function appPoolOver(pool: PoolWithSpare, max = usualMax): AppPool {
   return {
     mostConnections: max + 1,
     async use(run, signal, place = placeOfNow()) {
-      const checking = check?.();
-      if (checking !== undefined) {
-        await checking;
+      const hasWaited = timeOfNow()?.begin("waited");
+      try {
+        const checking = check?.();
+        if (checking !== undefined) {
+          await checking;
+        }
+        return await pool.use(
+          (connection) => {
+            hasWaited?.();
+            hasBegun();
+            return run(connection);
+          },
+          signal,
+          place,
+        );
+      } finally {
+        hasWaited?.(); // It got none.
       }
-      return pool.use(
-        (connection) => {
-          hasBegun();
-          return run(connection);
-        },
-        signal,
-        place,
-      );
     },
     checkBeforeUse(next) {
       check = next;

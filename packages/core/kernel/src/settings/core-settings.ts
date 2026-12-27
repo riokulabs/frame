@@ -125,6 +125,8 @@ const properties: Statement["properties"] = {
   /** How many processes `start` runs in production, behind one port. */
   processes: { type: "integer", minimum: 1, maximum: 64, default: 1 },
   requestsAtOnce: { type: "integer", minimum: 10, maximum: 100_000, default: 1000 },
+  /** In milliseconds. A request that takes as long has a line in the log. */
+  slowMs: { type: "integer", minimum: 1, maximum: 60_000, default: 1000 },
   /** How long the history of a record says who changed what, and how long it has the old and new values. */
   keepHistory: { type: "string", form: days, default: usuallyKept.keepHistory },
   keepValues: { type: "string", form: days, default: usuallyKept.keepValues },
