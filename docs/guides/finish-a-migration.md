@@ -51,18 +51,18 @@ If several migrations are open, the oldest goes first. The command stops at the 
 
 ## If it says no
 
-Nothing was made binding or removed then, and the old release can go on.
+Before the first rule becomes binding, a no changes nothing, and the old release can go on. After that, no older release can start any more. The next run goes on where this one stopped.
 
-| Code                           | What it means                                    | What to do                                                                       |
-| ------------------------------ | ------------------------------------------------ | -------------------------------------------------------------------------------- |
-| `migration.still_in_use`       | A server of an older release still runs          | Stop it. One that was killed counts for a minute more                            |
-| `migration.too_early`          | The first part is less than 24 hours old         | Wait until the time that it names                                                |
-| `migration.records_left`       | Some records break a new rule                    | Correct the records that it names, and start again                               |
-| `migration.given_out_twice`    | The old release gave out something twice         | Move or cancel some of these records, and start again                            |
-| `migration.unsupported_change` | This version of the framework cannot do it yet   | Leave the migration as it is. The app works, but the new rule is not binding yet |
-| `cli.wrong_target`             | The name is not that of the database of this app | Look which database the settings of the app name                                 |
-| `cli.missing_value`            | Nobody typed the name, and `--target` is missing | Run it in a terminal, or add `--target`                                          |
-| `cli.busy`                     | Another run is changing the database             | Wait until it has ended                                                          |
+| Code                           | What it means                                    | What to do                                                                |
+| ------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------- |
+| `migration.still_in_use`       | A server of an older release still runs          | Stop it. One that was killed counts for a minute more                     |
+| `migration.too_early`          | The first part is less than 24 hours old         | Wait until the time that it names                                         |
+| `migration.records_left`       | Some records break a new rule                    | Correct the records that it names, and start again                        |
+| `migration.given_out_twice`    | The old release gave out something twice         | Move or cancel some of these records, and start again                     |
+| `migration.unsupported_change` | This version of the framework cannot do it yet   | Leave the migration as it is. The app works, and the old data stays there |
+| `cli.wrong_target`             | The name is not that of the database of this app | Look which database the settings of the app name                          |
+| `cli.missing_value`            | Nobody typed the name, and `--target` is missing | Run it in a terminal, or add `--target`                                   |
+| `cli.busy`                     | Another run is changing the database             | Wait until it has ended                                                   |
 
 If the command was killed, start it again.
 
@@ -78,7 +78,4 @@ Both commands warn with `migration.shared_connection` if such a program stands i
 
 ## What does not work yet
 
-- **Making a rule binding,** such as a field that becomes required.
-- **Removing** a field or a collection from the database.
-
-Both give `migration.unsupported_change`. A migration that contains one of them stays open, and every later one waits behind it.
+**Removing** a field or a collection from the database gives `migration.unsupported_change`. Such a migration stays open as a whole, also with its new rules, and every later one waits behind it. So put a new rule and a removal in two migrations, the rule first.

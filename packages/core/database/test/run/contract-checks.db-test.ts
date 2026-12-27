@@ -15,12 +15,15 @@ import {
   everything,
   expanded,
   first,
+  looser,
+  mixed,
   release,
   stricter,
 } from "../support/contracting.ts";
 import { engines, onceOf } from "../support/empty-database.ts";
 import { fillingIn } from "../support/filling.ts";
-import { journalOn, namesOf, outcomeOf } from "../support/history.ts";
+import { expected, journalOn, letLeaseEnd, namesOf, outcomeOf } from "../support/history.ts";
+import { mortal } from "../support/mortal.ts";
 import { secret } from "../support/stopped-runs.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
 import { askServer } from "../support/tables-on-server.ts";
@@ -75,15 +78,58 @@ for (const engine of engines) {
     assert.deepEqual(await everything(database), before);
     assert.equal(await answer(database, old), "fits");
 
-    // With all checks passed, this version stops before the first rule that it would make binding.
+    // With all checks passed, the rules become binding, and the older release is shut out.
     for (let number = 1; number <= 25; number += 1) {
       await change("ticket", acme, number, { code: `a${number}` });
     }
     await change("ticket", birch, 3, { code: null });
-    const now = await everything(database);
-    assert.equal((await refused(run)).code, "migration.unsupported_change");
-    assert.deepEqual(await everything(database), now);
-    assert.equal(await answer(database, old), "fits");
+    assert.deepEqual(await outcomeOf(contract(run)), [last]);
+    assert.deepEqual((await everything(database)).tables, await expected(t, engine, stricter[0]));
+    assert.equal(await answer(database, old), "migration.release_too_old");
+  });
+
+  test(`${engine}: S-027.3 a record that breaks a rule right before its step is named, and the run goes on once it is right`, async (t) => {
+    const { database, history, add, change, last, filling } = await expanded(t, engine, first, stricter);
+    await age(database, day, last);
+    await add("ticket", acme, 1, { code: "a" });
+    const { work } = filling;
+    /** Ends the run right before this change, saves something that breaks the rule, and starts it again. */
+    const brokenAt = async (at: string, breakIt: () => Promise<unknown>) => {
+      const { options } = await mortal(t, database, { at, when: "before" });
+      await assert.rejects(contract({ database: options, history, work }), { code: "database.unavailable" });
+      await askServer(database, letLeaseEnd);
+      await breakIt();
+      const { tables } = await everything(database);
+      const problem = await refused({ database, history, work });
+      assert.deepEqual((await everything(database)).tables, tables);
+      assert.equal(await answer(database, release(history, 1)), "migration.release_too_old");
+      return [problem.code, problem.where.slice(1)];
+    };
+    const place = (column: string, number: number) => ({
+      place: `ticket.${column}: workspace ${birch}, record ${idOf(number)}`,
+    });
+
+    const firstChange = engine === "postgres" ? "ADD CONSTRAINT" : "MODIFY COLUMN";
+    const empty = await brokenAt(firstChange, () => add("ticket", birch, 1, { code: "b" }));
+    assert.deepEqual(empty, ["migration.records_left", [place("place", 1)]]);
+    await change("ticket", birch, 1, { place: "south" });
+    const twice = await brokenAt("CREATE UNIQUE", () => add("ticket", birch, 2, { code: "b", place: "south" }));
+    assert.deepEqual(twice, ["migration.records_left", [place("code", 1), place("code", 2)]]);
+    await change("ticket", birch, 2, { code: "c" });
+    assert.deepEqual(await outcomeOf(contract({ database, history, work })), [last]);
+    assert.deepEqual((await everything(database)).tables, await expected(t, engine, stricter[0]));
+  });
+
+  test(`${engine}: S-027.3 a rule that a later migration takes back never becomes binding, or its release could not save`, async (t) => {
+    const { database, history, add, names, filling } = await expanded(t, engine, first, stricter, looser);
+    await Promise.all(names.slice(1).map((name) => age(database, day, name)));
+    await add("ticket", acme, 1, { code: "a" });
+    await add("ticket", acme, 2, { code: "a" });
+    assert.deepEqual(await outcomeOf(contract({ database, history, work: filling.work })), names.slice(1));
+    assert.deepEqual((await everything(database)).tables, await expected(t, engine, looser[0]));
+    const isLeftOut = (step: unknown) => String(step).startsWith("left-out ");
+    const lines = await journalOn(database);
+    assert.equal(lines.filter(({ step, finished }) => isLeftOut(step) && Boolean(finished)).length, 5);
   });
 
   once(`${engine}: a silent process may still live, so it counts as gone only after it was watched`, async (t) => {
@@ -134,9 +180,10 @@ for (const engine of engines) {
   });
 
   once(
-    `${engine}: RFC 19 rules 3, 39 and 45: what the older release made is filled first, and it can go on`,
+    `${engine}: S-027.3 a migration that also removes something makes no rule binding, and the older release can go on`,
     async (t) => {
-      const { database, history, add, last } = await expanded(t, engine, first, stricter);
+      const { database, history, add, last } = await expanded(t, engine, first, mixed);
+      const { tables } = await everything(database);
       await age(database, day, last);
       for (let number = 1; number <= 50; number += 1) {
         await add("ticket", acme, number);
@@ -158,6 +205,7 @@ for (const engine of engines) {
         rows.map((row) => [row.place, Number(row.version)]),
         [["north", 2]],
       );
+      assert.deepEqual((await everything(database)).tables, tables);
       // Only filling was done, so it starts again, makes one more, and the next run fills that one too.
       assert.deepEqual(await linesOf(database, last), []);
       assert.equal(await answer(database, old), "fits");

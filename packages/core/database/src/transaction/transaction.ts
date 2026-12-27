@@ -159,13 +159,14 @@ export async function inTransaction<T>(
   return repeat(async (hasNames) => {
     const own = { holds: true };
     try {
-      return await pool.use(async (connection) => {
+      const once = async (connection: Connection) => {
         const transaction = await begin(engine, connection, kind, beginning, {
           statementMs,
           hasNames: hasNames && !withoutNames,
         });
         return runOnce(transaction, (work) => inside.run(own, run, transaction.query, work), signal);
-      }, signal);
+      };
+      return await pool.use(once, signal, undefined, kind === "transaction");
     } finally {
       own.holds = false;
     }

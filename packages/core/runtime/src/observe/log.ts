@@ -10,6 +10,8 @@ import { type EventName, events, type LogEvent, type ToldEvent, type WindowValue
 
 /** What the entry is about. A part that does not have its form, or that names nothing we know, is left out. */
 export interface About {
+  /** Of several processes, the one that it is about. Absent: the one that writes it. */
+  readonly process?: number;
   readonly request?: string;
   readonly run?: string;
   /** An ID that the app has looked up. */
@@ -134,7 +136,7 @@ function lineMaker({
     const { values, leftOut } = checked(names, types, about.values);
     const entry = {
       time: new Date(now()).toISOString(),
-      ...{ level, event: name, release, process: number },
+      ...{ level, event: name, release, process: about.process ?? number },
       request: fitting(about.request, requestNumber),
       run: fitting(about.run, requestNumber),
       workspace: fitting(about.workspace, uuid),
