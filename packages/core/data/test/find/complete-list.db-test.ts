@@ -96,12 +96,6 @@ test(`${engine}: an answer has 10,000 records at most, and with one more there i
     assert.equal(listIn(one as FoundRecord, "ticket.customer").records.length, 9999);
     // Two customers with as many tickets are one too many together, and none of the lists is by itself.
     await assert.rejects(data("customer").find({ include: tickets }), tooLarge('include["ticket.customer"]'));
-    // What several records bring along stands with each of them: three tickets, and three times their customer with all tickets.
-    const again = { include: { customer: { include: tickets } } } as const;
-    await assert.rejects(
-      data("ticket").find({ ...again, limit: 3 }),
-      tooLarge('include.customer.include["ticket.customer"]'),
-    );
     await assert.rejects(data("ticket").find({ include: { customer: true } }), tooLarge("include.customer"));
   });
   await add(10_000, 20_002);
@@ -130,6 +124,18 @@ test(`${engine}: \`each\` takes fewer records at a time if they bring too many a
     "customer",
   );
   await saveTickets(desk, upTo(12_000), (number) => 20_001 + (number % 40));
+  // Read are few: these tickets, their one customer and its 300 tickets. But in the answer, they stand with each of the first ones.
+  const first = { where: { customer: idOf(20_001) }, select: [] };
+  const [below, wide] = ["include.customer", 'include.customer.include["ticket.customer"]'];
+  await desk.asCode(all, async (data) => {
+    const again = (include: object) => ({ customer: { include: { "ticket.customer": include } } });
+    await assert.rejects(data("ticket").find({ ...first, limit: 40, include: again({}) }), tooLarge(wide));
+    const { records } = await data("ticket").find({ ...first, limit: 20, include: again({}) });
+    assert.equal(records.length, 20);
+    // Each of the 6,000 tickets below brings the customer once more.
+    const deeper = again({ include: { customer: true } });
+    await assert.rejects(data("ticket").find({ ...first, limit: 20, include: deeper }), tooLarge(`${wide}.${below}`));
+  });
   const brought = await desk.asCode(all, async (data) => {
     const counts: [number, number][] = [];
     for await (const customer of data("customer").each({ include: tickets })) {
