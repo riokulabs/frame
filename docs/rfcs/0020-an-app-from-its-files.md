@@ -113,26 +113,28 @@ Once it was applied, the app starts by itself.
 27. The framework has settings of its own, under the key `core`, which no plugin can have (RFC 9 rule 20). Everything in RFC 10 holds for them: the three places, the checks, the references, the variables such as `APP__CORE__DATABASE_HOST`.
 28. These are its settings, beside those of RFC 31 rules 7, 11 and 20:
 
-    | Setting                     | Type                                                    | Meaning                                                                                                          |
-    | --------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-    | `environment`               | `string`, one of `development`, `test` and `production` | RFC 26 rule 27. Never from `app.config.json`. Absent: `production`                                               |
-    | `databaseEngine`            | `string`, one of `postgres` and `mariadb`               |                                                                                                                  |
-    | `databaseHost`              | `string`                                                |                                                                                                                  |
-    | `databasePort`              | `integer`, 1 to 65535                                   | Absent: the usual one of the engine                                                                              |
-    | `databaseName`              | `string`                                                |                                                                                                                  |
-    | `databaseUser`              | `string`                                                |                                                                                                                  |
-    | `databasePassword`          | `string`, a secret                                      |                                                                                                                  |
-    | `databaseTls`               | `boolean`, by default `true`                            | Whether the connection is encrypted (RFC 26 rule 27)                                                             |
-    | `databaseCa`                | `string`, a secret                                      | A reference to the certificate of the authority. Read like a secret, so a file works                             |
-    | `databaseConnections`       | `integer`, 1 to 1000                                    | `max` of RFC 16. Absent: 10, or less if many processes share the server (RFC 16 rule 81)                         |
-    | `databaseMigrationUser`     | `string`                                                | For migrations under another account (RFC 26 rule 48). Absent: that of the app                                   |
-    | `databaseMigrationPassword` | `string`, a secret                                      | The same                                                                                                         |
-    | `databaseAppHost`           | `string`                                                | The host of the app's account for RFC 19 rule 52, only on MariaDB                                                |
-    | `appKey`                    | `string`, a secret, at least 32 bytes                   | Keys for single purposes are made from it, such as for marks (RFC 27 rule 25). An app with a collection needs it |
-    | `bodyLimit`                 | `integer`, 1 to 16777216, by default 1048576            | The most bytes of the body of a request (RFC 36 rule 10)                                                         |
-    | `requestsAtOnce`            | `integer`, 10 to 100000, by default 1000                | How many requests one server has in progress at most (RFC 64 rule 18)                                            |
-    | `workspaceHost`             | `string`                                                | RFC 36 rule 14                                                                                                   |
-    | `workspaceHeader`           | `boolean`, by default `false`                           | RFC 36 rule 14                                                                                                   |
+    | Setting                     | Type                                                      | Meaning                                                                                                          |
+    | --------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+    | `environment`               | `string`, one of `development`, `test` and `production`   | RFC 26 rule 27. Never from `app.config.json`. Absent: `production`                                               |
+    | `databaseEngine`            | `string`, one of `postgres` and `mariadb`                 |                                                                                                                  |
+    | `databaseHost`              | `string`                                                  |                                                                                                                  |
+    | `databasePort`              | `integer`, 1 to 65535                                     | Absent: the usual one of the engine                                                                              |
+    | `databaseName`              | `string`                                                  |                                                                                                                  |
+    | `databaseUser`              | `string`                                                  |                                                                                                                  |
+    | `databasePassword`          | `string`, a secret                                        |                                                                                                                  |
+    | `databaseTls`               | `boolean`, by default `true`                              | Whether the connection is encrypted (RFC 26 rule 27)                                                             |
+    | `databaseCa`                | `string`, a secret                                        | A reference to the certificate of the authority. Read like a secret, so a file works                             |
+    | `databaseConnections`       | `integer`, 1 to 1000                                      | `max` of RFC 16. Absent: 10, or less if many processes share the server (RFC 16 rule 81)                         |
+    | `databaseMigrationUser`     | `string`                                                  | For migrations under another account (RFC 26 rule 48). Absent: that of the app                                   |
+    | `databaseMigrationPassword` | `string`, a secret                                        | The same                                                                                                         |
+    | `databaseAppHost`           | `string`                                                  | The host of the app's account for RFC 19 rule 52, only on MariaDB                                                |
+    | `appKey`                    | `string`, a secret, at least 32 bytes                     | Keys for single purposes are made from it, such as for marks (RFC 27 rule 25). An app with a collection needs it |
+    | `bodyLimit`                 | `integer`, 1 to 16777216, by default 1048576              | The most bytes of the body of a request (RFC 36 rule 10)                                                         |
+    | `requestsAtOnce`            | `integer`, 10 to 100000, by default 1000                  | How many requests one server has in progress at most (RFC 64 rule 18)                                            |
+    | `keepHistory`               | `string`, "30 days" to "3650 days", by default "400 days" | How long the history shows its entries (RFC 63)                                                                  |
+    | `keepValues`                | the same, by default "90 days", and never more than it    | How long it shows old and new values (RFC 63)                                                                    |
+    | `workspaceHost`             | `string`                                                  | RFC 36 rule 14                                                                                                   |
+    | `workspaceHeader`           | `boolean`, by default `false`                             | RFC 36 rule 14                                                                                                   |
 
     Each `string` here has `minLength: 1`. The drivers take an empty text for none, and would then use a value from the environment, such as `PGDATABASE`, or their own default.
 

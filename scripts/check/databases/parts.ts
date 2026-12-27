@@ -15,7 +15,7 @@ export function filesOf(
   if (part === undefined) {
     return [...files];
   }
-  const [, number, count] = /^([1-9])\/([1-9])$/u.exec(part) ?? [];
+  const [, number, count] = /^([1-9]\d?)\/([1-9]\d?)$/u.exec(part) ?? [];
   if (number === undefined || Number(number) > Number(count)) {
     throw new Error(
       `DATABASE_PART is "${part}". Write which part of how many, such as 2/3, or leave it out for all files.`,

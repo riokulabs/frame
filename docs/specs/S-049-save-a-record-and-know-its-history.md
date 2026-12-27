@@ -129,7 +129,7 @@ Acceptance criteria:
 
 ## Limits
 
-- By default, the trash keeps 30 days, old and new values 90 days, and the entries 400 days (DAT-24). Of a value larger than 8 KB, only the latest 100 of each field are kept,
+- By default, the trash keeps 30 days, old and new values 90 days, and the entries 400 days (DAT-24). From then on nobody is shown them. They leave the disk up to 31 days later, because a whole month goes at once ([RFC 63](../rfcs/0063-tables-that-can-grow.md)). Of a value larger than 8 KB, only the latest 100 of each field are kept,
   and the history says so of an older one.
 - One action changes at most 500 records in at most 5 seconds, together with all that goes along and with
   its before hooks (S-051). More records fail with

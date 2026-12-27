@@ -66,7 +66,7 @@ export async function remove(changing: Removing, about: Omit<About, "move">, see
   // Also what any part of this action read: it decided by that, and somebody else can have changed the record since.
   const wanted = [...(hasVersion(seen) ? [seen] : []), ...changing.seen.versionsOf(id).map((version) => ({ version }))];
   for (const one of wanted) {
-    await checkSeen(session, record, one, openNames(collection, restricted));
+    await checkSeen(changing, record, one, openNames(collection, restricted));
   }
   const { taken, unlinked } = await reachedFrom(changing, { collection, id });
   const records = await recordsOf(changing, taken, unlinked);

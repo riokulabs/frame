@@ -36,6 +36,7 @@ export {
   createApp,
   type Follows,
   type LogTarget,
+  mailInWords,
   nextRuns,
   type OpenApp,
   openApp,

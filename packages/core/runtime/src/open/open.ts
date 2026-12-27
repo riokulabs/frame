@@ -1,7 +1,7 @@
 // What runs on the database of an app: its actions, its questions and its records.
 import type { Asker, Principal } from "@unpublished/access";
 import { type ActionReport, makeRunner, type Runner, type RunnerOptions } from "@unpublished/actions";
-import type { AppServices, Fake } from "@unpublished/contracts";
+import { type AppServices, type Fake, secondsOf } from "@unpublished/contracts";
 import {
   type At,
   changeRoleWith,
@@ -55,6 +55,8 @@ export type PartOptions = Omit<OpenOptions, "database" | "fakes"> &
     readonly jobsNow?: () => Date;
     /** Without it, a record that was deleted with other fields cannot be restored. */
     readonly past?: Past;
+    /** How long the history is shown. */
+    readonly keptFor?: KeptFor;
   };
 /** What runs on a database that is open already. Whoever opened it closes it. */
 export interface AppParts {
@@ -70,15 +72,32 @@ export function tablesFor({ model, history }: PreparedApp, engine: Engine): read
   return outcome.tables;
 }
 
-type Past = Parameters<typeof makeRecordStore>[1]["past"];
+type StoreOptions = Parameters<typeof makeRecordStore>[1];
+type Past = StoreOptions["past"];
+type KeptFor = NonNullable<StoreOptions["keptFor"]>;
+
+/** By the settings `core.keepHistory` and `core.keepValues`. */
+function keptForIn({ app: { core } }: Pick<PreparedApp, "app">): KeptFor {
+  const msOf = (name: string) => (secondsOf(core.get<string>(name)) ?? 0) * 1000;
+  return { entriesMs: msOf("keepHistory"), valuesMs: msOf("keepValues") };
+}
 
 /** What restoring needs to know of the fields that a record had when it was deleted. */
-export function pastFor(app: PreparedApp, engine: Engine): Past {
+function pastFor(app: PreparedApp, engine: Engine): Past {
   const { model, history } = app;
   const { hidden = [], hiddenFields = [] } = history.finished.at(-1)?.migration ?? {};
   const collections = storedCollections({ model, hidden, hiddenFields });
   return { finished: history.finished, tables: tablesFor({ ...app, model: { ...model, collections } }, engine) };
 }
+
+/** What everything that reads or writes records has to know of their past. Together, so that nobody forgets one of the two. */
+export const pastOf = (
+  app: PreparedApp,
+  engine: Engine,
+): Required<Pick<PartOptions, "keptFor">> & { readonly past: Past } => ({
+  past: pastFor(app, engine),
+  keptFor: keptForIn(app),
+});
 
 /** So an app that runs has one pool for its actions, its questions and its own rows. */
 export function partsOn(
@@ -88,8 +107,8 @@ export function partsOn(
   options: PartOptions,
 ): AppParts {
   const { model, actions } = app;
-  const { markKeys = [], now, jobsNow, past } = options;
-  const places = { model, tables, access: app, catalog: actions.catalog, past };
+  const { markKeys = [], now, jobsNow, past, keptFor } = options;
+  const places = { model, tables, access: app, catalog: actions.catalog, past, keptFor };
   const data = makeRecordStore(database, { ...places, now, jobsNow, markKeys });
   const finder = makeFinder({ model, tables, access: app, markKeys });
   return { runner: runnerOf(app, options, data), data, finder };

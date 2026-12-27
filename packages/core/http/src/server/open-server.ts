@@ -162,6 +162,8 @@ export interface HttpServer {
   listen(): Promise<ListenProblem | undefined>;
   /** In development: the text with the link. For the window of the developer, and for no log. */
   readonly window?: string;
+  /** How many requests have no whole answer yet. */
+  readonly requests: number;
   /** From now on, requests are answered. */
   running(): void;
   /**
@@ -326,6 +328,9 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
   const stop = makeStop({ servers, sockets, requests, limits, closesAtOnce, onClosed });
   return {
     ...(link && { window: link.window() }),
+    get requests() {
+      return requests.count;
+    },
     fetch: makeFetch({ begin, report, taking: limits.taking }),
     listener: makeListener({
       ...{ begin, takeTurn, limits },

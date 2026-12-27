@@ -242,7 +242,7 @@ function checked(types: ToldEvent["values"] = {}, given: unknown = {}) {
   };
 }
 
-function fitsType(value: unknown, type: ValueType | "text" | undefined): boolean {
+function fitsType(value: unknown, type: ValueType | "text" | "texts" | undefined): boolean {
   switch (type) {
     case "integer":
       return Number.isSafeInteger(value);
@@ -254,6 +254,8 @@ function fitsType(value: unknown, type: ValueType | "text" | undefined): boolean
       return typeof value === "string" && uuid.test(value);
     case "text":
       return typeof value === "string";
+    case "texts":
+      return Array.isArray(value) && value.every((one) => typeof one === "string");
     default:
       return typeof value === "string" && type !== undefined && type.includes(value);
   }

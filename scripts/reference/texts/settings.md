@@ -134,3 +134,11 @@ How often signing in can fail from one network in 15 minutes, before it has to w
 ## signUpsPerNetwork
 
 How many people can ask to sign up from one network in an hour.
+
+## keepHistory
+
+How long the history of a record shows who changed which field, and when. What is older is in no answer.
+
+## keepValues
+
+How long the history of a record shows the old and new values. Never longer than `keepHistory`, so whoever shortens that one may have to shorten this one too.
