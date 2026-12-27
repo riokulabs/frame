@@ -11,6 +11,7 @@ import {
   filesOfDeveloper,
   keptTooLong,
   neededForMany,
+  onlyInDevelopment,
   risksOf,
   unusedPassword,
   withHost,
@@ -174,7 +175,7 @@ function settle(
     ...one,
     ...found,
     unused,
-    wrong: new Map([...many.wrong, ...keptTooLong(one.chosen)]),
+    wrong: new Map([...many.wrong, ...keptTooLong(one.chosen), ...onlyInDevelopment(one.chosen, found.mode)]),
     missing: outside ? all : [],
   };
 }

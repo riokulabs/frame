@@ -84,7 +84,7 @@ The app takes requests, at this port.
 
 ## security.allowed
 
-Something is open that is closed by default: strangers can sign up. If you did not mean that, set `signUp` to `false`.
+Something is open that is closed by default: strangers can sign up, or pages of other websites can use the app. `setting` says which, and `count` how many addresses are named. If you did not mean that, set `signUp` to `false`, or take the address out of `allowOrigins`.
 
 ## server.unknown_proxy
 
