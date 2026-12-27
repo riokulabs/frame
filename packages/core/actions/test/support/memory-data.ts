@@ -7,11 +7,12 @@ import {
   type Change,
   type ChangePart,
   type CommitHead,
-  DataError,
+  type DataError,
   type Happened,
   type NamedRecord,
   type NewJob,
   type PartAccess,
+  RaisedDataError,
   type Save,
 } from "@unpublished/data";
 
@@ -261,7 +262,7 @@ function saveIn(
       }
       loaded.push(...named.map(({ seen }) => seen));
       if (!named.every(holds)) {
-        throw new DataError("data.not_found", "secret-text");
+        throw new RaisedDataError("data.not_found", "secret-text");
       }
       const refusal = named.flatMap(({ id, action }) => (action && refuseOn(id, action)) ?? [])[0];
       if (refusal !== undefined) {
@@ -297,10 +298,10 @@ function readingFrom(options: MemoryOptions, records: readonly Kept[]) {
       return notHere();
     }
     if (record === undefined || !shows(readers, record)) {
-      throw new DataError("data.not_found", "secret-text");
+      throw new RaisedDataError("data.not_found", "secret-text");
     }
     if (select?.some((field) => !showsField(readers, field))) {
-      throw new DataError("access.field_denied", "secret-text");
+      throw new RaisedDataError("access.field_denied", "secret-text");
     }
     const values = Object.entries(fieldsFor(readers, record));
     const shown = values.filter(([field]) => select?.includes(field) ?? true);
@@ -368,17 +369,17 @@ function wrongVersion(
   changedSince: (version: number) => readonly string[],
 ): Error | undefined {
   if (seen === undefined) {
-    return new DataError("data.version_required", "Say which version you saw.");
+    return new RaisedDataError("data.version_required", "Say which version you saw.");
   }
   const sent = seen.version ?? seen.expectedEditVersion ?? 0;
   return sent === version
     ? undefined
-    : new DataError("data.version_conflict", "The record changed after you read it.", [], {
+    : new RaisedDataError("data.version_conflict", "The record changed after you read it.", [], {
         version,
         changed: changedSince(sent),
       });
 }
-const noSuchField = () => new DataError("input.invalid", "There is no such field.", ["workspaceId"]);
+const noSuchField = () => new RaisedDataError("input.invalid", "There is no such field.", ["workspaceId"]);
 function notHere(): never {
   throw new Error("The data in memory cannot do this.");
 }

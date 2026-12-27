@@ -1,6 +1,6 @@
 // Finds what a deletion takes along, what keeps it back, and what only loses its link (RFC 25 rules 1 to 5).
 import { type Collection, type Field, type Model, pointsToSeveral } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import { columnsOf, linkTableIn } from "../find/find.ts";
 import { type Changing, countLinks, mostRecords, tableIn } from "../save/save.ts";
 
@@ -38,7 +38,7 @@ interface Pointing {
 const mostLinksGone = 25_000;
 /** One text for both limits, so it does not say how many links there are, or whose. */
 const tooMany = () =>
-  new DataError(
+  new RaisedDataError(
     "data.too_many_records",
     `One action changes ${mostRecords} records at most, and one deletion takes ${mostLinksGone.toLocaleString("en-US")} links away at most.`,
   );
@@ -63,7 +63,7 @@ export async function reachedFrom(place: Place, root: Taken): Promise<Reached> {
     .map(({ collection }) => collection.name)
     .sort();
   if (held !== undefined) {
-    throw new DataError("data.in_use", `A record of ${held} points to this one.`);
+    throw new RaisedDataError("data.in_use", `A record of ${held} points to this one.`);
   }
   return { taken: [...taken.values()], unlinked };
 }

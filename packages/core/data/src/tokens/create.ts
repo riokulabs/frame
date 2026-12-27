@@ -1,7 +1,7 @@
 // Making a token (RFC 39 rules 12 to 15, 28 and 35).
 import type { Asker } from "@unpublished/access";
 import { type Session, stored } from "@unpublished/database";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import { changeMember, lockMember, ofCore, type Save } from "../save/save.ts";
 import type { TokenKeys } from "./key-ring.ts";
 import { makeSecret } from "./secret.ts";
@@ -45,12 +45,12 @@ export function createToken(
     }
     const member = await lockMember(own, by.member);
     if (member === undefined) {
-      throw new DataError("access.denied", "You may not do this."); // Suspended since the right was tested.
+      throw new RaisedDataError("access.denied", "You may not do this."); // Suspended since the right was tested.
     }
     const now = await session.now();
     // After the lock, so that of two at the same moment one sees the token of the other.
     if ((await countOf(session, member.id, now)) >= mostTokens) {
-      throw new DataError(
+      throw new RaisedDataError(
         "access.too_many_tokens",
         `You have ${mostTokens} tokens already. Stop one that is not used.`,
       );

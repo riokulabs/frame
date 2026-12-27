@@ -2,7 +2,7 @@
 import type { Forms, Json } from "@unpublished/contracts";
 import { DatabaseError, type Session, stored, type Table, tryAgain } from "@unpublished/database";
 import { type Collection, type Field, type Model, pointsToSeveral } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import { columnsOf, valueFrom } from "../find/find.ts";
 import { linksOfAll, removeLinks, tableIn } from "../save/save.ts";
 import { inGroups } from "../statement-size.ts";
@@ -172,5 +172,5 @@ function refusedBy({ collections }: Model, error: unknown): unknown {
   const { collection: from } = error;
   return collections.some(({ owner, id }) => owner === from?.owner && id === from.id)
     ? tryAgain()
-    : new DataError("migration.release_too_old", "Only a server of the newer release can delete this record.");
+    : new RaisedDataError("migration.release_too_old", "Only a server of the newer release can delete this record.");
 }

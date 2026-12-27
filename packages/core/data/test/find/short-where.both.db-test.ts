@@ -1,7 +1,7 @@
 // A condition in the short form, `{ status: "opened" }`: every method of the code takes it, and finds the same records.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { both, type Comparison, gte, lt, Money, now, oneOf, startOf, today } from "@unpublished/contracts";
+import { both, type Comparison, gt, gte, lt, Money, now, oneOf, startOf, today } from "@unpublished/contracts";
 import { stored } from "@unpublished/database";
 // From the source: the mark of a page is made with a key of the module.
 import { makeRecordStore } from "../../src/run/run.ts";
@@ -67,7 +67,8 @@ test(`${engine}: (S) the mark of a page is good for its own condition alone, als
     ["title", lt("m"), lt("n")],
     ["title", both(gte("a"), lt("m")), both(gte("a"), lt("n"))],
     ["title", oneOf(["a", "b", "c"]), oneOf(["a", "b", "c", "d"])],
-    ["day", lt(today()), lt(today(-7))],
+    ["day", lt(today()), lt(today("-7 days"))],
+    ["createdAt", gt(now("-90 days")), gt(now("-91 days"))],
     ["createdAt", lt(now()), lt(startOf("day"))],
     ["fee", lt(euros("6")), lt(euros("7"))],
   ];

@@ -2,7 +2,7 @@
 // around it: it begins with the list of changes from which the history is made.
 import { stored } from "@unpublished/database";
 import type { Collection, Field } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import type { RecordChange } from "../history/history.ts";
 import { type CommitHead, type Place, tableIn, valuesOf } from "../save/save.ts";
 import { type Asking, mostAtOnce } from "./most-at-once.ts";
@@ -46,7 +46,7 @@ interface Wanted extends CountedTogether {
 const mostThings = 20;
 
 /** Somebody has it. The message and the code tell nothing of whom. */
-export class TakenError extends DataError {
+export class TakenError extends RaisedDataError {
   /** The names of the fields of its entry, for each changed record that does not get what it asks for. */
   readonly refused: ReadonlyMap<string, readonly string[]>;
 
@@ -177,7 +177,7 @@ function checkCount(wanted: readonly Wanted[]): void {
     by.filter((one) => one.restoredAt === undefined && isAsking(one)).flatMap(({ now }) => now),
   );
   if (asked.length > mostThings) {
-    throw new DataError("input.invalid", `One action asks for ${mostThings} things at most.`);
+    throw new RaisedDataError("input.invalid", `One action asks for ${mostThings} things at most.`);
   }
 }
 
