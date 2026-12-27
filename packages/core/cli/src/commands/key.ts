@@ -6,6 +6,8 @@ import {
   mayNotWrite,
   openDatabase,
   openTokenKeys,
+  readHistory,
+  whileCommandRuns,
 } from "@unpublished/database";
 import { addressOf } from "@unpublished/runtime";
 import { type CliAnswer, type CliProblem, failed } from "../answer.ts";
@@ -72,12 +74,6 @@ const isAgreed = async ({ options, agrees }: CommandCall, target: Target, count:
     `This ends every key for tokens in ${target.name} but the new one. ${tokensIn(count)} will stop, and for 60 seconds nobody can make a new one.`,
   );
 
-/** Before anything is written: a key beside the wrong list would count for nobody. */
-async function listProblem(...[records, list]: [DatabaseOptions, DatabaseOptions | undefined]) {
-  const database = await openDatabase({ ...records, max: 1 });
-  return listFits(database, list).finally(() => database.close());
-}
-
 async function makeAt(call: CommandCall, target: Target, oldEnds: EndOfOldKeys): Promise<CliAnswer<Made>> {
   const connection = await target.connect();
   if (!connection.ok) {
@@ -89,11 +85,34 @@ async function makeAt(call: CommandCall, target: Target, oldEnds: EndOfOldKeys):
   }
   const { controlName, ...records } = address;
   const list = controlName === undefined ? undefined : { ...records, name: controlName };
-  const elsewhere = await listProblem(records, list);
-  if (elsewhere !== undefined) {
-    return failed([elsewhere]);
+  const past = await readHistory(call.folder);
+  if (!past.ok) {
+    return failed(past.problems);
   }
-  const table = await openTokenKeys(list ?? records, records);
+  const database = await openDatabase({ ...records, max: 1 });
+  try {
+    // Before anything is written: a key beside the wrong list would count for nobody.
+    const elsewhere = await listFits(database, list);
+    if (elsewhere !== undefined) {
+      return failed([elsewhere]);
+    }
+    const about = { command: "key new", history: past.history };
+    const ended = await whileCommandRuns(database, about, () =>
+      addKey(call, target, oldEnds, [list ?? records, records]),
+    );
+    return "problem" in ended ? failed([ended.problem]) : ended.value;
+  } finally {
+    await database.close();
+  }
+}
+
+async function addKey(
+  call: CommandCall,
+  target: Target,
+  oldEnds: EndOfOldKeys,
+  [list, records]: readonly [DatabaseOptions, DatabaseOptions],
+): Promise<CliAnswer<Made>> {
+  const table = await openTokenKeys(list, records);
   try {
     const stopped = oldEnds === "now" ? await table.countTokens() : null;
     if (stopped !== null && !(await isAgreed(call, target, stopped))) {

@@ -193,10 +193,11 @@ CREATE TABLE "sys_process" (
   "seen_at"   timestamptz(3) NOT NULL,
   "release"     varchar(64)  COLLATE "C",           -- the version of the app. A release that does not know this column writes none
   "form"        bigint,                             -- RFC 42: the form of the database that it knows
-  "role"        varchar(16)  COLLATE "C",           -- 'web'
+  "role"        varchar(16)  COLLATE "C",           -- 'web', or 'command' for one that writes while the app runs
   "name"        varchar(190) COLLATE "C",           -- of its computer
   "connections" bigint,                             -- all that it may open at once
-  "started_at"  timestamptz(3)
+  "started_at"  timestamptz(3),
+  "settled_at"  timestamptz(3)                      -- RFC 75 rule 16: all that it began before this has ended
 );
 ```
 

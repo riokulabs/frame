@@ -7,8 +7,11 @@ import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { historyOf, namesOf, outcomeOf } from "../support/history.ts";
+import { proxyTo } from "../support/proxy.ts";
 import { recordsOf } from "../support/records.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
+import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
+import { numbersOf, startsToWait, twoForms, until, watchedContract } from "../support/two-forms.ts";
 
 const loose = { required: false, unique: false } as const;
 const link = (id: string, name: string, target: Ref): Field => ({
@@ -92,5 +95,116 @@ for (const engine of engines) {
       [birch, one, "old", "low", "m", "a", null, null],
     ]);
     assert.equal((await all("note")).length, 2);
+  });
+
+  test(`${engine}: S-076.4 an old and a new version of the framework read what the other wrote, no job is lost or done twice, and after contract only the new one runs`, async (t) => {
+    const { database, isolated, expand: bring, contract, withoutYes, aDayLater, server } = await twoForms(t, engine);
+    const old = await server(1);
+    assert.equal(await old.says("add a"), "added");
+    await bring();
+    const fresh = await server(2);
+    assert.deepEqual([old.begins, fresh.begins], ["ready", "ready"]);
+    assert.deepEqual([await fresh.says("add b"), await old.says("add c")], ["added", "added"]);
+    const three = ["a active", "b active", "c active"];
+    assert.deepEqual([await old.says("read"), await fresh.says("read")], [three, three]);
+
+    const jobs = Array.from({ length: 40 }, (_, at) => idOf(at + 1));
+    const at = "'2026-01-01 00:00:00'";
+    const rows = jobs.map((id) => `('${acme}', '${id}', 'x', 'waiting', ${at}, ${at}, '{}', '{}', 'r', 0, 0, 1)`);
+    await askServer(
+      database,
+      `INSERT INTO sys_job (workspace_id, id, name, state, at, first_due, input, asker, request, try, lost, form) VALUES ${rows.join(", ")}`,
+    );
+    const taken: string[] = [];
+    while (taken.length < jobs.length) {
+      const some = (await Promise.all([old.says("take"), fresh.says("take")])).flat();
+      assert.ok(some.length > 0, `Only ${taken.length} jobs were found.`);
+      taken.push(...some);
+    }
+    assert.deepEqual(taken.toSorted(), jobs);
+
+    // The old one runs, and it could be started again.
+    await aDayLater();
+    const before = await tablesOnServer(database);
+    const early = await contract();
+    assert.equal(early.ok ? "ok" : early.problems[0]?.code, "migration.still_in_use");
+    assert.deepEqual([await numbersOf(database), await tablesOnServer(database)], [[2, 2, 1, 1], before]);
+    assert.equal(await old.says("stop"), "stopped");
+    const again = await server(1);
+    assert.deepEqual([again.begins, await again.says("read"), await again.says("stop")], ["ready", three, "stopped"]);
+
+    const unasked = await withoutYes();
+    assert.equal(unasked.ok ? "ok" : unasked.problems[0]?.code, "migration.confirm_loss");
+    // An old one starts right behind the last look at the processes, and before older versions are shut out.
+    const proxy = await proxyTo(t, database);
+    proxy.plan({ at: /UPDATE sys_form SET oldest/, does: "delay" });
+    const running = contract(proxy.options);
+    await until(async () => proxy.kept() > 0, "Nobody was to be shut out.");
+    let begins: string | undefined;
+    const late = server(1).then((one) => {
+      begins = one.begins;
+    });
+    await until(() => startsToWait(database), "The old server did not wait.");
+    proxy.plan(undefined);
+    await until(async () => {
+      proxy.letGo(); // It keeps back whatever this connection says later, too.
+      return begins !== undefined;
+    }, "The old server got no answer.");
+    await late;
+    assert.equal(begins, "migration.release_too_old");
+    const outcome = await running;
+    assert.deepEqual(outcome.ok && outcome.framework?.map(({ form }) => form), [2]);
+    assert.equal((await server(1)).begins, "migration.release_too_old");
+    assert.deepEqual([await fresh.says("add d"), await fresh.says("read")], ["added", [...three, "d active"]]);
+    const left = await askServer(database, "SELECT * FROM sys_trial_member WHERE id = 'd'");
+    assert.deepEqual(
+      left.map((row) => ({ ...row })),
+      [{ id: "d", new_state: "active" }],
+    );
+    // The company with a database of its own was not contracted, so the older version could still read what is written there.
+    assert.deepEqual([await fresh.says("add e isolated"), await fresh.says("read isolated")], ["added", ["e active"]]);
+    const there = await askServer(isolated, "SELECT * FROM sys_trial_member");
+    assert.deepEqual(
+      there.map((row) => ({ ...row })),
+      [{ id: "e", old_state: "active", old_note: "x", new_state: null }],
+    );
+  });
+
+  test(`${engine}: S-076.4 a member who is suspended while contract runs stays suspended, for every server and at each step`, async (t) => {
+    const { database, expand: bring, contract, aDayLater, server } = await twoForms(t, engine);
+    const killed = await server(1);
+    for (const member of ["a", "b", "c", "d"]) {
+      assert.equal(await killed.says(`add ${member}`), "added");
+    }
+    await bring();
+    // The old version changes what expanding has seen. It is killed, and does not hold anything up.
+    assert.equal(await killed.says("set d suspended"), "saved");
+    await killed.dies();
+    await askServer(database, "UPDATE sys_process SET seen_at = '2026-01-01 00:00:00'");
+    await aDayLater();
+
+    const [writer, reader, fresh] = [await server(2), await server(2), await server(2)];
+    // Both know the old form, and have locked nothing.
+    assert.deepEqual([await writer.says("begin-set a suspended"), await reader.says("begin-read")], ["begun", "begun"]);
+    const { running, stillWaits } = await watchedContract(t, { database, contract });
+    await until(async () => (await fresh.says("stage")) === "both", "No server began with the new form.");
+    // The new form first, and then the old one for the same member.
+    assert.equal(await fresh.says("set a away"), "saved");
+    assert.equal(await fresh.says("set b suspended"), "saved");
+    assert.deepEqual([await stillWaits(), await numbersOf(database)], [true, [2, 2, 2, 1]]);
+    assert.equal(await writer.says("save"), "saved");
+    assert.deepEqual(await reader.says("go on"), ["a suspended", "b suspended", "c active", "d suspended"]);
+
+    // Once all values are there, one that still writes both holds up the removal of the old column.
+    assert.equal(await fresh.says("begin-set c suspended"), "begun");
+    await until(async () => (await numbersOf(database))[3] === 2, "The new column was not filled.");
+    await until(async () => (await writer.says("stage")) === "new", "No server left the old column.");
+    assert.equal(await writer.says("add e"), "added");
+    assert.equal(await stillWaits(), true);
+    assert.equal(await fresh.says("save"), "saved");
+    const outcome = await running;
+    assert.ok(outcome.ok, JSON.stringify(outcome));
+    const all = ["a suspended", "b suspended", "c suspended", "d suspended", "e active"];
+    assert.deepEqual([await writer.says("read"), await reader.says("read")], [all, all]);
   });
 }
