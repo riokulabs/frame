@@ -84,6 +84,10 @@ Acceptance criteria:
 - Given the route says which value tells messages apart, when one comes twice, also at the same moment, then the work is done once, and both answers say that it worked. If it failed, the next one is tried anew. Two messages with one value count as different if they are for two routes or two companies
 - Given a signature, when the time of the message is looked at, then this is one that the signature covers. If the other program signs no time, the route has to say so and to name the value that tells messages apart, and these are never forgotten
 - Given an open route without a limit of its own, when one sender asks more than 60 times in a minute, then it fails with `limit.exceeded`. With a right signature there is no such limit
+- Given an open route changes something, when it names no role or no limit of its own, then the app does not start, and the check says which of the two is missing
+- Given such a route, when a page of another website sends to it, then it fails with `auth.cross_site`, nothing is saved, and the visitor may still ask as often as before
+- Given such a route, when a stranger types a value that has to be unique and is there already, then the failure does not say so
+- Given such a route may change or delete a record that the request names, when the app starts or is checked, then the route is named with the collection
 
 ### S-109.5: Change a route that is there
 
