@@ -148,6 +148,10 @@ export function worldFrom(pick: Pick): World {
   return { customer, ticket, task: several("task", 40, { ticket, customer }) };
 }
 
+const visitAt = (moment: string | null) => ({
+  ...(moment !== null && { visit_local: "2027-03-01 08:00:00", visit_zone: "Europe/Berlin" }),
+  visit_utc: stored("datetime", moment),
+});
 const columnsOf = ({ id, values, links: to }: Row) => {
   const columns: Record<string, unknown> = { id, version: 1, edit_version: 1 };
   for (const [field, value] of Object.entries(values)) {
@@ -157,8 +161,7 @@ const columnsOf = ({ id, values, links: to }: Row) => {
       columns.fee_amount = stored("decimal", value.amount);
       columns.fee_currency = value.currency;
     } else if (name === "visit") {
-      const wall = value === null ? {} : { visit_local: "2027-03-01 08:00:00", visit_zone: "Europe/Berlin" };
-      Object.assign(columns, wall, { visit_utc: stored("datetime", value as string | null) });
+      Object.assign(columns, visitAt(value as string | null));
     } else if (name !== "fee") {
       const goesThrough = form === "bigint" || form === "decimal" || form === "datetime";
       columns[name] = goesThrough ? stored(form, value as string | null) : value;
