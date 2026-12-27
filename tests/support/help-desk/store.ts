@@ -99,7 +99,7 @@ function beginner(rules: Rules, versionsOf: (place: Place) => readonly Kept[], w
           get: async (id: string, { select }: { select?: readonly string[] } = {}) => {
             const record = versionsOf({ collection, id }).at(-1);
             if (record === undefined || !mayRead(rules, bearers, record)) {
-              throw new RaisedDataError("data.not_found", "There is no such record.");
+              throw new RaisedDataError("data.not_found", "There is no such record, or you may not see it.");
             }
             const values = shown(bearers, record);
             if (select?.some((name) => !Object.hasOwn(values, name))) {

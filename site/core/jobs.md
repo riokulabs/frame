@@ -103,7 +103,7 @@ export const afterCreate = on("invoice.created", ({ event, later }) => {
 });
 ```
 
-`event` has `name`, `record`, `version`, `at` and `changed`, the names of the fields that changed. The function runs while the change is saved, so it only starts jobs.
+`event` has `name`, `record`, `version`, `at` and `changed`, the names of the fields that changed. The function runs while the change is saved, so it only starts jobs. [Events](./events.md) has the rest: those of your own, and what to know before you rely on them.
 
 ## At fixed times
 
@@ -147,7 +147,7 @@ One job looks, and one job for each invoice sends. So a mail that fails is tried
 | `"month on the last day at 23:00"`       | On the last day of each month      |
 | `["monday at 08:00", "friday at 16:00"]` | At all of them, 24 at most         |
 
-Without `zone`, the times are in UTC. `runsAs` is needed, because nobody starts it.
+Without `zone`, the times are in UTC. `runsAs` is needed, because nobody starts it. [Work at fixed times](./fixed-times.md) says what happens after a pause, when a run takes too long, and how to test it.
 
 ## Errors and retries
 

@@ -30,6 +30,13 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
       }
     });
     assert.deepEqual(await once(child, "close"), [0, null]);
-    assert.match(stdout, /^\{.*"event":"server\.listening".*\}\nhelpdesk is running\n$/);
+    const told = stdout.trimEnd().split("\n");
+    assert.deepEqual(
+      told.map((line) => (line.startsWith("{") ? JSON.parse(line).event : line)),
+      [
+        ...["server.listening", "start.app", "start.sign_up_off", "app.running", "helpdesk is running"],
+        ...["stop.begun", "stop.done"],
+      ],
+    );
   });
 }

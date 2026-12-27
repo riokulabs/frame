@@ -24,7 +24,8 @@ function entriesIn(mode: string) {
   reporter.failure({ plugin: "rest" }, failure);
   reporter.failure({}, { at: "not known" });
   reporter.warnings([{ code: "security.key_not_kept", message: "a", where: [], fix: "b" } as never]);
-  reporter.waiting(waiting as never);
+  reporter.waiting({ ...waiting, serverCode: "28P01" } as never, 61);
+  reporter.waiting({ ...waiting, serverCode: "no password for ana" } as never, 121);
   reporter.unknownProxy();
   reporter.signFailure("database.unavailable");
   reporter.nightProblem({ work: "months", reason: "held", code: "database.failed", months: 2 });
@@ -52,7 +53,10 @@ const all = [
   { level: "error", event: "system.unexpected", release: "1", plugin: "rest", error: failure },
   { level: "error", event: "system.unexpected", release: "1", error: { at: "not known" } },
   { level: "warn", event: "run.warning", release: "1", error: { code: "security.key_not_kept", at: "not known" } },
-  { level: "warn", event: "database.waiting", release: "1", error: { code: "database.unavailable", at: "not known" } },
+  ...[{ values: { serverCode: "28P01", seconds: 61 } }, { values: { seconds: 121 }, leftOut: 1 }].map((more) => ({
+    ...{ level: "warn", event: "database.waiting", release: "1", ...more },
+    error: { code: "database.unavailable", at: "not known" },
+  })),
   { level: "warn", event: "server.unknown_proxy", release: "1" },
   {
     level: "warn",

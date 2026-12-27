@@ -2,7 +2,7 @@
 import { join } from "node:path";
 import { type Database, serverVersionOf } from "@unpublished/database";
 import { versionIn } from "@unpublished/kernel";
-import type { WindowLog } from "../observe/observe.ts";
+import type { Log, WindowLog } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { fitsAsVersion } from "./release.ts";
 
@@ -14,37 +14,66 @@ const shownVersion = (version: string | null | undefined): string =>
   version != null && fitsAsVersion(version) ? version : "none";
 const versionOf = async (folder: string) => shownVersion(await versionIn(folder));
 
-/** Reads the versions now. What it gives tells the window all of it, in this order, once the app is running. */
+type StartEvent =
+  "start.app" | "start.database" | "start.plugin" | "start.sign_up_off" | "start.hook_rests" | "security.allowed";
+interface Started {
+  readonly event: StartEvent;
+  readonly values: Readonly<Record<string, string>>;
+  readonly plugin?: string;
+}
+
+/** Reads the versions now. It is told once the app is running, in this order. */
 export async function readStart(
   { app, resting }: PreparedApp,
   database: Database | undefined,
-): Promise<(window: WindowLog) => void> {
-  const [version, ofFramework, plugins] = await Promise.all([
-    versionOf(app.folder),
-    versionOf(framework),
-    Promise.all(app.plugins.map(async ({ key, folder }) => ({ key, version: await versionOf(folder) }))),
-  ]);
-  const setting = "core.signUp";
-  return (window) => {
-    window.tell("start.app", {
-      ...{ app: app.config.app, version, framework: ofFramework, mode: app.mode.mode },
-    });
-    if (database !== undefined) {
-      const server = { engine: database.engine, version: shownVersion(serverVersionOf(database)) };
-      window.tell("start.database", { ...server, targetLeftOut: true });
-    }
-    for (const { key, version: ofPlugin } of plugins) {
-      window.tell("start.plugin", { version: ofPlugin }, { plugin: key });
-    }
-    const isOpen = app.core.get<boolean>("signUp");
-    if (!isOpen) {
-      window.tell("start.sign_up_off", { setting });
-    }
-    for (const { id, on } of resting) {
-      window.tell("start.hook_rests", { hook: id, ...(on !== undefined && { on }) });
-    }
-    if (isOpen) {
-      window.tell("security.allowed", { setting });
-    }
+): Promise<readonly Started[]> {
+  const versionsOfPlugins = app.plugins.map(
+    async ({ key, folder }): Promise<Started> => ({
+      ...{ event: "start.plugin", plugin: key },
+      values: { version: await versionOf(folder) },
+    }),
+  );
+  const values = {
+    ...{ app: app.config.app, version: await versionOf(app.folder), framework: await versionOf(framework) },
+    mode: app.mode.mode,
   };
+  const setting = "core.signUp";
+  const isOpen = app.core.get<boolean>("signUp");
+  return [
+    { event: "start.app", values },
+    ...(database === undefined
+      ? []
+      : [
+          {
+            event: "start.database" as const,
+            values: { engine: database.engine, version: shownVersion(serverVersionOf(database)) },
+          },
+        ]),
+    ...(await Promise.all(versionsOfPlugins)),
+    ...(isOpen ? [] : [{ event: "start.sign_up_off" as const, values: { setting } }]),
+    ...resting.map(({ id, on }) => ({
+      event: "start.hook_rests" as const,
+      values: { hook: id, ...(on !== undefined && { on }) },
+    })),
+    ...(isOpen ? [{ event: "security.allowed" as const, values: { setting } }] : []),
+  ];
+}
+
+export function tellStart(window: WindowLog, started: readonly Started[]): void {
+  for (const { event, values, ...about } of started) {
+    if (event === "security.allowed") {
+      window.tell(event, { setting: "core.signUp" });
+    } else {
+      const more = event === "start.database" ? { targetLeftOut: true } : {}; // Whoever needs its name asks the settings.
+      window.add(event, { ...about, values: { ...values, ...more } });
+    }
+  }
+}
+
+export function addStart(log: Log, started: readonly Started[]): void {
+  for (const { event, ...about } of started) {
+    if (event !== "security.allowed") {
+      log.add(event, about); // That one stands there already: before the app listens, with the role.
+    }
+  }
 }

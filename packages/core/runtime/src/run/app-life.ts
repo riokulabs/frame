@@ -2,7 +2,7 @@
 // decides about signals, about the end of the process, and about what is written.
 import { hostname } from "node:os";
 import { setTimeout as pause } from "node:timers/promises";
-import { type AppRun, type RunProblem, safeValue } from "@unpublished/contracts";
+import { type AppMode, type AppRun, type RunProblem, safeValue } from "@unpublished/contracts";
 import type { RenamedControl } from "@unpublished/database";
 import type { HttpServer, ListenProblem, RequestFrom } from "@unpublished/http";
 import { endedProcess, startApp } from "@unpublished/kernel";
@@ -99,6 +99,7 @@ export class AppLife {
   #stopsByItself = false;
   #usesDatabase = false;
   #hasRun = false;
+  #mode: AppMode | undefined;
   #hasWaited = false;
   #reporter: Reporter | undefined;
   #database: OpenedDatabase | undefined;
@@ -130,6 +131,7 @@ export class AppLife {
   async #startAll(): Promise<StartOutcome> {
     const prepared = await loadInTurn(this.#folder);
     const warnings = await writeTypesAtStart(this.#folder, prepared.ok ? prepared.value.app.mode : prepared.mode);
+    this.#mode = (prepared.ok ? prepared.value.app.mode : prepared.mode)?.mode;
     if (!prepared.ok) {
       return failed(prepared.problems, [...(prepared.warnings ?? []), ...warnings]);
     }
@@ -342,6 +344,11 @@ export class AppLife {
   /** Whether somebody heard that it runs or waits, so that its end is news too. */
   get wasSeen(): boolean {
     return this.#hasRun || this.#hasWaited;
+  }
+
+  /** Undefined if the settings of the app could not be read. */
+  get mode(): AppMode | undefined {
+    return this.#mode;
   }
 
   /** What to say when something else ended the process. */

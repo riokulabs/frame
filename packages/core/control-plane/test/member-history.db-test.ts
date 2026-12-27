@@ -152,11 +152,11 @@ test(`${engine}: (S) RFC 38 rule 25: whoever is suspended or was removed gets no
       await reached.promise;
     });
     await Promise.race([holds.promise, other]);
-    const late = give(["owner"], {}, watched);
+    const late = give(["core.owner"], {}, watched);
     await Promise.race([reached.promise, late]);
     await other;
     assert.equal(await late, undefined, state);
-    assert.equal(await give(["owner", "agent"], { name: "Anna" }), undefined, state);
+    assert.equal(await give(["core.owner", "agent"], { name: "Anna" }), undefined, state);
     const { access: _, ...after } = await saved();
     const { access: __, ...rest } = before;
     assert.deepEqual(after, rest, state);

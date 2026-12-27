@@ -58,10 +58,14 @@ test("(S) RFC 47 rule 12: an app that does not say where it runs is in productio
   assert.deepEqual([allowed.event, allowed.values], ["security.allowed", { setting: "signUp" }]);
   assert.deepEqual([status, stderr], [0, ""]);
   // One entry for each of the nine requests, and nothing else, such as a link.
-  const [running, ...entries] = listening(rest).rest.trimEnd().split("\n");
-  assert.equal(running, "helpdesk is running");
+  const lines = listening(rest).rest.trimEnd().split("\n");
   assert.deepEqual(
-    entries.map((line) => JSON.parse(line)).map(({ event, level }) => [event, level]),
+    lines.filter((line) => !line.startsWith("{")),
+    ["helpdesk is running"],
+  );
+  const entries = lines.filter((line) => line.startsWith("{")).map((line) => JSON.parse(line));
+  assert.deepEqual(
+    entries.map(({ event, level }) => [event, level]).filter(([event]) => !/^(?:start|app|stop)\./u.test(event)),
     Array.from({ length: 9 }, () => ["request.unknown_address", "info"]),
   );
   assert.doesNotMatch(stdout, /\.auth|\.try/u);

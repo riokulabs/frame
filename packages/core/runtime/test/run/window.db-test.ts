@@ -1,5 +1,7 @@
 // What the window of a developer hears: what has started, and each request.
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { connect } from "node:net";
 import { test } from "node:test";
 import { ana, joined, known, secret, started, stranger } from "../support/app-with-rest.ts";
 import { get } from "../support/started-app.ts";
@@ -23,11 +25,16 @@ const toldIn = (output: string) => [...output.matchAll(/^told (.*)$/gmu)].map(([
 const typed = "zebrafish-7";
 const files = {
   "routes/all.ts": `import { route } from "@unpublished/sdk";
-    export const hello = route("GET /hello/:name", { from: "anyone", handle: () => ["hi"] });`,
+    export const hello = route("GET /hello/:name", { from: "anyone", handle: () => ["hi"] });
+    export const slow = route("GET /slow", { from: "anyone", async handle() {
+      console.log("slow begins");
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      return ["too late"];
+    } });`,
 };
 
 test("(S) S-103.2: each request is one line with what was asked, by whom and how it went, and no word that was typed", async (t) => {
-  const { port, output, tell, ended, database, workspace } = await started(t, withWindow, {}, files);
+  const { port, output, said, tell, ended, database, workspace } = await started(t, withWindow, {}, files);
   const member = `member:${await joined(database, workspace, ana, "agent")}`;
   const asks = async (line: string, as?: string, given?: object) => {
     const [method = "", path = ""] = line.split(" ");
@@ -47,22 +54,33 @@ test("(S) S-103.2: each request is one line with what was asked, by whom and how
   const { request } = await asks(`GET /${typed}`, ana);
   await asks("GET /api/v1/tickets", stranger);
   await asks("GET /api/v1/tickets");
+  const leaver = connect(port, "127.0.0.1", () =>
+    leaver.write(`GET /slow HTTP/1.1\r\nHost: localhost:${port}\r\nAuthorization: Bearer ${ana}\r\n\r\n`),
+  );
+  await said("slow begins\n");
+  leaver.destroy();
+  await said("GET /slow");
+  const noHttp = connect(port, "127.0.0.1", () => noHttp.write(`${typed}\r\n\r\n`));
+  assert.match(String(await once(noHttp, "data")), /^HTTP\/1\.1 400 /u);
+  await said('"unreadable"');
   tell("SIGTERM");
   await ended;
 
   const told = toldIn(output.stdout).filter(({ event }) => event === "request.ended");
   assert.deepEqual(
-    told.map(({ caller, values: { kind, name, method, status, code, stranger: isStranger } }) => [
-      ...[kind, name, method, status, code, isStranger, caller],
+    told.map(({ caller, values: { kind, name, method, status, code, brokenOff, stranger: isStranger } }) => [
+      ...[kind, name, method, status, code, brokenOff, isStranger, caller],
     ]),
     [
-      ["action", "ticket.create", "POST", 201, undefined, undefined, member],
-      ["record", "ticket", "GET", 200, undefined, undefined, member],
-      ["list", "ticket", "GET", 400, "request.invalid", undefined, member],
-      ["route", "GET /hello/:name", "GET", 200, undefined, undefined, `user:${ana}`],
-      ["no_address", undefined, "GET", 404, "request.unknown_address", undefined, `user:${ana}`],
-      ["plugin", "rest", "GET", 404, "workspace.not_found", undefined, `user:${stranger}`],
-      ["plugin", "rest", "GET", 200, undefined, true, "nobody"],
+      ["action", "ticket.create", "POST", 201, undefined, undefined, undefined, member],
+      ["record", "ticket", "GET", 200, undefined, undefined, undefined, member],
+      ["list", "ticket", "GET", 400, "request.invalid", undefined, undefined, member],
+      ["route", "GET /hello/:name", "GET", 200, undefined, undefined, undefined, `user:${ana}`],
+      ["no_address", undefined, "GET", 404, "request.unknown_address", undefined, undefined, `user:${ana}`],
+      ["plugin", "rest", "GET", 404, "workspace.not_found", undefined, undefined, `user:${stranger}`],
+      ["plugin", "rest", "GET", 200, undefined, undefined, true, "nobody"],
+      ["route", "GET /slow", "GET", undefined, undefined, true, undefined, `user:${ana}`],
+      ["unreadable", undefined, undefined, 400, undefined, undefined, undefined, undefined],
     ],
   );
   assert.equal(told[4].request, request);

@@ -17,7 +17,12 @@ test("in production, an app without a safe secret does not start, and makes none
   ] as const) {
     const all = { ...noServer, ...variables, APP__CORE__ENVIRONMENT: "production" };
     const { status, stdout, stderr } = await run(t, folder, await freePort(), all).ended;
-    assert.deepEqual([status, stdout], [1, ""]);
+    const { time: _time, ...entry } = JSON.parse(stdout); // One entry, and nothing else.
+    assert.equal(status, 1);
+    assert.deepEqual(entry, {
+      ...{ level: "error", event: "run.problem", release: "unknown" },
+      error: { code: "security.unsafe_start", at: "not known" },
+    });
     assert.match(stderr, /security\.unsafe_start/);
     assert.ok(stderr.includes(why), stderr);
     assert.equal(existsSync(join(folder, ".run")), false);

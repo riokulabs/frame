@@ -42,6 +42,42 @@ Code used `data` or another part of what it got after it had ended. Look for a m
 
 So many entries were lost, because whoever reads the log was too slow. `seconds` says since when.
 
+## start.app
+
+The app has started: its name and version, that of the framework, and the mode it runs in. A version that is missing is `none`.
+
+## start.database
+
+Which database the app uses, and in which version. Whose database it is does not stand there.
+
+## start.plugin
+
+A plugin runs. `plugin` in the entry says which one.
+
+## start.sign_up_off
+
+Nobody can sign up by themselves. That is the default.
+
+## start.hook_rests
+
+A hook of the app does not run, because no plugin brings the action that it waits for. `on` is that action.
+
+## app.running
+
+The app answers requests, so many milliseconds after its process began.
+
+## stop.begun
+
+Somebody asked the app to stop. `requests` still run, and get their answers first.
+
+## stop.done
+
+The app has stopped. After an app that was running or waiting, this is always the last entry, unless something else ended the process.
+
+## run.problem
+
+Why the app does not start, or what it left undone at its end. `error` has the code, and standard error the text with what to do.
+
 ## server.listening
 
 The app takes requests, at this port.
@@ -100,7 +136,7 @@ The code of a route still runs 30 seconds after its answer. Look for work that b
 
 ## database.waiting
 
-The app cannot use its database yet, and tries again by itself. Often `fw-dev migrate expand` is missing.
+The app cannot use its database yet, and tries again by itself. Often `fw-dev migrate expand` is missing. It comes again after each minute: `seconds` says since when it waits, and `serverCode` what the server answered, such as `28P01` for a wrong password.
 
 ## database.sign_failed
 
