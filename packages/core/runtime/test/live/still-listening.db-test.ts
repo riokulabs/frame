@@ -6,10 +6,12 @@ import { accountsOf, type Session, stored } from "@unpublished/database";
 import { twoCompanies } from "../run/support/two-companies.ts";
 import { changeOf, listen, listening, messagesOf, type Page, ready, until } from "./support/page.ts";
 
-const routes = `import { id, route } from "@unpublished/sdk";
+const routes = `import { around, id, route } from "@unpublished/sdk";
   export const own = route("GET /live/payments", { handle: ({ data }) => data.payment!.changes() });
   export const some = route("GET /live/large", { handle: ({ data }) => data.payment!.changes({ where: { amount: 7 } }) });
   export const leads = route("GET /live/leads", { roles: ["lead"], runsAs: "sender", handle: ({ data }) => data.payment!.changes() });
+  export const rule = around("/live/ruled", { roles: ["lead"] });
+  export const ruled = route("GET /live/ruled", { runsAs: "sender", handle: ({ data }) => data.payment!.changes() });
   export const named = route("GET /live/of/:project", {
     params: { project: id("project") }, runsAs: "sender", handle: ({ data }) => data.payment!.changes(),
   });`;
@@ -47,6 +49,10 @@ test("(S) S-108.6: whoever signed out, or lost the token, the role, the seat or 
     "a new member since then, with the same sign-in": await page("/live/payments", cookieOf("again")),
     "the role lost": await page("/live/payments", cookieOf("bare")),
     "a role of the route lost, although another one reads": await page("/live/leads", cookieOf("demoted")),
+    "a role of a rule around the route lost, although another one reads": await page(
+      "/live/ruled",
+      cookieOf("demoted"),
+    ),
     "the project in the address lost, although another one reads": await page(`/live/of/${project}`, cookieOf("named")),
   };
   const ben = { cookie: await signIn("ben") };
@@ -55,6 +61,7 @@ test("(S) S-108.6: whoever signed out, or lost the token, the role, the seat or 
     "in another browser of the one who signs out": await page("/live/payments", { cookie: await signIn("out") }),
     "with a token": await page("/live/payments", { token: sound.token }),
     "with a role of the route": await page("/live/leads", ben),
+    "with a role of a rule around the route": await page("/live/ruled", ben),
     "with a project": await page(`/live/of/${project}`, ben),
   };
   const filtered = await page("/live/large", ben);
