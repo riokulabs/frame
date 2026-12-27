@@ -33,6 +33,7 @@ export { keyName } from "./names.ts";
 export { isLinkTableName, isSeveralLinks } from "./several-links.ts";
 export {
   accountTables,
+  changesByCommit,
   directoryTables,
   jobIndexes,
   schedulesByEnd,

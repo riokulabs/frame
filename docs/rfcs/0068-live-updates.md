@@ -65,11 +65,11 @@ In NestJS this is `@Sse()` with an `Observable`. The developer emits an event wh
 
 ### How a server hears of a change
 
-14. Once a second, a server looks what was saved in the companies to which somebody listens there: one question for each database, however many listen. If nobody listens, it asks nothing.
-15. It reads `sys_change`, by the index over company and commit. There is no new table and no new index, and a save writes nothing more.
+14. Once a second, a server looks what was saved in the companies to which somebody listens there: one question for each database, however many listen, and more only when much was saved. If nobody listens, it asks nothing.
+15. It reads `sys_change`, by the index over company and commit. There is no new table and no new index, and a save writes nothing more. The question goes over the connection beside the pool (RFC 30 rule 34), so no request waits for it.
 16. By the clock of the app, each look goes back 10 seconds in the time of the commit's ID, and every 15 seconds one goes back 90 seconds. It starts from the last look that succeeded. A change that was told already is not told again. An action has 5 seconds for all its tries (RFC 23 rule 10), so a slow one is seen late and not lost.
-17. If nobody listened in a company before, one look is taken when the first stream begins there, before its question of rule 33. What it finds counts as told: the page reads it after `ready`.
-18. A look reads 1,000 rows in one statement, and goes on until it has all.
+17. If nobody listened in a company before, one look is taken when the first stream begins there, before its question of rule 33. What it finds counts as told: the page reads it after `ready`. A save that was still open at that moment is told later, although its ID is older.
+18. A look reads 1,000 rows in one statement, and goes on until it has all. The first statement asks for all companies. If it gives 1,000 rows, the next ones ask for a tenth of the companies, and for 10 at least: MariaDB sorts for each statement everything that it finds. The time at which the action began only picks the months, with an hour of room, because the ID of the commit is made a little later.
 19. What a look gives stays in the server: company, collection, record, kind and the names of the changed fields. It goes only to the streams of the same company.
 
 ### Who hears of it
@@ -135,7 +135,8 @@ interface Changes {
 ```text
 packages/core/
   contracts/src/live/          Changes
-  data/src/live/               changed-records.ts (rules 15 to 19)   heard-by.ts (rules 20 to 22)
+  database/src/live/           live.ts (rules 15, 18 and 19)
+  data/src/live/               heard-by.ts (rules 20 to 22)
   runtime/src/live/            watcher.ts (14, 16, 17)   listener.ts (27 to 37, 41)   messages.ts (7 to 13)
 ```
 
@@ -186,3 +187,7 @@ Two servers, both databases, two companies.
 ## Left out
 
 Several collections in one stream, open routes, REST, a client for the browser, going on after a gap, webhooks, and who else is looking at a page.
+
+## Changes
+
+- 2026-12-26, rules 14, 15, 17 and 18, and the files: the question of a look stands in `database`, because a session of `data` belongs to one company. It asks for fewer companies at once when much was saved: 99,000 rows of 100 companies took 4.6 seconds on MariaDB, and take 1.4 with 10 at a time.

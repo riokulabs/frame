@@ -24,7 +24,7 @@ export async function listOf(pool: Pool, control: Pool | undefined, engine: Engi
     }
     return undefined;
   }
-  const looked = await lookAtControl({ pool, engine }, { pool: control, engine });
+  const looked = await lookAtControl({ pool, engine }, { pool: control, engine }, onServer);
   if ("problem" in looked) {
     throw stop(looked.problem);
   }
