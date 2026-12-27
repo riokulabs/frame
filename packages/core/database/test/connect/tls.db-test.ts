@@ -112,8 +112,4 @@ for (const engine of engines) {
     );
     await refused({ ...options, ...plain, tls: { ca } }, "no encryption");
   });
-
-  // The driver for MariaDB cannot do this yet: the error of the encryption ends the process (its report 372).
-  if (engine === "postgres") {
-  }
 }

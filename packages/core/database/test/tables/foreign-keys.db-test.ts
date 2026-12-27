@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Field, Ref } from "@unpublished/schema";
-import type { Engine } from "../../src/connect/connect.ts";
 import { app, collection, csat } from "../fixtures/helpdesk-model.ts";
 import { engines } from "../support/empty-database.ts";
 import { acme, birch, idOf, makeDesk } from "../support/tables.ts";
@@ -68,7 +67,4 @@ for (const engine of engines) {
     await fill(desk);
     await checkLinks(desk);
   });
-}
-
-if (engines.includes("mariadb" satisfies Engine)) {
 }

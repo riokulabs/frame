@@ -144,9 +144,6 @@ for (const engine of engines) {
     );
   });
 
-  if (engine === "mariadb") {
-  }
-
   test(`${engine}: RFC 21 rule 27: a record of another workspace is never found, also when a link leads there`, async (t) => {
     const row = (name: Name, number: number, to: Row["links"] = {}): Row => ({
       ...{ id: idOf(name, number), links: to },

@@ -101,6 +101,3 @@ for (const engine of engines) {
     assert.deepEqual(seen, ["saving", "1 votes"]);
   });
 }
-
-if (engines.includes("postgres")) {
-}

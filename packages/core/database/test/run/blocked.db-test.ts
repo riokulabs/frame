@@ -72,7 +72,4 @@ for (const engine of engines) {
       assert.deepEqual(await everything(database), await everything(whole));
     });
   });
-
-  if (engine === "postgres") {
-  }
 }

@@ -4,6 +4,7 @@ import { type TestContext, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { type DatabaseOptions, type Engine, openPool } from "../../src/connect/connect.ts";
 import { expand } from "../../src/run/run.ts";
+import { DatabaseError } from "../../src/transaction/transaction.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
@@ -11,6 +12,7 @@ import { historyOf } from "../support/history.ts";
 import { idOf } from "../support/tables.ts";
 import { askServer } from "../support/tables-on-server.ts";
 
+const splitTables = ["sys_commit", "sys_change", "sys_change_values", "sys_change_large"];
 const [acme, one] = ["a", "1"].map((last) => `019b0000-0000-7000-8000-00000000000${last}`);
 const utc = (date: Date) => date.toISOString().slice(0, 10);
 /** The first day of a month, so many months from now. */
@@ -78,6 +80,28 @@ for (const engine of engines) {
     }
     const { [partOf(month(0))]: first, [partOf(month(1))]: second } = await rowsIn(database, "sys_change_large");
     assert.deepEqual([first, second], [1, 1]);
+  });
+
+  test(`${engine}: (S) the procedure takes only a month of ours, and changes nothing otherwise`, async (t) => {
+    const database = await madeDatabase(t, engine);
+    const today = utc(new Date());
+    const wrong = [
+      ...["CALL sys_add_month(NULL, CURRENT_DATE)", "CALL sys_add_month('sys_commit', NULL)"],
+      ...["ticket", "sys_member", "sys_commit_rest", "SYS_COMMIT", "sys_commit ", "sys_commit; DROP TABLE ticket"].map(
+        (table) => add(table, today),
+      ),
+      ...[month(14), "1500-01-01", "0001-01-01", "9999-12-01", "ALL", "rest", ""].map((day) => add("sys_commit", day)),
+      ...(engine === "postgres"
+        ? ["-infinity", "infinity", `${month(0)} BC`].map((day) => add("sys_commit", day))
+        : []),
+    ];
+    const everything = async () => Promise.all(splitTables.map((table) => rowsIn(database, table)));
+    const before = await everything();
+    for (const call of wrong) {
+      await assert.rejects(askServer(database, call), DatabaseError, call);
+    }
+    assert.deepEqual(await everything(), before);
+    await askServer(database, "SELECT COUNT(*) AS n FROM ticket");
   });
 
   test(`${engine}: each month is made at the first try while eight connections save without a pause`, async (t) => {

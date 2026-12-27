@@ -70,10 +70,3 @@ for (const engine of engines) {
     assert.equal(order.length, 2);
   });
 }
-
-// MariaDB has the encoding at each table and connection, so there is nothing to refuse.
-if (engines.includes("postgres")) {
-}
-
-if (engines.includes("mariadb")) {
-}

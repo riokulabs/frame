@@ -9,6 +9,7 @@ import { emptyDatabase, engines } from "../support/empty-database.ts";
 
 const ana = "ana@example.com";
 const signUp = (address: string) => ({ kind: "sign-up", address }) as const;
+const newPassword = (address: string) => ({ kind: "new-password", address }) as const;
 /** As long as a real one, 43 characters. */
 const secretOf = (name: string) => name.padEnd(43, "x");
 const [one, two] = [secretOf("one"), secretOf("two")];
@@ -116,6 +117,27 @@ for (const engine of engines) {
     // Asking again gives a whole week, and not what was left.
     await accounts.putLink(signUp(ana), secretOf("three"));
     assert.deepEqual(await hoursLeft("sys_link"), [168]);
+  });
+
+  test(`${engine}: RFC 51 rule 16: a link for a new password counts for an hour, beside one to sign up`, async (t) => {
+    const { accounts, ask, end } = await prepare(t, engine);
+    await accounts.putLink(newPassword(ana), one);
+    await accounts.putLink(signUp(ana), two);
+    const seconds =
+      engine === "postgres"
+        ? "EXTRACT(EPOCH FROM ends_at - now())"
+        : "TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(3), ends_at)";
+    const left = (await ask(`SELECT ${seconds} AS s FROM sys_link ORDER BY kind`)).map(({ s }) => Number(s));
+    assert.deepEqual(
+      left.map((s) => Math.round(s / 60)),
+      [60, 168 * 60],
+    );
+    assert.deepEqual(await accounts.findLink(one), newPassword(ana));
+    assert.deepEqual(await accounts.useLink(one), newPassword(ana));
+    assert.deepEqual(await accounts.findLink(two), signUp(ana));
+    await accounts.putLink(newPassword(ana), one);
+    await end("sys_link", -1);
+    assert.deepEqual([await accounts.findLink(one), await accounts.useLink(one)], [undefined, undefined]);
   });
 
   test(`${engine}: RFC 51 rules 17 and 18: all sign-ins of one user go, and a locked hash stays as it is`, async (t) => {
