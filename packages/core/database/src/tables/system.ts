@@ -70,6 +70,9 @@ export function savingTables(engine: Engine): Table[] {
     byMonth("sys_change_large", ["record", "field", "digest", "month"], [], {
       ...{ record: id, field: name, digest, month: { form: "date", type: "date" }, value: json },
     }),
+    // Which month of each of these four was emptied last, and when, so that one goes in a night, however many servers run. It has
+    // four rows at most. The app only reads it: the procedure that empties a month writes here.
+    shared("sys_emptied", ["split"], [], { split: name, month: { form: "date", type: "date" }, at }),
     table("sys_made", ["record"], [["at", "record"]], {
       ...{ record: id, collection: name, at, caller: name, hash: digest, form: whole },
     }),
