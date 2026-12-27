@@ -20,7 +20,7 @@ test("(S) the key goes to no other host if the collector leads there, and nothin
     response.end();
   });
   const collector = await serverWith(t, (incoming, response) => {
-    reached.push(String(incoming.headers["api-key"]));
+    reached.push(`${incoming.headers["api-key"]}, ${incoming.headers["content-type"]}`);
     response.writeHead(307, { location: `${other}/v1/metrics` }).end("the-key");
   });
   const printed: string[] = [];
@@ -42,6 +42,6 @@ test("(S) the key goes to no other host if the collector leads there, and nothin
   });
   telemetry.number("http.server.request.duration", 0.2, {});
   await telemetry.close(5_000);
-  assert.deepEqual(reached, ["the-key"]);
+  assert.deepEqual(reached, ["the-key, application/x-protobuf"]);
   assert.equal(printed.join("").includes("the-key"), false);
 });

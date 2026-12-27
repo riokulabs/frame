@@ -1,7 +1,7 @@
 // Sends the numbers of an app by OpenTelemetry. This package alone knows it: the framework only hands over what it has measured.
 import { randomUUID } from "node:crypto";
 import type { Histogram } from "@opentelemetry/api";
-import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
+import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
 import { detectResources, envDetector, resourceFromAttributes } from "@opentelemetry/resources";
 import { AggregationType, MeterProvider, PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import type { NumberName, OpenTelemetry } from "@unpublished/telemetry";
