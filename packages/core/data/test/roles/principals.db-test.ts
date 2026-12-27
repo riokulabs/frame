@@ -91,12 +91,12 @@ once(`${engine}: (S) RFC 38 rules 5 and 8: a role counts only in the workspace w
   const { database, roles, member } = await open(t);
   await database.transaction(acme, (session) => addMember(session, ana, { user }, "agent"));
   await database.transaction(birch, async (session) => {
-    await addMember(session, anaInBirch, { user }, "owner");
+    await addMember(session, anaInBirch, { user }, "core.owner");
     // The same ID as in Acme, which nothing forbids.
     await addMember(session, ana, { user: otherUser }, "lead");
   });
   assert.deepEqual([await roles(ana), await roles(ana, birch)], [has(ana, "agent"), has(ana, "lead")]);
-  assert.deepEqual([await roles(anaInBirch), await roles(anaInBirch, birch)], [[], has(anaInBirch, "owner")]);
+  assert.deepEqual([await roles(anaInBirch), await roles(anaInBirch, birch)], [[], has(anaInBirch, "core.owner")]);
   assert.deepEqual([await member(user), await member(user, birch)], [ana, anaInBirch]);
   assert.deepEqual([await member(otherUser), await member(otherUser, birch)], [undefined, ana]);
 });

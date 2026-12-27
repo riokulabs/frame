@@ -1,6 +1,6 @@
 // `member add`: lets somebody in, and in development also makes members for trying out an app (RFC 38 rules 25, 27 and 29,
 // RFC 50 rule 5).
-import type { Settings } from "@unpublished/contracts";
+import { ownerRole, type Settings } from "@unpublished/contracts";
 import { addOrGiveRoles, MemberError, UnknownPlacementError, userOf, WorkspaceError } from "@unpublished/control-plane";
 import {
   accountsOf,
@@ -31,7 +31,7 @@ type Added = {
   added?: boolean;
   /** Only for whoever was a member before: the roles that they lacked and have now. */
   given?: string[];
-  /** Only in production: `owner` is the only role that they have now. */
+  /** Only in production: `core.owner` is the only role that they have now. */
   isOwnerAlone?: true;
 };
 interface Wanted {
@@ -68,7 +68,7 @@ const needsAddress = ({ because = "environment" }: Mode): CliProblem => ({
 function wantedIn({ roles, name, address, workspace }: Readonly<Record<string, unknown>>): Wanted | CliProblem {
   const names = String(roles).split(",");
   if (names.includes("")) {
-    const fix = 'write the names of roles with a comma between two, such as "--roles=owner,agent".';
+    const fix = 'write the names of roles with a comma between two, such as "--roles=core.owner,agent".';
     return invalid("roles", "has a comma without a name before or after it.", fix);
   }
   const [nameField] = coreMember.fields;
@@ -177,7 +177,7 @@ async function addTo(
     const about = {
       ...(address !== undefined && { added: outcome.added }),
       ...(!outcome.added && { given: [...outcome.given] }),
-      ...(mode.mode === "production" && outcome.held.join() === "owner" && { isOwnerAlone: true as const }),
+      ...(mode.mode === "production" && outcome.held.join() === ownerRole && { isOwnerAlone: true as const }),
     };
     return { ok: true, result: { member: `member:${outcome.member}`, ...about }, problems: [] };
   } finally {
@@ -187,7 +187,7 @@ async function addTo(
 
 function problemOf(error: unknown, known: readonly string[]): CliProblem {
   if (error instanceof MemberError && error.role !== undefined) {
-    const names = ["owner", ...known.filter((role) => role !== "public")];
+    const names = [ownerRole, ...known.filter((role) => role !== "public")];
     return {
       code: error.code,
       where: ["command line: --roles"],
@@ -222,7 +222,7 @@ const aboutGiven = (given: readonly string[]) =>
     ? "This person was a member already, with these roles. Nothing has changed."
     : `This person was a member already. Now they also have: ${given.map(quoted).join(", ")}. Their name is as before.`;
 const ownerAlone =
-  'An owner decides what the others may do, and opens no record. If this person also works with the app, run this again with a role for that, such as "--roles=owner,agent".';
+  'An owner decides what the others may do, and opens no record. If this person also works with the app, run this again with a role for that, such as "--roles=core.owner,agent".';
 
 export const memberAdd: Command<Added> = {
   name: "member add",
@@ -237,7 +237,7 @@ export const memberAdd: Command<Added> = {
   options: {
     roles: {
       ...{ type: "string", needed: true },
-      help: "The names of its roles, with a comma between two, such as owner,agent",
+      help: "The names of its roles, with a comma between two, such as core.owner,agent",
     },
     address: { type: "string", help: "The address with which this person has signed up" },
     name: { type: "string", help: "How the member is called" },

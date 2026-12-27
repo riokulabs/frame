@@ -83,17 +83,26 @@ export async function startAnywhere(
     }
   }
 }
+/** What an app in production wrote: the entries of its log, without their time, and the text beside them. */
+export function partsOf(stdout: string) {
+  const lines = stdout.split("\n");
+  const entries = lines.filter((line) => line.startsWith("{")).map((line) => JSON.parse(line));
+  return {
+    entries: entries.map(({ time: _, ...entry }) => entry),
+    text: lines.filter((line) => !line.startsWith("{")).join("\n"),
+  };
+}
 /** What it gives for an app that ran and was stopped. */
 export const running = { code: 0, stdout: "survey started\nhelpdesk is running\n", stderr: "" };
-/** In production. The entry of the log that it listens comes first, and is looked at here. */
+/** In production. The log stands in the output too: that the app listens is looked at here, and gives its text alone. */
 export async function startOnServer(
   app: string,
   variables: Readonly<Record<string, string>>,
   whileRunning?: () => void | Promise<void>,
 ) {
   const { port, stdout, ...rest } = await startAnywhere(app, { ...production, ...variables }, whileRunning);
-  const [entry = "", ...lines] = stdout.split("\n");
-  const { event, values } = JSON.parse(entry);
+  const { entries, text } = partsOf(stdout);
+  const { event, values } = entries.find((entry) => entry.event === "server.listening") ?? {};
   assert.deepEqual([event, values], ["server.listening", { port: Number(port) }]);
-  return { ...rest, stdout: lines.join("\n") };
+  return { ...rest, stdout: text };
 }

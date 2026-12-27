@@ -110,7 +110,7 @@ HTTP/1.1 200 OK
 27. With the scope `read`, every action gives `auth.missing_scope`, whatever it changes. A dry run and an action that another one calls do too. Questions work.
 28. Only a member who asks in person can make, replace or stop a token: RFC 38 rule 12 holds for these three actions as it does for roles. So a token, an agent, an account for a service and a job get `access.person_only`. No code of an app or a plugin takes part in these actions (RFC 38 rule 11). This comes before rule 27, because more scope would not help.
 29. `core.token.create` needs the right of this name, `core.token.create`. Making and replacing need the proof of RFC 38 rule 13, `auth.step_up_required`. Stopping does not. Replacing needs no right, and stopping none for a token of one's own, so step 2 of RFC 23 asks for none there, and rule 21 is tested once the token was read. The ID of a token names no collection, so step 5 of RFC 23 does not look it up. `allow("core.token.replace")` gives `access.invalid_rule`: it would promise something that does not exist.
-30. `owner` (RFC 38 rule 9) also has `core.token.create`, `core.token.list` and `core.token.stop`. _Changed by [RFC 71](./0071-forms-in-code.md) rule 33._
+30. `core.owner` (RFC 38 rule 9) also has `core.token.create`, `core.token.list` and `core.token.stop`.
 
 ### Its history
 

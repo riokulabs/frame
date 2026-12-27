@@ -32,7 +32,7 @@ import { makeFetch, type RequestFrom } from "./fetch.ts";
 import { type ListenProblem, listen } from "./listen.ts";
 import { type AppListener, makeListener } from "./listener.ts";
 import { makeHasAddress } from "./own-address.ts";
-import { type BrokenOff, type RunningRequest, RunningRequests } from "./running-requests.ts";
+import { type BrokenOff, newRequestNumber, type RunningRequest, RunningRequests } from "./running-requests.ts";
 import { type How, makeStop, stopLimits } from "./stop.ts";
 
 /** For the log. `error` may hold anything, so only its code and its places may be shown. */
@@ -111,6 +111,11 @@ export interface ServerOptions<Asker>
   readonly mayStream?: () => boolean;
   /** Runs everything for one request, from its checks to its answer. `signal` is aborted when nobody waits any more. */
   readonly around?: (request: AroundRequest, run: () => Promise<void>) => Promise<void>;
+  /**
+   * For the developer: a connection brought something that is no HTTP, and got this status. `number` is its own, like that of
+   * a request. No other function hears of it.
+   */
+  readonly onUnreadable?: ((entry: { readonly number: string; readonly status: number }) => void) | undefined;
   /** For tests. */
   readonly limits?: Partial<typeof defaults>;
 }
@@ -346,6 +351,8 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
         },
         onConnection: (socket) => sockets.add(socket.once("close", () => sockets.delete(socket))),
         onError: (error) => report({ event: "system.unexpected", error }),
+        onUnreadable:
+          options.onUnreadable && ((status) => options.onUnreadable?.({ number: newRequestNumber(), status })),
       });
       if (!listening.ok) {
         return listening.problem;

@@ -10,6 +10,8 @@ const module = fileURLToPath(new URL("./dev-in-child.js", import.meta.url));
 
 /** Milliseconds. An app that has not closed its port by then hangs. */
 const longestClosing = 3_000;
+/** The same for the port of the debugger. An app that stands still at a breakpoint does not answer. */
+const longestDebuggerClosing = 500;
 
 /** How far it got: only the port is missing, a plugin could not start beside the old app, or it has ended. */
 export type Readiness = "ready" | "needs place" | "ended";
@@ -38,6 +40,7 @@ export class AppProcess {
   readonly #child: ReturnType<typeof spawnApp>;
   readonly #ready = Promise.withResolvers<Readiness>();
   readonly #closed = Promise.withResolvers<void>();
+  readonly #debuggerClosed = Promise.withResolvers<void>();
   readonly #running = Promise.withResolvers<boolean>();
   readonly #timers: NodeJS.Timeout[] = [];
   #isAsked = false;
@@ -50,6 +53,7 @@ export class AppProcess {
       "dev.ready": () => this.#ready.resolve("ready"),
       "dev.needs_place": () => this.#ready.resolve("needs place"),
       "dev.closed": () => this.#closed.resolve(),
+      "dev.debugger_closed": () => this.#debuggerClosed.resolve(),
       "dev.waits": onWait,
       "app.running": () => this.#running.resolve(true),
     };
@@ -81,6 +85,21 @@ export class AppProcess {
   /** From now on it takes jobs. */
   work(): void {
     this.#tell({ mayWork: true });
+  }
+
+  /** So that the next app can have the port of the debugger from its first line on. */
+  async closeDebugger(): Promise<void> {
+    this.#tell({ debugger: "close" });
+    await Promise.race([
+      this.#debuggerClosed.promise,
+      this.ended,
+      pause(longestDebuggerClosing, undefined, { ref: false }),
+    ]);
+  }
+
+  /** The next app has ended in vain, so this one is the one to look into again. */
+  openDebugger(): void {
+    this.#tell({ debugger: "open" });
   }
 
   /** Stops it. Fulfilled once its port is free, although it still answers what has begun. */

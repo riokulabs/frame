@@ -35,7 +35,7 @@ function deskOf({ says = { ok: true, changed: true }, more, ...options }: DeskOp
     there: [record(there), record(hidden)],
     holds: ({ id }) => id === there,
     ...options,
-    more: { roles: { change, isKnown: (role) => ["agent", "owner"].includes(role) }, ...more },
+    more: { roles: { change, isKnown: (role) => ["agent", "core.owner"].includes(role) }, ...more },
   });
   return { ...app, calls, saves };
 }
@@ -124,20 +124,22 @@ test("RFC 38 rule 2: no role that the app does not have, `public` or that of a p
       await asked(app, give, { member: there, role }, { cause: "command" }),
       answer("input.invalid", "The input does not fit the action.", {
         fields: ["role"],
-        faults: [{ field: "role", expected: "the name of a role of this app, or owner" }],
+        faults: [{ field: "role", expected: "the name of a role of this app, or core.owner" }],
       }),
     );
   }
   nothingBegan(app);
   assert.deepEqual(await asked(app, take, { member: there, role: "former" }), changed(true));
-  assert.deepEqual(await asked(app, give, { member: there, role: "owner" }, { cause: "command" }), changed(true));
+  assert.deepEqual(await asked(app, give, { member: there, role: "core.owner" }, { cause: "command" }), changed(true));
 });
 
 test("a member who is not there is the same as a hidden one, and without the right nobody hears of either", async () => {
   // One of another workspace is not there either: `data` asks in this one alone.
   const app = deskOf();
   const cause = "command";
-  const notFound = answer("data.not_found", "There is no such record: member.", { fields: ["member"] });
+  const notFound = answer("data.not_found", "There is no such record, or you may not see it: member.", {
+    fields: ["member"],
+  });
   for (const action of [give, take]) {
     for (const id of [gone, hidden]) {
       assert.deepEqual(await asked(app, action, { member: id, role: "agent" }, { cause }), notFound);

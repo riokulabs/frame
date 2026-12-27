@@ -93,7 +93,7 @@ once(
     }
     const expected = {
       code: "data.not_found",
-      message: "There is no such record.",
+      message: "There is no such record, or you may not see it.",
       fields: ["devices"],
       current: undefined,
     };

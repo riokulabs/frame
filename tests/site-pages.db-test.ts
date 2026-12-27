@@ -33,7 +33,13 @@ test(`${engine}: the code of each page works`, { timeout: 120_000 }, async (t) =
       ]);
     }),
   );
-  for (const page of ["core/jobs.md", "reference/sdk/job.md", "working/tests.md", "working/errors.md"]) {
+  for (const page of [
+    "core/jobs.md",
+    "reference/sdk/job.md",
+    "working/tests.md",
+    "working/errors.md",
+    "programs/rest.md",
+  ]) {
     await t.test(page, () => runPage(app, page));
   }
   await t.test("introduction.md", async () => {

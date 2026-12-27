@@ -44,7 +44,7 @@ test("(S) no text of an error is in an answer or in the window, and nothing from
 
 // It takes 5 seconds: whoever sends the requests has to learn first that the app stops (RFC 36 rule 37).
 test("told to stop while a request runs, it says so, the answer arrives, and the port is free", async (t) => {
-  const { send, member, rows, said, tell, ended, port } = await restInProduction(t);
+  const { send, member, rows, said, tell, ended, port, output } = await restInProduction(t);
   const answer = send("POST", "/api/v1/tickets/linger", { as: ana });
   await said("waiting\n");
   tell("SIGTERM");
@@ -57,4 +57,22 @@ test("told to stop while a request runs, it says so, the answer arrives, and the
   assert.deepEqual((await rows()).tickets, [{ name: "Slow", by: member }]);
   assert.equal((await ended).status, 0);
   assert.equal(await connected("127.0.0.1", port), "ECONNREFUSED");
+  const lines = output.stdout.split("\n").filter((line) => line.startsWith("{"));
+  const entries = lines.map((line) => {
+    const { event, plugin, values = {} } = JSON.parse(line);
+    const { milliseconds: _, ...same } = values; // The time that the start took.
+    return [event, ...(plugin === undefined ? [] : [plugin]), ...Object.values(same)];
+  });
+  const version = /"engine":"postgres","version":"([\d.]+)"/u.exec(output.stdout)?.[1];
+  assert.deepEqual(entries, [
+    ["server.listening", port],
+    ["start.app", "helpdesk", "2027.1.3", "0.0.0", "production"],
+    ["start.database", "postgres", version],
+    ["start.plugin", "rest", "0.0.0"],
+    ["start.plugin", "spy", "none"],
+    ["start.sign_up_off", "core.signUp"],
+    ["app.running"],
+    ["stop.begun", 1],
+    ["stop.done"],
+  ]);
 });
