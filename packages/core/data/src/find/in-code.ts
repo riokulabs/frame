@@ -11,7 +11,7 @@ import {
   type Unavailable,
 } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
-import { comparedIn, entriesOf, type Model, nameIn, placeIn } from "@unpublished/schema";
+import { collectionIn, comparedIn, entriesOf, type Model, nameIn, placeIn } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import { longIncludeOf } from "./include-in-code.ts";
 import { most } from "./limits.ts";
@@ -19,6 +19,7 @@ import { type Place, prepare } from "./make-finder.ts";
 import { keysOfProcess, type MarkKey, markedPage } from "./mark.ts";
 import { orderMark } from "./order.ts";
 import type { ReadQuestion } from "./read-question.ts";
+import { linkNames } from "./several-links.ts";
 import { longWhereOf, whereOf } from "./where-of-values.ts";
 
 export interface InCode extends Place {
@@ -51,8 +52,11 @@ export function findingIn({
   ...place
 }: InCode): Finding {
   // A workspace has no setting for its zone yet.
-  const prepared = (question: object, certain: boolean, sum?: string) =>
-    prepare(place, { ...question, from }, { bearers, now, zone: "UTC", certain, ...(sum !== undefined && { sum }) });
+  const prepared = (
+    question: object,
+    certain: boolean,
+    more: { readonly sum?: string; readonly several?: "ids" } = {},
+  ) => prepare(place, { ...question, from }, { bearers, now, zone: "UTC", certain, ...more });
   /** Only without an argument, or with one that says so: a filter that was forgotten must not mean everything. */
   const whereIn = (which: readonly unknown[]): object | undefined =>
     which.length === 0 || Everything.is(which[0]) ? undefined : whereOf(place.model, from, which[0]);
@@ -66,7 +70,7 @@ export function findingIn({
     };
     const keys = markKeys.length > 0 ? markKeys : await keysOfProcess();
     const page = await markedPage(keys, about, (mark) => inSession((session) => list(session, mark)));
-    return { ...page, records: page.records.map((record) => forCode(record, asked.include, saw)) };
+    return { ...page, records: page.records.map((record) => forCode(place.model, asked, record, saw)) };
   };
   const longInclude = (given: object) =>
     Object.hasOwn(given, "include") && {
@@ -74,8 +78,8 @@ export function findingIn({
     };
   const first = async (values: RecordValues, certain: boolean, more: object = {}) => {
     const question = { where: whereOf(place.model, from, values), sort: ["id"], limit: 1, ...more };
-    const { asked, list } = prepared(question, certain);
-    return { record: (await inSession(list)).records[0], include: asked.include };
+    const { asked, list } = prepared(question, certain, { several: "ids" });
+    return { record: (await inSession(list)).records[0], asked };
   };
   const find: Finding["find"] = async (question, options) => {
     if (entriesOf(question) === undefined) {
@@ -93,8 +97,8 @@ export function findingIn({
     each: eachOf(find),
     async findOne(values, options) {
       const certain = isCertain(options, ["include"]);
-      const { record, include } = await first(values, certain, { ...(options && longInclude(options)) });
-      return record && forCode(record, include, saw);
+      const { record, asked } = await first(values, certain, { ...(options && longInclude(options)) });
+      return record && forCode(place.model, asked, record, saw, true);
     },
     exists: async (values) => (await first(values, true, { select: [] })).record !== undefined,
     async count(...which) {
@@ -115,7 +119,9 @@ export function findingIn({
         currency === undefined ? undefined : currencyIs(place.model, from, field, currency),
       ];
       const asked = conditions.filter((one) => one !== undefined);
-      const sum = await inSession(prepared(asked.length === 0 ? {} : { where: { and: asked } }, certain, field).sum);
+      const sum = await inSession(
+        prepared(asked.length === 0 ? {} : { where: { and: asked } }, certain, { sum: field }).sum,
+      );
       return currency === undefined || typeof sum === "string" ? sum : (sum[0] ?? { amount: "0.0000", currency });
     },
   };
@@ -139,14 +145,14 @@ export async function oneWith(
     include: longIncludeOf(place.model, from, asked.include),
     limit: 1,
   };
-  const { asked: read, list } = prepare(place, question, { bearers, now, zone: "UTC" });
+  const { asked: read, list } = prepare(place, question, { bearers, now, zone: "UTC", several: "ids" });
   const [record] = (await list(session, undefined, [id])).records;
-  return record && forCode(record, read.include, saw);
+  return record && forCode(place.model, read, record, saw, true);
 }
 
 /**
  * Reads the question at once, and refuses what `find` refuses. What it gives finds those among some records that fit, each
- * with what may be read of `select` and the names of the rest under `restricted`.
+ * with what may be read of `select` and the names of the rest under `restricted`. Several links are never looked up for it.
  */
 export function amongThese(
   { from, bearers, now, ...place }: Omit<InCode, "asker" | "workspaceId" | "markKeys" | "saw" | "inSession">,
@@ -157,7 +163,7 @@ export function amongThese(
     ...{ from, select, limit: most.limit },
     ...(where !== undefined && { where: longWhereOf(place.model, from, where) }),
   };
-  const { list } = prepare(place, question, { bearers, now, zone: "UTC" });
+  const { list } = prepare(place, question, { bearers, now, zone: "UTC", several: "rights" });
   return async (session, ids) => (await list(session, undefined, ids)).records;
 }
 
@@ -228,12 +234,18 @@ function noneUndefined(given: unknown): void {
 }
 
 /** One record, and those that its relations brought along: each hides its fields from code that reads them by name. */
-function forCode(record: FoundRecord, include: ReadQuestion["include"], saw: NonNullable<InCode["saw"]>): FoundRecord {
+function forCode(
+  model: Model,
+  { collection, include }: Pick<ReadQuestion, "collection" | "include">,
+  record: FoundRecord,
+  saw: NonNullable<InCode["saw"]>,
+  isOne = false,
+): FoundRecord {
   saw(record.id, Number(record.version));
   const own = { ...record };
   for (const { name, question } of include) {
     const value = record[name];
-    const each = (one: FoundRecord) => forCode(one, question.include, saw);
+    const each = (one: FoundRecord) => forCode(model, question, one, saw);
     if (typeof value === "object" && value !== null && !Array.isArray(value)) {
       const brought = value as FoundRecord | Pick<Page, "records" | "more"> | Unavailable;
       // A list has no ID, and neither has one that is unavailable.
@@ -244,7 +256,22 @@ function forCode(record: FoundRecord, include: ReadQuestion["include"], saw: Non
       }
     }
   }
-  return withHidden(own, record.restricted ?? []);
+  const names = isOne ? [] : linkNames(collectionIn(model, collection));
+  const leftOut = names.filter((name) => !include.some((one) => one.name === name));
+  return withHidden(withoutLinks(own, leftOut), record.restricted ?? []);
+}
+
+/** A record of several has no IDs of links. Without an error, code would take that for a record without links. */
+function withoutLinks<T extends object>(record: T, fields: readonly string[]): T {
+  for (const field of fields) {
+    Object.defineProperty(record, field, {
+      enumerable: false,
+      get() {
+        throw new TypeError(`${field} holds several links. Name it under "include" to get what it points to.`);
+      },
+    });
+  }
+  return record;
 }
 
 export const hidden = (fields: readonly string[]) =>

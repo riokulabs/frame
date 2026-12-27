@@ -1,5 +1,5 @@
 // The collections of an app and their fields as a text for TypeScript (RFC 46 rules 6, 7 and 15 to 21).
-import { collectionIn, relationsOf } from "./conditions/conditions.ts";
+import { type AnyCollection, collectionIn, includableIn } from "./conditions/conditions.ts";
 import type { Collection, Field, Model } from "./model.ts";
 
 /** What every record has. Nobody gives it. */
@@ -76,8 +76,8 @@ function entryOf(collection: Collection, model: Model): string {
 }
 
 /** Where each relation leads. In a list, there can be several records. */
-function linksOf(collection: Parameters<typeof relationsOf>[1], model: Model): string {
-  const lines = relationsOf(model, collection).map(({ name, collection: target, isSingle }) => {
+function linksOf(collection: AnyCollection, model: Model): string {
+  const lines = includableIn(model, collection).map(({ name, collection: target, isSingle }) => {
     const to = literal(collectionIn(model, target).name);
     return `readonly ${literal(name)}: ${isSingle ? to : `readonly [${to}]`};`;
   });
