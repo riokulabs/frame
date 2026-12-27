@@ -34,6 +34,8 @@ const own: ReadonlyMap<string, readonly Right[]> = new Map([
   // Which release is the newest. Nobody forgets one of them.
   ["sys_plan", [read, add]],
   ["sys_plan_now", [read, add, change]],
+  // Whoever could write here could have a whole year of the history emptied at once.
+  ["sys_emptied", [read]],
   // Rule 53. Whoever could write here could say that a migration had run.
   ["sys_migration", [read]],
   ["sys_migration_lease", [read]],

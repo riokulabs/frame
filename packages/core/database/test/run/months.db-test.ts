@@ -52,6 +52,8 @@ const monthsWithRows = async (database: DatabaseOptions, table: string): Promise
     .filter(([, count]) => count > 0)
     .map(([part]) => part)
     .toSorted();
+/** What the server itself said. */
+const codeOfCause = (error: unknown) => (error instanceof DatabaseError ? error.cause?.code : String(error));
 const commit = (id: string | undefined, at: string) =>
   `INSERT INTO sys_commit (workspace_id, id, at, action, cause, parts, events, form)
    VALUES ('${acme}', '${id}', '${at}', 'ticket.create', 'request', '[]', '[]', 1)`;
@@ -140,6 +142,38 @@ for (const engine of engines) {
     // The last one is not there, and counts as empty.
     await askServer(database, empty("sys_commit", old), empty("sys_commit", month(-60)));
     assert.deepEqual(await kept(), [idOf(2), idOf(3)]);
+  });
+
+  test(`${engine}: (S) S-049 one month of a table goes in a night, so a wrong setting does not take a year at once`, async (t) => {
+    const database = await madeDatabase(t, engine);
+    const days = [-6, -5, -4].map(month);
+    for (const [index, day] of days.entries()) {
+      await askServer(database, add("sys_commit", day), commit(idOf(index + 1), zoned(`${day} 12:00:00`)));
+    }
+    const emptied = async (day = "") => askServer(database, empty("sys_commit", day)).then(() => "gone", codeOfCause);
+    const count = async () => Number((await askServer(database, "SELECT COUNT(*) AS n FROM sys_commit"))[0]?.["n"]);
+    const tooSoon = engine === "postgres" ? "55000" : 45020;
+
+    // Somebody reads for long, such as a backup. Nothing goes, and that does not count.
+    const pool = await openPool({ ...database, max: 1 });
+    await pool.use(async ({ query }) => {
+      await query(engine === "postgres" ? "BEGIN" : "START TRANSACTION", []);
+      await query("SELECT COUNT(*) FROM sys_commit", []);
+      assert.equal(await emptied(days[0]), engine === "postgres" ? "55P03" : 1205);
+      await query("COMMIT", []);
+    });
+    await pool.close();
+    assert.equal(await count(), 3);
+
+    // Two servers at once, each with another month.
+    assert.deepEqual(
+      (await Promise.all([emptied(days[0]), emptied(days[1])])).toSorted(),
+      [tooSoon, "gone"].toSorted(),
+    );
+    assert.deepEqual([await emptied(days[2]), await count()], [tooSoon, 2]);
+    // Of a clock that was wrong.
+    await askServer(database, "UPDATE sys_emptied SET at = '2099-01-01 00:00:00'");
+    assert.deepEqual([await emptied(days[2]), await count()], ["gone", 1]);
   });
 
   test(`${engine}: S-049 a run takes old months away only if they are empty, so no history goes with them`, async (t) => {

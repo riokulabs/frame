@@ -13,6 +13,7 @@ export const ownRights: Readonly<Record<string, readonly Kind[]>> = {
   sys_change_large: kinds,
   sys_made: kinds,
   sys_request_key: kinds,
+  sys_emptied: ["SELECT"],
   sys_trash: kinds,
   sys_trash_link: kinds,
   sys_member_role: kinds,
