@@ -9,6 +9,8 @@ export function filesOf(
   files: readonly string[],
   part: string | undefined,
   seconds: Readonly<Record<string, number>> = secondsOf,
+  /** What the first part has to do besides. */
+  secondsOfFirst = 0,
 ): string[] {
   if (part === undefined) {
     return [...files];
@@ -20,7 +22,10 @@ export function filesOf(
     );
   }
   const lengthOf = (file: string) => seconds[file] ?? usualSeconds;
-  const parts = Array.from({ length: Number(count) }, () => ({ files: [] as string[], seconds: 0 }));
+  const parts = Array.from({ length: Number(count) }, (_, index) => ({
+    files: [] as string[],
+    seconds: index === 0 ? secondsOfFirst : 0,
+  }));
   for (const file of files.toSorted().toSorted((one, other) => lengthOf(other) - lengthOf(one))) {
     const shortest = parts.reduce((least, one) => (one.seconds < least.seconds ? one : least));
     shortest.files.push(file);

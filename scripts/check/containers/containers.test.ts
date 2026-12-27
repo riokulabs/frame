@@ -39,6 +39,7 @@ async function run(program: string, files: string[], seconds = 60) {
     files,
     program,
     seconds,
+    atOnce: 1,
     cases: [],
     report: (line) => lines.push(line),
   });
