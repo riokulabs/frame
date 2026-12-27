@@ -49,7 +49,7 @@ The words `some`, `every` and `none` ask about related records:
    | `{ "relation": ..., "every": ... }`, `"none"` | Each related record fits, or none does. Only for a relation from the other side |
 
 2. A field is written by its name, or is `id`, `version`, `createdAt`, `createdBy`, `updatedAt` or `updatedBy`. One that a plugin added has the plugin's key and an underscore in front: `csat_skip` (RFC 49 rule 8).
-3. A relation is a relation field of the collection, such as `customer`: at most one related record, and only `some`. From the other side it is the whole name of a collection, a dot and its field: `task.ticket` stands for all tasks that point to this ticket.
+3. A relation is a relation field of the collection, such as `customer`: at most one related record, and only `some`. From the other side it is the whole name of a collection, a dot and its field: `task.ticket` stands for all tasks that point to this ticket. _Changed by [RFC 71](./0071-forms-in-code.md) rule 17._
 4. These comparisons exist:
 
    | `op`                              | For                                                                                                                    |
@@ -282,4 +282,3 @@ The test that decides is generated: random conditions of both kinds over random 
 - 2026-12-23, the type `Plain`: `whenEmpty`. Rule 13 had the case of an empty text, and the type had no place for it.
 - 2026-12-24, rule 2: the name of a field that a plugin added, by RFC 49.
 - 2026-12-26, rule 30: `startsWith` is a range. As a `like`, it left out records on MariaDB without a word.
-- 2026-12-26, by [RFC 71](./0071-forms-in-code.md): new forms in code. What it says wins over this page until its slices are built.
