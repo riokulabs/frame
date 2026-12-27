@@ -1,8 +1,9 @@
-// How many records an answer has so far, for lists whose number is only known when they are read (RFC 27 rule 40).
+// How large an answer is so far, for lists whose number of records is only known when they are read (RFC 27 rule 40).
 import type { FoundRecord } from "@unpublished/contracts";
 import type { ConditionFault } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import { most } from "./limits.ts";
+import type { Wanted } from "./statement.ts";
 
 /**
  * How often each record of one level stands in the answer, by its ID. It is read once, but each place where it stands gets a copy: a
@@ -10,10 +11,20 @@ import { most } from "./limits.ts";
  */
 export type TimesInAnswer = ReadonlyMap<string, number>;
 
+/** The records of a list, or of all lists at one place together. */
+export interface CountedRecords {
+  readonly records: readonly FoundRecord[];
+  readonly wanted: readonly Wanted[];
+  readonly timesOf: (record: FoundRecord, index: number) => number;
+  /** The name of the list, or where it stands in `include`. */
+  readonly place: string;
+}
+
 export class AnswerSize {
   /** No list in it is complete, so what the question may ask for was looked at before. */
   readonly isLimited: boolean;
   #left = most.records;
+  #bytesLeft = most.textBytes;
 
   constructor(isLimited: boolean) {
     this.isLimited = isLimited;
@@ -24,25 +35,40 @@ export class AnswerSize {
     return this.#left;
   }
 
-  /** Counts these records with the lists that they stand in. `place`: the name of the list, or where it stands in `include`. */
-  add(
-    records: readonly FoundRecord[],
-    timesOf: (record: FoundRecord, index: number) => number,
-    place: string,
-  ): TimesInAnswer {
-    const times = new Map<string, number>();
+  /** Refuses them if they do not fit. In place of a text, its size in bytes is good too. */
+  check({ records, wanted, timesOf, place }: CountedRecords) {
+    const texts = wanted.filter(({ field }) => field?.type === "text").map(({ name }) => name);
+    let [count, bytes] = [0, 0];
     for (const [index, record] of records.entries()) {
-      const count = timesOf(record, index);
-      this.#left -= count;
-      // With several links, one record can stand in the lists of many.
-      times.set(record.id, (times.get(record.id) ?? 0) + count);
+      const times = timesOf(record, index);
+      count += times;
+      bytes += times * texts.reduce((sum, name) => sum + bytesIn(record[name]), 0);
     }
-    if (this.#left < 0) {
-      throw tooManyIn(place);
+    if (count > this.#left) {
+      throw tooMuchIn(place, `${most.records} records, with all that come along`);
+    }
+    if (!this.isLimited && bytes > this.#bytesLeft) {
+      throw tooMuchIn(place, `${most.textBytes} bytes in its fields of the type text`);
+    }
+    return { count, bytes };
+  }
+
+  /** Counts these records with the lists that they stand in. */
+  add(counted: CountedRecords): TimesInAnswer {
+    const { count, bytes } = this.check(counted);
+    this.#left -= count;
+    this.#bytesLeft -= bytes;
+    const times = new Map<string, number>();
+    for (const [index, record] of counted.records.entries()) {
+      // With several links, one record can stand in the lists of many.
+      times.set(record.id, (times.get(record.id) ?? 0) + counted.timesOf(record, index));
     }
     return times;
   }
 }
+
+const bytesIn = (value: unknown): number =>
+  typeof value === "number" ? value : typeof value === "string" ? Buffer.byteLength(value) : 0;
 
 /** Of the records that a question names with its limits, before anything is read. */
 export const isOfRecords = ({ field, limit }: ConditionFault): boolean =>
@@ -57,12 +83,12 @@ export function markTooMany(error: DataError): DataError {
 }
 
 /** The list is not cut: whoever adds up its records would get a wrong total, and not hear of it. */
-const tooManyIn = (place: string): DataError =>
+const tooMuchIn = (place: string, limit: string): DataError =>
   markTooMany(
     new DataError(
       "data.query_too_large",
-      `${place}: Expected: at most ${most.records} records in one answer, with all that come along. This list has more. ` +
-        'Go through all of them with "each", add them up with "sum", or give a "limit" for the first ones.',
+      `${place}: With this list, the answer would have more than ${limit}. ` +
+        'Go through all of them with "each", let the database work it out with "sum" or "count", or give a "limit" for the first ones.',
       [place],
     ),
   );
