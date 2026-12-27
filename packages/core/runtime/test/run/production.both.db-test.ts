@@ -367,6 +367,9 @@ test("(S) S-057.3 a request and its job are two traces with a link, a stranger c
       .filter(({ trace, parent }) => trace === one.trace && parent === one.id)
       .flatMap((inner) => [inner.name, ...below(inner)]);
   const named = (one: SentPart) => below(one).filter((name) => !name.endsWith("framework"));
+  // The name was taken. That is no fault of the app, so no part of it is one, or a tool shows it among the broken ones.
+  const faults = parts.filter(({ trace, values }) => trace === refused?.trace && "error.type" in values);
+  assert.deepEqual([below(refused ?? assert.fail()).includes("write seat"), faults], [true, []]);
   assert.deepEqual(named(looked), ["wait for connection", "transaction", "read seat", "other"]);
   assert.deepEqual(named(taken).slice(-4), ["seat.take", "wait for connection", "transaction", "write seat"]);
   assert.deepEqual(named(job), ["wait for connection", "transaction", "count seat", "ask printer"]);

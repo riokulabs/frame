@@ -3,7 +3,7 @@
 import type { ActionAnswer, PartValues, Telemetry, TraceLink } from "@unpublished/contracts";
 import { inTrace, type PartEnd, partOf, type TakenJob, Trace } from "@unpublished/database";
 import type { ServerOptions } from "@unpublished/http";
-import { failedEvent, isOurFault, otherName } from "../observe/observe.ts";
+import { failedEvent, faultCodeIn, isOurFault, otherName } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { labelsOfRequest } from "./request-numbers.ts";
 
@@ -25,11 +25,14 @@ export interface TracedJob {
 
 export class AppTraces {
   readonly #send: Telemetry["trace"];
+  /** Those at fixed times. No request has promised them. */
+  readonly #scheduled: ReadonlySet<string>;
   /** Each action with the plugin that has it, or nothing. */
   readonly #actions: ReadonlyMap<string, string | undefined>;
 
-  constructor(send: Telemetry["trace"], { actions, app }: Pick<PreparedApp, "actions" | "app">) {
+  constructor(send: Telemetry["trace"], { actions, app, jobs }: Pick<PreparedApp, "actions" | "app" | "jobs">) {
     this.#send = send;
+    this.#scheduled = new Set([...jobs].flatMap(([name, { schedule }]) => (schedule === undefined ? [] : [name])));
     const plugins = new Set(app.plugins.map(({ key }) => key));
     this.#actions = new Map(
       actions.catalog.map(({ name }) => {
@@ -73,8 +76,11 @@ export class AppTraces {
           return;
         }
         hasEnded = true;
-        const code = failed && codeIn(failed.error, "job.failed");
-        this.#hand(run, { trace: request }, workspaceId, trace, {
+        // A job that did not succeed has failed, whatever its code threw.
+        const known = failed && faultCodeIn(failed.error);
+        const code = failed && (known === undefined || known === "error" ? "job.failed" : known);
+        const link = this.#scheduled.has(name) ? undefined : { trace: request };
+        this.#hand(run, link, workspaceId, trace, {
           failed: code,
           values: { "fw.request": request, "fw.run": run },
         });
@@ -86,7 +92,7 @@ export class AppTraces {
     const plugin = this.#actions.get(name);
     const known = this.#actions.has(name) ? name : otherName;
     const values = plugin === undefined ? {} : { "fw.plugin": plugin };
-    return partOf({ kind: "action", name: known, values }, run, endOfAction, (error) => codeIn(error));
+    return partOf({ kind: "action", name: known, values }, run, endOfAction, faultCodeIn);
   }
 
   #hand(
@@ -115,11 +121,4 @@ function endOfAction(answer: ActionAnswer): PartEnd {
     values: { "fw.result": isOurs ? "failed" : "refused" },
     ...(isOurs && { failed: failedEvent(answer.code).name }),
   };
-}
-
-/** An error of the app can have any text as its code, so only one that everybody knows is there. */
-function codeIn(error: unknown, otherwise = "error"): string {
-  const code = error instanceof Error ? Object.getOwnPropertyDescriptor(error, "code")?.value : undefined;
-  const known = typeof code === "string" ? failedEvent(code).name : "code.unknown";
-  return known === "code.unknown" ? otherwise : known;
 }

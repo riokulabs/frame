@@ -9,7 +9,10 @@ import { numbersIn } from "../../../../tests/shared/numbers-sent.ts";
 async function serverWith(t: TestContext, answer: RequestListener): Promise<string> {
   const server = createServer(answer);
   await once(server.listen(0, "127.0.0.1"), "listening");
-  t.after(() => server.close());
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 type Kinds = NonNullable<Parameters<typeof openTelemetry>[0]["numbers"]>["kinds"];
@@ -94,4 +97,22 @@ test("after two sendings the numbers are those since the start, each once, and i
     { "http.server.request.duration": 2, "fw.http.refused": 2, "fw.db.pool.waiting": 6, "fw.log.dropped": 7 },
   ]);
   assert.deepEqual(arrived, [true, false]);
+});
+
+test("a tool that never answers does not hold up the end of the app", async (t) => {
+  const reached = Promise.withResolvers<void>();
+  const silent = await serverWith(t, () => reached.resolve());
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const telemetry = openTelemetry({
+    app: "helpdesk",
+    release: "1.0.0",
+    traces: { target: { url: secret(`${silent}/v1/traces`), headers: {} } },
+  });
+  const part = { kind: "request", name: "GET /tickets", startedAt: 0, ms: 1, values: {} } as const;
+  telemetry.trace({ number: "a".repeat(32), links: [], parts: [part] });
+  t.mock.timers.tick(5_000);
+  await reached.promise;
+  const began = performance.now();
+  await telemetry.close(200);
+  assert.ok(performance.now() - began < 1_500, "it waited for the sending that was on its way");
 });

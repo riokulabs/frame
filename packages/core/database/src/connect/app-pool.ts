@@ -1,5 +1,6 @@
 // What a running app needs besides its pool: a check before a call gets a connection.
 import { beginPart } from "../trace/trace.ts";
+import { faultIn } from "../transaction/transaction.ts";
 import type { Connection, Pool } from "./connect.ts";
 import { hasBegun, placeOfNow, timeOfNow } from "./place.ts";
 import { usualMax } from "./pool.ts";
@@ -60,9 +61,11 @@ export function appPoolOver(pool: PoolWithSpare, max = usualMax, watch?: PoolWat
           place,
           isChange,
         );
+      } catch (error) {
+        endPart?.({ failed: faultIn(error) }); // Whoever has left waited for nothing, and that is no fault.
+        throw error;
       } finally {
         hasWaited?.(); // It got none.
-        endPart?.({ failed: "database.busy" });
         isServed?.(false);
       }
     },

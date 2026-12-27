@@ -1,5 +1,7 @@
 // Sends the numbers and traces of an app by OpenTelemetry. This package alone knows it: the framework only hands over what it has measured.
 import { randomBytes, randomUUID } from "node:crypto";
+import { Agent as HttpAgent } from "node:http";
+import { Agent as HttpsAgent } from "node:https";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import { detectResources, envDetector, type Resource, resourceFromAttributes } from "@opentelemetry/resources";
@@ -61,7 +63,9 @@ export const openTelemetry: OpenTelemetry = ({ app, release, numbers, traces }) 
 
 /** Sends every 5 seconds what has ended since. */
 function sendTraces(target: TelemetryTarget, { release, resource }: About): Pick<Telemetry, "trace" | "close"> {
-  const exporterWith = (timeoutMillis: number) => new OTLPTraceExporter({ ...addressOf(target), timeoutMillis });
+  const agent = target.url.reveal().startsWith("https:") ? new HttpsAgent() : new HttpAgent();
+  const exporterWith = (timeoutMillis: number) =>
+    new OTLPTraceExporter({ ...addressOf(target), timeoutMillis, httpAgentOptions: () => agent });
   const usual = exporterWith(longestMs);
   const app = { resource, instrumentationScope: { name: "frame", version: release } };
   let waiting: EndedTrace[] = [];
@@ -84,8 +88,15 @@ function sendTraces(target: TelemetryTarget, { release, resource }: About): Pick
     async close(milliseconds) {
       clearInterval(timer);
       const last = exporterWith(milliseconds);
-      await sendWith(last);
-      await Promise.all([usual.shutdown(), last.shutdown()]).catch(() => {});
+      const sent = Promise.all([sendWith(last), usual.shutdown()]).then(() => last.shutdown());
+      // One that is on its way has more time of its own, and nothing breaks it off. So nobody waits for it any longer.
+      const { promise: over, resolve } = Promise.withResolvers<void>();
+      const limit = setTimeout(resolve, milliseconds);
+      await Promise.race([sent, over]).catch(() => {});
+      clearTimeout(limit);
+      for (const socket of Object.values(agent.sockets).flatMap((all) => all ?? [])) {
+        socket.unref(); // It does not keep a program alive that has nothing else to do.
+      }
     },
   };
 }

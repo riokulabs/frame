@@ -3,6 +3,7 @@ import { isPromise } from "node:util/types";
 import type { Measure } from "@unpublished/contracts";
 import { enterPart, timeOfNow } from "@unpublished/database";
 import { isTextOfApp, type KnownToApp } from "./app-log.ts";
+import { faultCodeIn } from "./failed-codes.ts";
 
 const longestName = 60;
 /** For a name that is not written out in the code, because it could be what a customer typed. */
@@ -22,31 +23,31 @@ export function makeMeasure(known: Omit<KnownToApp, "show">, told?: MeasureTold)
     }
     const ofTime = time?.measure(shown);
     const began = performance.now();
-    const hasEnded = (hasFailed: boolean) => {
+    const hasEnded = (thrown?: { readonly error: unknown }) => {
       ofTime?.();
-      part?.end(hasFailed ? { failed: "error" } : {});
-      told?.(shown, performance.now() - began, hasFailed);
+      part?.end({ failed: thrown && faultCodeIn(thrown.error) });
+      told?.(shown, performance.now() - began, thrown !== undefined);
     };
     let given: Given;
     try {
       given = part === undefined ? run() : part.inside(run);
     } catch (error) {
-      hasEnded(true);
+      hasEnded({ error });
       throw error;
     }
     if (isPromise(given)) {
       return given.then(
         (value) => {
-          hasEnded(false);
+          hasEnded();
           return value;
         },
         (error: unknown) => {
-          hasEnded(true);
+          hasEnded({ error });
           throw error;
         },
       ) as Given;
     }
-    hasEnded(false);
+    hasEnded();
     return given;
   };
   return measure as Measure;

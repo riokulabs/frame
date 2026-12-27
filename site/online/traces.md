@@ -40,11 +40,13 @@ POST /tickets                 18.8 ms
 
 All questions that a request only reads with share one transaction. So they stand below that, and beside a `measure` that asks them.
 
+A part is marked as failed only if the app is to blame. A wrong input, a missing right or a name that is taken is none, so whoever looks for failed traces does not find them.
+
 ## From an answer to its trace
 
 The number in the answer, `request`, is the number of the trace. It also stands in each line of the [log](./logs.md). Look for it in your tool.
 
-A job has a trace of its own for each try, with a link to the request that started it. Its number is `run` in the log.
+A job has a trace of its own for each try, with a link to the request that started it. Its number is `run` in the log. A job at a fixed time has no such link, and after `jobs retry` it leads nowhere: no request has started it then.
 
 ## What is not in it
 

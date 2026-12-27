@@ -6,6 +6,7 @@ import type { Connection, Engine, Pool } from "../connect/connect.ts";
 import { partOf } from "../trace/trace.ts";
 import {
   DatabaseError,
+  faultIn,
   isAway,
   isFull,
   notBegun,
@@ -24,6 +25,7 @@ export {
   beginningOf,
   busy,
   DatabaseError,
+  faultIn,
   isAway,
   isFull,
   leavePool,
@@ -186,7 +188,7 @@ export async function inTransaction<T>(
         });
         return runOnce(transaction, (work) => inside.run(own, run, transaction.query, work), signal);
       };
-      const inPart = (connection: Connection) => partOf(part, () => once(connection), endOfTry, codeOf);
+      const inPart = (connection: Connection) => partOf(part, () => once(connection), endOfTry, faultIn);
       return await pool.use(inPart, signal, undefined, kind === "transaction");
     } finally {
       own.holds = false;
@@ -194,7 +196,6 @@ export async function inTransaction<T>(
   }, signal);
 }
 
-const codeOf = (error: unknown) => (error instanceof DatabaseError ? error.code : "error");
 const endOfTry = (ended: object) => ("again" in ended ? { failed: "database.conflict" } : {});
 
 /** A standby of PostgreSQL refuses to begin with this. For every other statement it means "not supported". */

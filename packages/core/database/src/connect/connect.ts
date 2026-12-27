@@ -9,6 +9,7 @@ import {
   type ColumnType,
   callsOf,
   DatabaseError,
+  faultIn,
   type Keeping,
   markNamed,
   refused,
@@ -230,7 +231,7 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
     };
     answer.then(
       () => end(),
-      (error: unknown) => end(error instanceof DatabaseError ? error.code : "error"),
+      (error: unknown) => end(faultIn(error)),
     );
     return answer;
   };

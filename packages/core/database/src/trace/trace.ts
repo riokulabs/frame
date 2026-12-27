@@ -120,7 +120,7 @@ export async function partOf<T>(
   part: NewPart,
   run: () => Promise<T>,
   endOf: (value: T) => PartEnd,
-  failedWith: (error: unknown) => string,
+  failedWith: (error: unknown) => string | undefined,
 ): Promise<T> {
   const entered = enterPart(part);
   if (entered === undefined) {
