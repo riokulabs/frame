@@ -18,7 +18,7 @@ import { longIncludeOf } from "./include-in-code.ts";
 import { most } from "./limits.ts";
 import { loopOf } from "./loop.ts";
 import { type Place, prepare } from "./make-finder.ts";
-import { keysOfProcess, type MarkKey, markedPage } from "./mark.ts";
+import { keysOfProcess, type LastRecord, type MarkKey, markedPage } from "./mark.ts";
 import { orderMark } from "./order.ts";
 import { type ReadQuestion, readQuestion } from "./read-question.ts";
 import { linkNames } from "./several-links.ts";
@@ -196,6 +196,32 @@ export function amongThese(
   };
   const { list } = prepare(place, question, { bearers, now, zone: "UTC", several: "rights" });
   return async (session, ids) => (await list(session, undefined, ids)).records;
+}
+
+/** The IDs of all that `find` would give for this, or nothing if there are more than `mostIds`. */
+export async function allThatFit(
+  session: Session,
+  { from, bearers, now, ...place }: Omit<InCode, "asker" | "workspaceId" | "markKeys" | "saw" | "inSession">,
+  where: unknown,
+  mostIds: number,
+): Promise<readonly string[] | undefined> {
+  const question = {
+    ...{ from, select: [], sort: ["id"], limit: most.limit },
+    ...(where !== undefined && { where: longWhereOf(place.model, from, where) }),
+  };
+  const { list } = prepare(place, question, { bearers, now, zone: "UTC", several: "rights" });
+  const ids: string[] = [];
+  for (let mark: LastRecord | undefined; ; ) {
+    const { records, last }: Awaited<ReturnType<typeof list>> = await list(session, mark);
+    ids.push(...records.map(({ id }) => id));
+    if (ids.length > mostIds || (last !== undefined && ids.length === mostIds)) {
+      return undefined;
+    }
+    if (last === undefined) {
+      return ids;
+    }
+    mark = last;
+  }
 }
 
 /** What a fixed filter asks, if that is the same at every moment. */

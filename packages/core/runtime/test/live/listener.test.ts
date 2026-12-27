@@ -27,7 +27,14 @@ interface State {
 }
 
 /** `random` is 0, so the stream ends after 10 minutes. */
-async function page(t: TestContext, world: { fault?: Error; holds?: Promise<void>; isOver?: true } = {}) {
+/** `list`: what this listener can find now. Absent: nobody can say it, and each change is heard. */
+interface World {
+  fault?: Error;
+  holds?: Promise<void>;
+  isOver?: true;
+  list?: readonly string[] | undefined;
+}
+async function page(t: TestContext, world: World = {}) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
   const state: State = {
     ...{ says: "yes", pieces: [], asked: [], ends: new Set() },
@@ -44,14 +51,17 @@ async function page(t: TestContext, world: { fault?: Error; holds?: Promise<void
         state.isWatched = false;
       };
     },
-    async ask(changes) {
+    async ask(changes, known) {
       state.asked.push(changes.map(({ record }) => record));
       await world.holds;
       if (world.fault) {
         throw world.fault;
       }
-      const heard = [...new Set(changes.map(({ record }) => record))].map((id) => ({ id, version: 7 }));
-      return state.says === "yes" ? { says: "yes", heard } : { says: state.says };
+      const { list } = world;
+      const all = [...new Set(changes.map(({ record }) => record))];
+      const heard = all.filter((id) => list?.includes(id) ?? true).map((id) => ({ id, version: 7 }));
+      const found = known === "all" ? list : list?.filter((id) => known.includes(id) || all.includes(id));
+      return state.says === "yes" ? { says: "yes", heard, ...(found && { found }) } : { says: state.says };
     },
     inLine: (work) => work(),
     random: () => 0,
@@ -295,4 +305,65 @@ test("a page that comes after that hears when to come back, and ends", async (t)
   const { state } = await page(t, { isOver: true });
   assert.deepEqual([state.pieces.map(([text]) => text), state.isOver], [["retry: 1000\n\n"], true]);
   assert.deepEqual([state.isWatched, state.ends.size], [false, 0]);
+});
+
+const idOf = (count: number) => `019b0000-0000-7000-8000-${String(count).padStart(12, "0")}`;
+const [one, other, third, fourth] = [idOf(1), idOf(2), idOf(3), idOf(4)];
+const readyWithGone = 'event: ready\ndata: {"gone":true}\n\n';
+const gone = (...ids: readonly string[]) => ids.map((id) => `event: gone\ndata: {"id":"${id}"}\n\n`).join("");
+
+test("(S) S-108.6 whoever had a record hears at the next full minute that it is gone, and whoever never had it gets no byte more", async (t) => {
+  const had = await page(t, { list: [one, other] });
+  assert.deepEqual(had.texts(), [`retry: 1000\n\n${readyWithGone}`]);
+  // A new one is remembered as well.
+  had.world.list = [one, other, third];
+  await had.save(third);
+  await had.pass(20);
+  // It does not matter why: deleted, moved elsewhere or hidden. The change of one that the listener cannot find is not told.
+  had.world.list = [one];
+  await had.save(other, third, fourth);
+  await had.pass(39);
+  assert.deepEqual(had.texts().slice(1), [changed(third)]);
+  await had.pass(61);
+  assert.deepEqual(had.texts().slice(2), [gone(other, third)], "once");
+  // It is there again within the minute.
+  had.world.list = [];
+  await had.pass(30);
+  had.world.list = [one];
+  await had.pass(60);
+  assert.equal(had.texts().length, 3);
+});
+
+test("(S) S-108.6 of a record that somebody lost the right to, they do not learn when it changes", async (t) => {
+  const secondsWith = async (isChanged: boolean) => {
+    const { world, save, pass, state } = await page(t, { list: [one] });
+    await pass(5);
+    world.list = [];
+    await pass(5);
+    if (isChanged) {
+      await save(one);
+    }
+    await pass(70);
+    t.mock.timers.reset();
+    return state.pieces;
+  };
+  const [changedMeanwhile, not] = [await secondsWith(true), await secondsWith(false)];
+  assert.deepEqual(changedMeanwhile, not);
+  assert.deepEqual(
+    changedMeanwhile.filter(([text]) => text === gone(one)).map(([, second]) => second),
+    [60],
+  );
+});
+
+test("with more than 1,000 records it says that it tells of none, and so does the next stream if there are more later", async (t) => {
+  const { texts } = await page(t, {});
+  assert.deepEqual(texts(), [`retry: 1000\n\n${ready}`]);
+  t.mock.timers.reset();
+  const all = Array.from({ length: 1000 }, (_, count) => idOf(count + 10));
+  const { world, state, save, pass } = await page(t, { list: all });
+  world.list = [...all, one];
+  await save(one);
+  assert.equal(state.isOver, false);
+  await pass(60);
+  assert.equal(state.isOver, true);
 });
