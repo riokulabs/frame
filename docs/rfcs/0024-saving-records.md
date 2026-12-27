@@ -136,7 +136,7 @@ async run(ctx, input) {
 
 ### Which record an event is about
 
-55. `ctx.emit(event, record)` takes the ID of a record of the event's collection. It is tested in step 11, with the bearers of the code that emitted it: they may read the record as it is at the end, or could as it was before this action. So an action that hands a ticket on, or deletes it, can still say so. Otherwise the action fails with `data.not_found`. Another kind of value gives `action.failed`.
+55. `ctx.emit(event, record)` takes the ID of a record of the event's collection. It is tested in step 11, with the bearers of the code that emitted it. One of these has to hold: they may read the record as it is at the end; they could read it as it was before this action, by what the history of the record itself says; or this action has read it before for the same bearers, by its input, by `get`, `find`, `findOne` or `each`, or to change or delete it. A record that an `include` brought along counts as read. What `history`, `count`, `sum` and `exists` give does not. So an action that hands a ticket on, or deletes it with its customer, can still say so, and a job that starts by this event gets the record. Otherwise the action fails with `data.not_found`. Another kind of value gives `action.failed`.
 
 ### In which form it is written
 

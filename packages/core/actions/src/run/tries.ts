@@ -122,7 +122,7 @@ export function tries(call: Ready, signal: AbortSignal): Tries {
       const ofRequest = { found: sent, isJob: job !== undefined };
       await refuseHidden(world, save, enqueued.named(), ofRequest);
       const follow = async (happened: readonly Happened[]) => {
-        const named = startFollowing({ world, action, now }, happened, enqueued);
+        const named = startFollowing({ world, action, now, save }, happened, enqueued);
         await refuseHidden(world, save, named, ofRequest);
         dueJobs.count = jobs.filter(({ after }) => after === 0).length;
       };
