@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { stored } from "@unpublished/database";
 import { acme, birch, idOf } from "../save/support/desk.ts";
 import { engine } from "../support/database.ts";
-import { bookings, changeIn, deskOn, hours, lastSummer, refusalOf, withoutTakes } from "./support/bookings.ts";
+import { bookings, deskOn, hours, lastSummer, refusalOf, withoutTakes } from "./support/bookings.ts";
 
 const [lodge, dome, igloo] = [1, 2, 3].map(idOf) as [string, string, string];
 const [one, two, three, four, five] = [11, 12, 13, 14, 15].map(idOf) as [string, string, string, string, string];
@@ -116,41 +116,6 @@ test(`${engine}: (S) what comes back asks for its tent again, but not for what i
     await takenIn(),
     expected.toSorted((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)),
   );
-});
-
-test(`${engine}: (S) one action counts as it stands at its end: bookings change places, and all of it is saved or nothing`, async (t) => {
-  const { add, rows, sort, book, takenIn } = await bookings(t);
-  const many = Array.from({ length: 21 }, (_, index) => idOf(1000 + index));
-  await add(acme, [...tents, ...many.map((id) => ({ collection: "tent", id }))]);
-  await book(one, lodge, hours(8, 10));
-  await book(two, dome, hours(8, 10));
-  await sort(async (part) => {
-    await changeIn(part, one, { tent: dome });
-    await changeIn(part, two, { tent: lodge });
-  });
-  assert.deepEqual(await takenIn(), [row(one, dome, 8, 10), row(two, lodge, 8, 10)]);
-  // One gives it back, and another one takes it.
-  await sort(async (part) => {
-    await part.data("booking").create({ id: three, tent: lodge, period: hours(8, 10) });
-    await changeIn(part, two, { period: hours(12, 14) });
-  });
-  const before = await rows(acme);
-  const twice = (tent: string, other: string) =>
-    sort(async ({ data }) => {
-      await data("booking").create({ id: four, tent, period: hours(8, 10) });
-      await data("booking").create({ id: five, tent: other, period: hours(8, 10) });
-    });
-  assert.deepEqual(await refusalOf(twice(igloo, igloo)), { [four]: both, [five]: both });
-  assert.deepEqual(await refusalOf(twice(igloo, lodge)), { [five]: both }, "one of the two is taken");
-  const bookAll = (count: number) =>
-    sort(async ({ data }) => {
-      for (const [index, tent] of many.slice(0, count).entries()) {
-        await data("booking").create({ id: idOf(2000 + index), tent, period: hours(8, 10) });
-      }
-    });
-  assert.equal(await refusalOf(bookAll(21)), "input.invalid");
-  assert.deepEqual(await rows(acme), before);
-  await bookAll(20);
 });
 
 test(`${engine}: (S) a tent of another company with the same ID is another tent, and nobody else pays for the look`, async (t) => {

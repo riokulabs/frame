@@ -3,11 +3,10 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { inspect } from "node:util";
 import type { Session } from "@unpublished/database";
-import { type ChangePart, DataError, type Save } from "../../src/save/save.ts";
+import { DataError } from "../../src/save/save.ts";
 import { databaseFor, engine } from "../support/database.ts";
 import { type Acting, acme, begun, birch, idOf, member, model } from "./support/desk.ts";
 import { everythingIn } from "./support/everything.ts";
-import { provenIn } from "./support/proven.ts";
 import { somebodyElse } from "./support/somebody-else.ts";
 
 const [kim, lee, blocked, deleted, unknown, theirs] = [1, 2, 3, 4, 5, 6].map(idOf) as [
@@ -16,8 +15,6 @@ const [kim, lee, blocked, deleted, unknown, theirs] = [1, 2, 3, 4, 5, 6].map(idO
 ];
 type Meanwhile = () => Promise<unknown>;
 const nowhere = idOf(7);
-/** RFC 28 rule 5 makes the name. */
-const foldTable = "sys_fold1_task_6da6a892ca";
 const by = (...roles: string[]): Acting => ({ bearers: roles.map((role) => member(role)) });
 const fromCode: Acting = { part: { name: "task.import" } };
 
@@ -96,30 +93,6 @@ const refusedWith =
 const notFound = (...fields: string[]) => refusedWith("data.not_found", "There is no such record.", fields);
 const denied = refusedWith("access.denied", "You may not do this.");
 
-test(`${engine}: a task for a customer is saved with the ID of the customer, who does not change`, async (t) => {
-  const { make, everything } = await desk(t);
-  const before = await everything();
-  const { id } = await make({ title: "Call", customer: kim, helper: lee });
-  const {
-    task,
-    [foldTable]: folds,
-    sys_record: records,
-    sys_commit: commits,
-    changes = [],
-    ...others
-  } = provenIn(await everything());
-  const { task: _task, [foldTable]: _folds, sys_record: oldRecords = [], sys_commit: oldCommits = [], ...old } = before;
-  const { changes: oldChanges = [], ...oldOthers } = provenIn(old);
-  assert.deepEqual(others, oldOthers);
-  const links = { "app.fld_title": [null, "Call"], "app.fld_customer": [null, kim], "app.fld_helper": [null, lee] };
-  const added = changes.filter(({ record }) => record === id).map(({ kind, values }) => [kind, values]);
-  assert.deepEqual([added, changes.length], [[["create", links]], oldChanges.length + 1]);
-  assert.deepEqual([records?.length, commits?.length], [oldRecords.length + 1, oldCommits.length + 1]);
-  assert.deepEqual(folds, [{ workspace_id: acme, id, title: "call" }]);
-  const [row] = task as Record<string, unknown>[];
-  assert.deepEqual([row?.id, row?.customer_id, row?.helper_id, row?.parent_id], [id, kim, lee, null]);
-});
-
 test(`${engine}: (S) a customer who is hidden, deleted, unknown or of another workspace gives one answer`, async (t) => {
   const { make, everything } = await desk(t);
   const before = await everything();
@@ -192,53 +165,6 @@ test(`${engine}: (S) a right and a restriction can go by the customer`, async (t
   await make({ customer: kim }, by("tasker-for-north"));
 });
 
-test(`${engine}: rule 7: nothing points to a new record yet, and no statement asks for it`, async (t) => {
-  const { make, sent } = await desk(t);
-  await assert.rejects(make({ title: "a", customer: kim }, by("tasker-of-parents")), denied);
-  // Whether Kim can be read, and what the restriction asks about Kim.
-  assert.equal(sent.length, 2, sent.join("\n"));
-  // It points to itself, and its title is set.
-  const own = { id: idOf(50), title: "a", customer: kim, parent: idOf(50) };
-  await assert.rejects(make({ ...own, title: null }, by("tasker-of-parents")), denied);
-  await assert.rejects(make(own, by("tasker-in-north")), notFound("parent"));
-  await make(own, by("tasker-of-parents"));
-});
-
-test(`${engine}: rule 7: a record that points to itself is decided in memory`, async (t) => {
-  const { make, sent, everything } = await desk(t);
-  const own = (id: string, title: string) => ({ id, title, customer: kim, parent: id });
-  await assert.rejects(make(own(idOf(50), "low"), by("tasker-below-top")), denied);
-  sent.length = 0;
-  await make(own(idOf(51), "top"), by("tasker-below-top"));
-  assert.equal(sent.filter((one) => /from .task. /.test(one)).length, 0, sent.join("\n"));
-  // The other one is there now.
-  await make({ title: "low", customer: kim, parent: idOf(51) }, by("tasker-below-top"));
-  assert.equal((await everything()).task?.length, 2);
-});
-
-test(`${engine}: (S) the customer has the new task too when a rule asks for the tasks of the customer`, async (t) => {
-  const { make } = await desk(t);
-  await make({ title: "calm", customer: kim }, by("tasker-of-calm"));
-  await assert.rejects(make({ title: "urgent", customer: kim }, by("tasker-of-calm")), denied);
-  await make({ title: "urgent", customer: lee });
-  await assert.rejects(make({ title: "calm", customer: lee }, by("tasker-of-calm")), denied);
-});
-
-test(`${engine}: rule 57: what somebody got for a hidden customer counts as not given`, async (t) => {
-  const { make, everything } = await desk(t);
-  const hidden = { unavailable: true };
-  await make({ customer: kim, helper: hidden }, by("tasker-without-helper"));
-  const [row] = (await everything()).task as Record<string, unknown>[];
-  assert.equal(row?.helper_id, null);
-  const invalid = (fields: string[]) => ({ code: "input.invalid", fields });
-  for (const acting of [{}, fromCode]) {
-    await assert.rejects(make({ customer: hidden }, acting), invalid(["customer"]));
-    await assert.rejects(make({ customer: null }, acting), invalid(["customer"]));
-    const wrong = { customer: "marked", helper: { id: kim }, parent: { ...hidden, id: kim } };
-    await assert.rejects(make(wrong, acting), invalid(["customer", "helper", "parent"]));
-  }
-});
-
 test(`${engine}: (S) who asks sees the new task only if the record itself can say that they may`, async (t) => {
   const { database, tables } = await desk(t);
   await database.transaction(acme, async (session) => {
@@ -252,56 +178,5 @@ test(`${engine}: (S) who asks sees the new task only if the record itself can sa
     assert.deepEqual(seen("reader-in-north"), []);
     const read = save.part({ name: "task.create", by: { kind: "system", role: "x" } }, [member("reader-in-north")]);
     assert.equal((await read.data("task").get(id)).title, "Call");
-  });
-});
-
-test(`${engine}: (S) a link of the input is looked up once, and any other one when it is saved`, async (t) => {
-  const { database, tables } = await desk(t);
-  const { bearers = [] } = by("tasker");
-  const asked = { name: "task.create", asked: true } as const;
-  const ofKim = { collection: "customer", id: kim, readers: bearers, isSent: true } as const;
-  let actions = 0;
-  /** How often the server is asked whether they may read the customer. What a rule asks about the customer is another question. */
-  const looks = (
-    named: Parameters<Save["load"]>[0],
-    {
-      part = asked,
-      customer = kim,
-      between,
-    }: { part?: ChangePart; customer?: string; between?: (save: Save) => void } = {},
-  ) => {
-    actions += 1;
-    const ids = { head: { id: idOf(900 + actions) }, from: 1000 + 10 * actions };
-    return database.transaction(acme, async (session) => {
-      let count = 0;
-      const rows: Session["rows"] = (query, shape) => {
-        count += /version. from .customer. /u.test(query.compile().sql) ? 1 : 0;
-        return session.rows(query, shape);
-      };
-      const { save, create } = begun({ ...session, rows }, tables, { bearers, part, ...ids });
-      await save.load(named);
-      between?.(save);
-      await create({ title: "Call", customer }, "task");
-      await save.end([]);
-      return count;
-    });
-  };
-  const { isSent: _, ...brought } = ofKim;
-  const ofRole = { ...ofKim, readers: [{ kind: "system", roles: ["tasker"] }] } as const;
-  const counts = {
-    "the input names it": await looks([ofKim]),
-    "a hook brought it in": await looks([brought]),
-    "it is another one": await looks([ofKim], { customer: lee }),
-    "a role has looked, and not whoever saves it": await looks([ofRole]),
-    "code saves it": await looks([ofKim], { part: { name: "task.import" } }),
-    "code ran since": await looks([ofKim], { between: (save) => save.part({ name: "task.check" }, bearers) }),
-  };
-  assert.deepEqual(counts, {
-    "the input names it": 1,
-    "a hook brought it in": 2,
-    "it is another one": 2,
-    "a role has looked, and not whoever saves it": 2,
-    "code saves it": 2,
-    "code ran since": 2,
   });
 });

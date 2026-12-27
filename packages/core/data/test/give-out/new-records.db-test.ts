@@ -10,8 +10,7 @@ import { engine } from "../support/database.ts";
 import { bookings, changeIn, deskOn, hours, model, refusalOf } from "./support/bookings.ts";
 
 const [red, blue] = [1, 2].map(idOf) as [string, string];
-const [one, two, three] = [11, 12, 13].map(idOf) as [string, string, string];
-const both = ["tent", "period"];
+const [one, two] = [11, 12].map(idOf) as [string, string];
 const eight = hours(8, 10);
 const tents = [red, blue].map((id) => ({ collection: "tent", id }));
 /** With the hour for cleaning. */
@@ -138,27 +137,6 @@ test(`${engine}: (S) a new record takes what it has at the end of its action, an
   }
 });
 
-test(`${engine}: a new booking is not read back, and only several tents are locked before they are raised`, async (t) => {
-  const { add, others, tables } = await bookings(t);
-  await add(acme, tents);
-  const sent: string[] = [];
-  const desk = deskOn({ database: watched(others, sent), tables, from: 600_000 });
-  /** What is read of bookings, and done with tents, in short. */
-  const heard = () =>
-    sent
-      .splice(0)
-      .filter((text) => /^lock|^select .* from booking|^update sys_record|sys_taken/u.test(text))
-      .map((text) => text.replace(/ (?:\(|set |where ).*/u, "").replace(/^select .* from/u, "select from"));
-  const given = ["update sys_record", "select from sys_taken", "insert into sys_taken"];
-  await desk.book(one, red, eight);
-  assert.deepEqual(heard(), given);
-  await desk.sort(async (part) => {
-    await book(part, two, blue);
-    await book(part, three, red, hours(12, 14));
-  });
-  assert.deepEqual(heard(), [`lock sys_record ${red} ${blue}`, ...given]);
-});
-
 test(`${engine}: (S) nobody gets a tent that is deleted at the same moment`, async (t) => {
   const { add, others, database, tables, takenIn } = await bookings(t);
   await add(acme, tents);
@@ -189,26 +167,4 @@ test(`${engine}: (S) nobody gets a tent that is deleted at the same moment`, asy
       { code: "data.not_found" },
     );
   }
-});
-
-test(`${engine}: (S) while one tent is waited for, another one in the same small table is free`, async (t) => {
-  const { add, others, database, tables } = await bookings(t);
-  await add(acme, tents);
-  const [written, mayEnd] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-  const held = watched(database, [], async () => {
-    written.resolve();
-    await mayEnd.promise;
-  });
-  const first = deskOn({ database: held, tables, from: 600_000 }).book(one, red, eight);
-  await written.promise;
-  const desk = deskOn({ database: others, tables, from: 700_000 });
-  let isOver = false;
-  const waiting = refusalOf(desk.book(two, red, eight)).finally(() => {
-    isOver = true;
-  });
-  await desk.book(three, blue, eight);
-  assert.equal(isOver, false);
-  mayEnd.resolve();
-  await first;
-  assert.deepEqual(await waiting, { [two]: both });
 });

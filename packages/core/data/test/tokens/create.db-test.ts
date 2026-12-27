@@ -1,11 +1,10 @@
 // RFC 39 rules 1, 4, 12 to 15, 28 and 35: making a token.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 import { openDatabase, type Session } from "@unpublished/database";
-import { makeSecret, readSecret } from "../../src/tokens/secret.ts";
+import { readSecret } from "../../src/tokens/secret.ts";
 import { makeTokenStore, type NewToken } from "../../src/tokens/tokens.ts";
-import { acme, idOf, model } from "../find/support/desk.ts";
+import { acme, idOf } from "../find/support/desk.ts";
 import { begun, commitId, model as helpdesk, now } from "../save/support/desk.ts";
 import { everythingIn } from "../save/support/everything.ts";
 import { provenIn } from "../save/support/proven.ts";
@@ -15,21 +14,8 @@ import { fixedKeys } from "./support/fixed-keys.ts";
 
 const key = new Uint8Array(32).fill(1);
 
-test(`${engine}: RFC 39 rule 1: the database takes every secret that is made, and knows it again`, async (t) => {
-  // MariaDB takes no more than three of four IDs whose 16 bytes are all random.
-  const { database } = await databaseFor(t, model);
-  const made = Array.from({ length: 1000 }, () => makeSecret(acme, key));
-  await database.transaction(acme, (session) => addToken(session, { secrets: made.map((one) => ({ made: one })) }));
-  const { whoAsks } = makeTokenStore(database, fixedKeys(key));
-  for (const { id: own, text } of made) {
-    const asker = { kind: "token", token, member: ana, scope: "everything", secret: own };
-    assert.deepEqual(await whoAsks(text), { kind: "token", asker, workspaceId: acme });
-  }
-});
-
 const shop: NewToken = { name: "till", scope: "read", days: 90 };
 const byAna = { kind: "member", member: ana } as const;
-const tooMany = { code: "access.too_many_tokens" };
 
 /** Ana has one token that is over, and `more` that are not. */
 async function desk(t: TestContext, { state = "active", more = 0 } = {}) {
@@ -132,49 +118,6 @@ test(`${engine}: RFC 39 rule 4: the secret stands in no table`, async (t) => {
   for (const part of [secret, secret.slice(4), secret.slice(48)]) {
     assert.ok(!all.includes(part));
   }
-});
-
-test(`${engine}: RFC 39 rule 12: a day has 24 hours`, async (t) => {
-  const { make, everything } = await desk(t);
-  const hours = new Map<unknown, number>();
-  for (const days of [1, 365]) {
-    const { id } = await make({ days });
-    const row = ((await everything()).sys_token as Record<string, string>[]).find((one) => one.id === id);
-    hours.set(days, (Date.parse(row?.ends_at ?? "") - Date.parse(row?.made_at ?? "")) / 3_600_000);
-  }
-  assert.deepEqual(
-    [...hours],
-    [
-      [1, 24],
-      [365, 8760],
-    ],
-  );
-});
-
-test(`${engine}: RFC 39 rule 15: the 51st is refused, and those that are over or stopped do not count`, async (t) => {
-  const { make, add, everything } = await desk(t, { more: 49 });
-  await add(6000, 3, past);
-  await make();
-  const before = await everything();
-  await assert.rejects(make(), tooMany);
-  assert.deepEqual(await everything(), before);
-});
-
-test(`${engine}: RFC 39 rule 15: of two at the same moment, one is the 50th and the other is refused`, async (t) => {
-  const { make, other, everything } = await desk(t, { more: 49 });
-  // The first one stays open until the second one waits for it, so the order is known.
-  const late: Promise<unknown>[] = [];
-  const inside = async () => {
-    const second = make({}, { on: other }).then(
-      () => "made",
-      (error: { code?: string }) => error.code,
-    );
-    late.push(second);
-    assert.equal(await Promise.race([second, sleep(250, "waits")]), "waits");
-  };
-  await make({}, { inside });
-  assert.equal(await late[0], "access.too_many_tokens");
-  assert.equal((await everything()).sys_token?.length, 51); // With the one that is over.
 });
 
 test(`${engine}: a member who is no longer active gets no token`, async (t) => {

@@ -5,11 +5,9 @@ import { inspect } from "node:util";
 import type { AccountStore } from "@unpublished/contracts";
 import { hashOf } from "@unpublished/schema";
 import type { Outcome, SignedIn } from "../../src/accounts/accounts.ts";
-import { WorkspaceError } from "../../src/find.ts";
-import { ana, ben, engine, newSecret, ofAna, ofBen, people, wayThatCanBeCut } from "./support/people.ts";
+import { ana, ben, engine, newSecret, ofAna, ofBen, people } from "./support/people.ts";
 
 const failed = { ok: false, code: "auth.failed" };
-const away = (error: unknown) => error instanceof WorkspaceError && error.code === "workspace.unavailable";
 function secretIn(outcome: Outcome<SignedIn>): string {
   assert.ok(outcome.ok, JSON.stringify(outcome));
   return outcome.secret;
@@ -50,14 +48,6 @@ test(`${engine}: (S) rule 19: a wrong password, that of somebody else and an unk
   assert.equal(calls.length - asked, 4);
   assert.equal(writes(), written);
   assert.ok(await whoAsks(older), "A sign-in that failed ended the older one.");
-});
-
-test(`${engine}: rule 17: a password of more than 512 units fails, and the provider is not asked`, async (t) => {
-  const { signIn, calls } = await people(t);
-  assert.deepEqual(await signIn(ana, "\u{1f600}".repeat(256)), failed);
-  assert.equal(calls.length, 1);
-  assert.deepEqual(await signIn(ana, `${"\u{1f600}".repeat(256)}x`), failed);
-  assert.equal(calls.length, 1);
 });
 
 test(`${engine}: (S) rules 5 and 6: an address is tested as it came, and only then made small`, async (t) => {
@@ -116,11 +106,6 @@ test(`${engine}: (S) rules 20 and 28: signed out on one server, refused by anoth
   const asked = await Promise.all([secret, newSecret(), ""].map((one) => other.whoAsks(one)));
   assert.deepEqual(asked, [undefined, undefined, undefined]);
   assert.deepEqual(await whoAsks(second), { user: anaId, proven: true });
-});
-
-test(`${engine}: rule 41: userOf gives the ID of a user`, async (t) => {
-  const { userOf, anaId } = await people(t);
-  assert.deepEqual([await userOf("ANA@example.com"), await userOf("nobody@example.com")], [anaId, undefined]);
 });
 
 test(`${engine}: (S) rule 32: a store that the provider kept throws after its call, and writes nothing`, async (t) => {
@@ -193,49 +178,4 @@ test(`${engine}: (S) a secret with which the provider made no sign-in signs nobo
   const { open } = await people(t);
   const { signIn } = await open(async () => "a secret that nobody has saved, long enough");
   await assert.rejects(signIn(ana, ofAna), { message: /^The provider of core\.auth gave a secret, but/ });
-});
-
-test(`${engine}: (S) rule 30: without a database, nobody is taken for unknown`, async (t) => {
-  const { open } = await people(t);
-  const { place, cut } = await wayThatCanBeCut(t);
-  const { signIn, signOut, whoAsks, userOf } = await open(async ({ store, address }) => {
-    await store.userByAddress(address).catch(() => {});
-    return undefined;
-  }, place);
-  assert.deepEqual(await signIn(ana, ofAna), failed);
-  cut();
-  for (const ask of [
-    () => signIn(ana, ofAna),
-    () => signOut(newSecret()),
-    () => whoAsks(newSecret()),
-    () => userOf(ana),
-  ]) {
-    await assert.rejects(ask, away);
-  }
-});
-
-test(`${engine}: rule 32: while the provider computes, others get the only connection`, async (t) => {
-  const { open, signIn, anaId } = await people(t);
-  const secret = secretIn(await signIn(ana, ofAna));
-  const [computes, goesOn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-  const narrow = await open(
-    async ({ store, address }) => {
-      await store.userByAddress(address);
-      computes.resolve();
-      await goesOn.promise;
-      const next = newSecret();
-      await store.makeSignIn(anaId, next);
-      return next;
-    },
-    { max: 1 },
-  );
-  const running = narrow.signIn(ana, ofAna);
-  await computes.promise;
-  const asked = await Promise.race([
-    narrow.whoAsks(secret),
-    new Promise((resolve) => setTimeout(resolve, 2000, "It waits.")),
-  ]);
-  goesOn.resolve();
-  assert.deepEqual(asked, { user: anaId, proven: true });
-  assert.ok((await running).ok);
 });

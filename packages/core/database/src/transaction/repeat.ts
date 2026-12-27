@@ -1,7 +1,7 @@
 // What a failed statement does to a transaction, and when its function runs again (RFC 16, rules 14, 16 to 19
 // and 23 to 26).
 import { setTimeout as wait } from "node:timers/promises";
-import { DatabaseError, type ServerCause } from "./errors.ts";
+import { DatabaseError, failedByName, type ServerCause } from "./errors.ts";
 import type { Ask } from "./sharing.ts";
 
 /** Does one piece of work of a session after those before it, unless one of them failed. */
@@ -15,8 +15,9 @@ export interface Transaction {
   readonly undo: () => Promise<void>;
 }
 
-/** `again`: all is undone, and another try may go through. */
-export type Ending<T> = { readonly value: T } | { readonly again: ServerCause | undefined };
+/** `again`: all is undone, and another try may go through. With `withoutNames`, if none of its statements has a name. */
+export type Ending<T> =
+  { readonly value: T } | { readonly again: ServerCause | undefined; readonly withoutNames?: true };
 
 /** Thrown by the work of a statement: `answer` is what the caller hears, and then the transaction can only end (rule 70). */
 export class OnlyEnds extends Error {
@@ -138,6 +139,9 @@ export async function runOnce<T>(
     if (error instanceof TryAgain) {
       return { again: undefined };
     }
+    if (failedByName(first.failed?.error)) {
+      return { again: first.failed.error.cause, withoutNames: true };
+    }
     if (isConflict(first.failed?.error)) {
       return { again: first.failed.error.cause };
     }
@@ -147,20 +151,32 @@ export async function runOnce<T>(
   }
 }
 
-/** Each try takes a connection of its own, so that nobody holds one during a pause. */
+/**
+ * Each try takes a connection of its own, so that nobody holds one during a pause. A try that failed because of a name is made again
+ * at once and does not count: it says nothing about others who change the same records. From then on, `hasNames` is false.
+ */
 export async function repeat<T>(
-  attempt: () => Promise<Ending<T>>,
+  attemptWith: (hasNames: boolean) => Promise<Ending<T>>,
   signal?: AbortSignal,
   pause: (ms: number) => Promise<unknown> = wait,
 ) {
-  signal?.throwIfAborted();
+  let hasNames = true;
+  const attempt = async () => {
+    signal?.throwIfAborted();
+    const ended = await attemptWith(hasNames);
+    if (hasNames && "again" in ended && ended.withoutNames) {
+      hasNames = false;
+      signal?.throwIfAborted();
+      return attemptWith(hasNames);
+    }
+    return ended;
+  };
   let ending = await attempt();
   for (const longest of [50, 100, 200]) {
     if ("value" in ending) {
       break;
     }
     await pause(Math.random() * longest);
-    signal?.throwIfAborted();
     ending = await attempt();
   }
   if ("value" in ending) {

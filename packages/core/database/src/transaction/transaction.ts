@@ -26,6 +26,7 @@ export {
   isAway,
   isFull,
   leavePool,
+  markNamed,
   type Refusal,
   refused,
   type ServerCause,
@@ -46,6 +47,8 @@ export interface CallOptions {
   readonly statementMs?: number;
   /** Aborted before saving began, it undoes all, and the call throws its reason. */
   readonly signal?: AbortSignal;
+  /** Only for a question that failed because one of its statements had a name. */
+  readonly withoutNames?: boolean;
 }
 
 /** The two ways to reach records. Both name one workspace (rule 9). */
@@ -65,6 +68,8 @@ const settings = {
     "pg_catalog.set_config('DateStyle', 'ISO', true), pg_catalog.set_config('extra_float_digits', '1', true), " +
     "pg_catalog.set_config('client_encoding', 'UTF8', true), pg_catalog.set_config('lock_timeout', '3000', true), " +
     "pg_catalog.set_config('idle_in_transaction_session_timeout', '10000', true), " +
+    // A statement with a name would else get one plan for a small and for a huge workspace.
+    "pg_catalog.set_config('plan_cache_mode', 'force_custom_plan', true), " +
     `pg_catalog.set_config('statement_timeout', '${statementMs}', true)`,
   mariadb: (statementMs: number) =>
     "SET NAMES utf8mb4, time_zone = '+00:00', foreign_key_checks = 1, sql_select_limit = 18446744073709551615, " +
@@ -142,7 +147,7 @@ export async function inTransaction<T>(
   pool: Pick<Pool, "use">,
   kind: keyof Calls,
   run: (query: Ask, work: Work) => Promise<T>,
-  { statementMs = usualMs, signal }: CallOptions = {},
+  { statementMs = usualMs, signal, withoutNames = false }: CallOptions = {},
 ): Promise<T> {
   const beginning = beginnings[engine](kind, checkedMs(statementMs));
   const inside = outer.get(pool) ?? new AsyncLocalStorage();
@@ -151,11 +156,14 @@ export async function inTransaction<T>(
     // It would wait for a second connection while it holds the first (rule 22).
     throw new TypeError("A call stands inside the function of another one on the same database. Use its session.");
   }
-  return repeat(async () => {
+  return repeat(async (hasNames) => {
     const own = { holds: true };
     try {
       return await pool.use(async (connection) => {
-        const transaction = await begin(engine, connection, kind, beginning, statementMs);
+        const transaction = await begin(engine, connection, kind, beginning, {
+          statementMs,
+          hasNames: hasNames && !withoutNames,
+        });
         return runOnce(transaction, (work) => inside.run(own, run, transaction.query, work), signal);
       }, signal);
     } finally {
@@ -181,19 +189,24 @@ async function begin(
   connection: Connection,
   kind: keyof Calls,
   statements: readonly string[],
-  statementMs: number,
+  { statementMs, hasNames }: { readonly statementMs: number; readonly hasNames: boolean },
 ): Promise<Transaction> {
   let hasEnded = false;
   let isHung = false;
   // A server that hangs keeps no limit, so the connection is broken off here (rules 47 and 48). Whoever waits for it
   // then hears `database.unavailable`.
-  const ask = async (text: string, values: readonly unknown[], ms = Math.min(statementMs + 1000, longestMs)) => {
+  const ask = async (
+    text: string,
+    values: readonly unknown[],
+    ms = Math.min(statementMs + 1000, longestMs),
+    isKept = false,
+  ) => {
     const limit = setTimeout(() => {
       isHung = true;
       connection.breakOff();
     }, ms);
     try {
-      return await connection.query(text, values);
+      return await connection.query(text, values, isKept && hasNames);
     } catch (error) {
       const cause = error instanceof DatabaseError ? error.cause : undefined;
       throw kind === "transaction" && cause !== undefined && readOnly.has(cause.code) ? unavailable(cause) : error;
@@ -201,7 +214,9 @@ async function begin(
       clearTimeout(limit);
     }
   };
-  const limits = limitsOf(engine, statementMs, (text, values, ms) => ask(text, values, Math.min(ms + 1000, longestMs)));
+  const limits = limitsOf(engine, statementMs, (text, values, ms, isKept) =>
+    ask(text, values, Math.min(ms + 1000, longestMs), isKept),
+  );
   const commit = async () => {
     hasEnded = true;
     if (!connection.works()) {
@@ -229,12 +244,12 @@ async function begin(
     throw isBroken && mayPass ? notBegun(error, isHung ? "hung" : "broke") : error;
   }
   return {
-    async query(text, values, ms) {
+    async query(text, values, ms, isKept) {
       // The connection may belong to the next caller by now.
       if (hasEnded) {
         throw new TypeError("This session was used after its function ended. Wait for each statement in the function.");
       }
-      return limits.ask(text, values, ms);
+      return limits.ask(text, values, ms, isKept);
     },
     commit,
     undo: async () => {

@@ -11,6 +11,11 @@ const base = (name: string) => ({ ...app(`fld_${name}`), name, unique: false });
 export const text = (name: string): Field => ({ ...base(name), type: "string", max: 20, required: false });
 export const link = (name: string, target: string, onDelete: "restrict" | "unlink" | "cascade", required = false) =>
   ({ ...base(name), type: "relation", target: app(`col_${target}`), global: false, onDelete, required }) as Field;
+/** A field with several links. */
+export const links = (name: string, target: string, onDelete: "restrict" | "unlink"): Field => ({
+  ...{ ...app(`fld_${name}`), name, type: "relation", many: true, target: app(`col_${target}`) },
+  ...{ global: false, onDelete },
+});
 /** One of the states locks a record. */
 export const state = (name: string): Field => ({
   ...{ ...app(`fld_${name}`), name, type: "state", initial: app("st_open"), transitions: [] },

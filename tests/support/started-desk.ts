@@ -9,11 +9,10 @@ import type { TestContext } from "node:test";
 import { makeTestDatabase, openDatabase } from "@unpublished/database";
 import { freePort } from "../shared/free-port.ts";
 import { placeForApp, runIn } from "./guide.ts";
+import { testServer } from "./test-server.ts";
 
-const given = process.env["TEST_DATABASE"];
-assert.ok(given, "TEST_DATABASE is missing. Run these tests with: node --run test:db");
-const { password, ...server } = JSON.parse(given);
-export const setup = { ...server, tls: false, password: { reveal: () => password } };
+const { password, ...server } = testServer;
+export const setup = { ...server, tls: false as const, password: { reveal: () => password } };
 
 /** What the page of this app has its reader do. */
 const ofPage = {

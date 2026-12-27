@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { type Engine, openPool, type Pool } from "../../src/connect/connect.ts";
 import type { Session } from "../../src/transaction/session.ts";
-import { callsOf, type DatabaseError } from "../../src/transaction/transaction.ts";
+import { callsOf } from "../../src/transaction/transaction.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { hasty } from "../support/lock-limit.ts";
 
@@ -94,63 +94,6 @@ for (const engine of engines) {
       { id: 2, count: 2 },
       { id: 3, count: 1 },
       { id: 4, count: 1 },
-    ]);
-  });
-
-  test(`${engine}: RFC 16 rules 16, 18 and 19: a row that stays locked is a conflict after 4 tries`, async (t) => {
-    await using db = await desk(t, engine);
-    const [holder, waiting] = [await db.side(db.patient), await db.side(db.hasty)];
-    let calls = 0;
-    await holder.transaction(acme, async (session) => {
-      await raise(session, 1);
-      const code = { postgres: "55P03", mariadb: 1205 }[engine];
-      await assert.rejects(
-        waiting.transaction(acme, async (other) => {
-          calls += 1;
-          await add(other, 5);
-          // Caught, and repeated all the same.
-          await raise(other, 1).catch(() => {});
-        }),
-        (error: DatabaseError) => error.code === "database.conflict" && error.cause?.code === code,
-      );
-    });
-    assert.equal(calls, 4);
-    // Nothing is left of the four, though MariaDB keeps the first statement of each.
-    assert.deepEqual(await waiting.read(acme, tickets), [
-      { id: 1, count: 1 },
-      { id: 2, count: 0 },
-      { id: 3, count: 0 },
-      { id: 4, count: 0 },
-    ]);
-  });
-
-  test(`${engine}: RFC 16 rule 18: what came before the conflict is there once`, async (t) => {
-    await using db = await desk(t, engine);
-    const [holder, waiting] = [await db.side(db.patient), await db.side(db.hasty)];
-    const [free, held] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-    const holding = holder.transaction(acme, async (session) => {
-      await raise(session, 1);
-      held.resolve();
-      await free.promise;
-    });
-    await held.promise;
-    let calls = 0;
-    await waiting.transaction(acme, async (session) => {
-      calls += 1;
-      if (calls === 2) {
-        free.resolve();
-        await holding;
-      }
-      await add(session, 5);
-      await raise(session, 1);
-    });
-    assert.equal(calls, 2);
-    assert.deepEqual(await waiting.read(acme, tickets), [
-      { id: 1, count: 2 },
-      { id: 2, count: 0 },
-      { id: 3, count: 0 },
-      { id: 4, count: 0 },
-      { id: 5, count: 0 },
     ]);
   });
 

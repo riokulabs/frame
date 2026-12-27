@@ -89,7 +89,7 @@ export interface RouteRun {
   /** A signed message that was taken. Its signature is right, and all that it says is checked. */
   readonly message?: TakenMessage;
   /** Gives the answer that is a stream. Rejects for a question that is refused. Absent in an app without a database. */
-  readonly listen?: (asked: ToListen) => Promise<RouteAnswer>;
+  readonly listen?: ((asked: ToListen) => Promise<RouteAnswer>) | undefined;
   /** The names of all collections. */
   readonly collections: readonly string[];
   readonly services: AppServices;

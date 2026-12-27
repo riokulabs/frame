@@ -23,7 +23,7 @@ import {
 import { checkReach, checkRestrictions } from "./delete-rights.ts";
 import { orderOf } from "./order.ts";
 import { reachedFrom } from "./reach.ts";
-import { type Deleted, moveToTrash, type WholeRecord, wholeRecords } from "./trash.ts";
+import { type Deleted, moveToTrash, type WholeRecord, wholeRecords, withAllLinks } from "./trash.ts";
 import { unlink } from "./unlink.ts";
 
 export { checkLinkBack, checkReach, checkRestrictions, mayChangeAll, namedIn } from "./delete-rights.ts";
@@ -69,7 +69,7 @@ export async function remove(changing: Removing, about: Omit<About, "move">, see
     await checkSeen(session, record, one, openNames(collection, restricted));
   }
   const { taken, unlinked } = await reachedFrom(changing, { collection, id });
-  const records = await recordsOf(changing, [...taken, ...unlinked]);
+  const records = await recordsOf(changing, taken, unlinked);
   const deleted = taken.map((one): Deleted => {
     const whole = records.get(one.id);
     if (whole === undefined) {
@@ -100,15 +100,24 @@ export async function remove(changing: Removing, about: Omit<About, "move">, see
   };
 }
 
-/** One statement for each collection. */
+interface Named {
+  readonly collection: Collection;
+  readonly id: string;
+}
+
+/** One statement for each collection, and one for each field with several links of what is deleted. */
 async function recordsOf(
   { session, tables }: Changing,
-  wanted: readonly { readonly collection: Collection; readonly id: string }[],
+  taken: readonly Named[],
+  unlinked: readonly Named[],
 ): Promise<ReadonlyMap<string, WholeRecord>> {
   const all: [string, WholeRecord][] = [];
-  for (const [collection, records] of Map.groupBy(wanted, (one) => one.collection)) {
+  const isTaken = new Set(taken.map(({ id }) => id));
+  for (const [collection, records] of Map.groupBy([...taken, ...unlinked], (one) => one.collection)) {
     const ids = records.map(({ id }) => id);
-    all.push(...(await wholeRecords(session, tableIn(tables, collection), collection, ids)));
+    const found = await wholeRecords(session, tableIn(tables, collection), collection, ids);
+    const gone = new Map([...found].filter(([id]) => isTaken.has(id)));
+    all.push(...found, ...(await withAllLinks(session, tables, collection, gone)));
   }
   return new Map(all);
 }

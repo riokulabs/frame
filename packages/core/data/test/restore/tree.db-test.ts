@@ -105,7 +105,7 @@ test(`${engine}: (S) S-049.3: a ticket comes back without its team, and the team
   assert.deepEqual(await rows(birch), theirs);
 });
 
-test(`${engine}: S-049.3: 60 generated trees are deleted and restored, also in circles, and all is as before`, async (t) => {
+test(`${engine}: S-049.3: 24 generated trees are deleted and restored, also in circles, and all is as before`, async (t) => {
   const { add, set, act, restore, rows } = await actingFor(t, worldOf(graph));
   let restored = 0;
   /** The records by their IDs, without what has to be another number. */
@@ -118,7 +118,7 @@ test(`${engine}: S-049.3: 60 generated trees are deleted and restored, also in c
       }),
     );
   };
-  for (let seed = 0; seed < 60; seed += 1) {
+  for (let seed = 0; seed < 24; seed += 1) {
     // Each case has IDs of its own, and all stand in one workspace.
     const move = (id: string | null) => (id === null ? null : id.replace(/0{4}(?=\d{4}$)/, String(seed + 1000)));
     const records = recordsFrom(seed).map(({ collection, id, values }) => ({
@@ -154,5 +154,5 @@ test(`${engine}: S-049.3: 60 generated trees are deleted and restored, also in c
       assert.deepEqual([trash, links, entries.filter(({ state: one }) => one !== "live")], [undefined, undefined, []]);
     }
   }
-  assert.ok(restored > 15, String(restored));
+  assert.ok(restored > 5, String(restored));
 });

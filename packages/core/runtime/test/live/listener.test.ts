@@ -20,22 +20,22 @@ interface State {
   /** A second one with each: when it came. */
   readonly pieces: (readonly [text: string, second: number])[];
   readonly asked: string[][];
+  readonly ends: Set<() => void>;
   isOver: boolean;
   isWatched: boolean;
   reads: boolean;
 }
 
 /** `random` is 0, so the stream ends after 10 minutes. */
-async function page(t: TestContext) {
+async function page(t: TestContext, world: { fault?: Error; holds?: Promise<void>; isOver?: true } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
   const state: State = {
-    ...{ says: "yes", pieces: [], asked: [] },
+    ...{ says: "yes", pieces: [], asked: [], ends: new Set() },
     ...{ isOver: false, isWatched: false, reads: true },
   };
   let seconds = 0;
   let tell: Heard = () => {};
   const failures: unknown[] = [];
-  const world: { fault?: Error; holds?: Promise<void> } = {};
   const reader = streamFor({
     async watch(heard) {
       tell = heard;
@@ -56,6 +56,11 @@ async function page(t: TestContext) {
     inLine: (work) => work(),
     random: () => 0,
     failed: (error) => failures.push(error),
+    isOver: () => world.isOver === true,
+    began(end) {
+      state.ends.add(end);
+      return () => state.ends.delete(end);
+    },
   }).getReader();
   const settle = async () => {
     for (let count = 0; count < 4; count += 1) {
@@ -226,7 +231,8 @@ test("whoever goes away leaves nothing behind, and an answer that nobody reads b
   const unread = streamFor({
     watch: () => assert.fail("Nobody listens."),
     ask: () => assert.fail("Nobody asks."),
-    ...{ inLine: (work) => work(), random: () => 0, failed: () => assert.fail() },
+    ...{ inLine: (work) => work(), random: () => 0, failed: () => assert.fail(), isOver: () => false },
+    began: () => assert.fail("Nobody listens."),
   });
   await unread.cancel();
 });
@@ -270,4 +276,23 @@ test("what changes while it is asked about something else is told after it", asy
   resolve();
   await settle();
   assert.deepEqual(texts().slice(1), [changed("a"), changed("b")]);
+});
+
+test("when the server takes nothing new any more, a page ends whole, and nothing is asked or told after it", async (t) => {
+  const { state, save, pass, texts } = await page(t);
+  await save("a");
+  const { length } = state.asked;
+  const [end = assert.fail()] = state.ends;
+  end();
+  end();
+  await save("b");
+  await pass(60);
+  assert.deepEqual([state.isOver, state.isWatched, state.ends.size, state.asked.length], [true, false, 0, length]);
+  assert.deepEqual(texts().slice(1), [changed("a")]);
+});
+
+test("a page that comes after that hears when to come back, and ends", async (t) => {
+  const { state } = await page(t, { isOver: true });
+  assert.deepEqual([state.pieces.map(([text]) => text), state.isOver], [["retry: 1000\n\n"], true]);
+  assert.deepEqual([state.isWatched, state.ends.size], [false, 0]);
 });

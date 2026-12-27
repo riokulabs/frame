@@ -10,7 +10,7 @@ const changes = /(?:CREATE|ALTER|DROP) (?:UNIQUE )?(?:TABLE|INDEX)[^\0]*|UPDATE 
 const isProcedure = /CREATE OR REPLACE PROCEDURE/;
 const isTried = /sys_try_|sys_migration["`]|sys_migration_lease["`]|sys_process["`]/;
 
-export interface Mortal {
+interface Mortal {
   readonly options: DatabaseOptions;
   /** The changes that reached the server, in their order. */
   readonly heard: string[];

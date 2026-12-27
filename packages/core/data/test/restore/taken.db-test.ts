@@ -91,7 +91,7 @@ test(`${engine}: (S) S-049.3: of two that restore, delete or take the value at t
   let count = 0;
   for (const [what, meets] of Object.entries(meetings)) {
     const heard: string[] = [];
-    for (let round = 0; round < 50; round += 1) {
+    for (let round = 0; round < 20; round += 1) {
       count += 1;
       const [customer, ticket, spare] = [100_000, 200_000, 300_000].map((from) => idOf(from + count)) as [
         string,

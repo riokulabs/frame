@@ -4,7 +4,7 @@ import type { Socket } from "node:net";
 import { getCACertificates } from "node:tls";
 import type { QueryResult } from "pg";
 import type { ColumnType, Refusal } from "../transaction/transaction.ts";
-import type { DatabaseOptions, Line } from "./connect.ts";
+import type { Answer, DatabaseOptions, Line } from "./connect.ts";
 
 /** Loaded with the first connection. An app uses one database, and the driver of the other would only slow the start. */
 let pg: typeof import("pg").default | undefined;
@@ -31,6 +31,11 @@ const types = new Map<number, ColumnType>([
   [3802, "json"],
 ]);
 
+/** All that DISCARD ALL does, but for the names of statements. */
+const cleaning =
+  "CLOSE ALL; SET SESSION AUTHORIZATION DEFAULT; RESET ALL; UNLISTEN *; SELECT pg_catalog.pg_advisory_unlock_all(); " +
+  "DISCARD TEMP; DISCARD SEQUENCES";
+
 /** What the server said, without its text. Nothing when the error is of the driver. */
 export function refusalInPostgres(error: unknown): Refusal | undefined {
   if (pg === undefined || !(error instanceof pg.DatabaseError) || error.code === undefined) {
@@ -40,10 +45,15 @@ export function refusalInPostgres(error: unknown): Refusal | undefined {
   return { code, constraint, table };
 }
 
+function answerOf({ rows, rowCount, fields }: QueryResult): Answer {
+  const columns = fields.map(({ name }) => name);
+  return { rows, columns, types: fields.map(({ dataTypeID }) => types.get(dataTypeID)), count: rowCount ?? 0 };
+}
+
 export async function openPostgres(options: DatabaseOptions, socket: Socket): Promise<Line> {
   const { host, port = 5432, name, user, password, tls } = options;
   pg ??= (await import("pg")).default;
-  const { Client, types: parsers } = pg;
+  const { Client, Query, types: parsers } = pg;
   // Somebody can have given up while the driver was loaded, and connecting would open the socket again.
   if (socket.destroyed) {
     throw new Error("The connection was given up.");
@@ -73,12 +83,22 @@ export async function openPostgres(options: DatabaseOptions, socket: Socket): Pr
       if (last === undefined) {
         throw new Error("The driver gave no answer.");
       }
-      const { rows, rowCount, fields } = last;
-      const columns = fields.map(({ name }) => name);
-      return { rows, columns, types: fields.map(({ dataTypeID }) => types.get(dataTypeID)), count: rowCount ?? 0 };
+      return answerOf(last);
     },
+    // Given as an object with a name, the driver would copy each question once more, with all that describes its properties.
+    named: async (name, text, values) =>
+      answerOf(
+        await new Promise<QueryResult>((resolve, reject) => {
+          const query = new Query(text, [...values], (error, result) => (error ? reject(error) : resolve(result)));
+          client.query(Object.assign(query, { name }));
+        }),
+      ),
     async clean() {
-      await client.query("DISCARD ALL");
+      await client.query(cleaning);
+      // Unlike DISCARD ALL, this goes through in an open transaction. The next caller would save what stands in it.
+      if (client.getTransactionStatus() !== "I") {
+        throw new Error("A transaction was left open.");
+      }
     },
     // The types of the driver leave it out.
     openedAs: (client as unknown as { readonly processID: number | null }).processID ?? undefined,

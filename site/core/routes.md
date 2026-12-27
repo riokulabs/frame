@@ -363,22 +363,23 @@ Only `handle` is needed.
 
 Each error is JSON of the type `application/problem+json`, with `title`, `status`, `code` and `request`, and with `fix` if there is something to do. That of `refuse` has no `fix`. The number in `request` stands in the log too.
 
-| Status | `code`                    | When                                                        |
-| ------ | ------------------------- | ----------------------------------------------------------- |
-| 400    | `request.invalid`         | The body is no JSON                                         |
-| 401    | `auth.required`           | Nobody is signed in                                         |
-| 403    | `access.denied`           | No role of the caller allows it                             |
-| 403    | `auth.cross_site`         | A browser sent it from another website, or without `Origin` |
-| 404    | `data.not_found`          | There is no such record, or the caller may not see it       |
-| 404    | `request.unknown_address` | No route has this address                                   |
-| 405    | `request.wrong_method`    | The address has other methods. `Allow` names them           |
-| 409    | `action.refused`          | Your code called `refuse`                                   |
-| 412    | `data.version_conflict`   | Somebody else changed the record first                      |
-| 413    | `request.too_large`       | The body is over the limit                                  |
-| 422    | `input.invalid`           | A value is wrong. `faults` names each one                   |
-| 422    | `request.key_reused`      | The same `Idempotency-Key` came with something else         |
-| 429    | `limit.exceeded`          | Too many calls                                              |
-| 500    | `system.unexpected`       | Your code threw an error. The log has the file and the line |
+| Status | `code`                    | When                                                                                                        |
+| ------ | ------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 400    | `request.invalid`         | The body is no JSON                                                                                         |
+| 401    | `auth.required`           | Nobody is signed in                                                                                         |
+| 403    | `access.denied`           | No role of the caller allows it                                                                             |
+| 403    | `auth.cross_site`         | A browser sent it from another website, or without `Origin`                                                 |
+| 404    | `data.not_found`          | There is no such record, or the caller may not see it                                                       |
+| 404    | `request.unknown_address` | No route has this address                                                                                   |
+| 405    | `request.wrong_method`    | The address has other methods. `Allow` names them                                                           |
+| 409    | `action.refused`          | Your code called `refuse`                                                                                   |
+| 412    | `data.version_conflict`   | Somebody else changed the record first                                                                      |
+| 413    | `request.too_large`       | The body is over the limit                                                                                  |
+| 422    | `input.invalid`           | A value is wrong. `faults` names each one                                                                   |
+| 422    | `request.key_reused`      | The same `Idempotency-Key` came with something else                                                         |
+| 429    | `limit.exceeded`          | Too many calls                                                                                              |
+| 500    | `action.failed`           | Your code threw an error in a route with `writes`. Nothing was saved, and the log has the file and the line |
+| 500    | `system.unexpected`       | Your code threw an error in any other route. The log has the file and the line                              |
 
 **At the start,** `route.invalid` and `route.taken` name each mistake in a route with its file, and the app does not run until they are gone. `route.open` and `route.for_all_members` are only warnings: look whether you meant it. `npx fw-dev routes` lists every route and who may call it.
 

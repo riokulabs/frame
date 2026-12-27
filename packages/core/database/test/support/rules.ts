@@ -4,7 +4,7 @@ import type { Amount, CheckedCondition, ExactOperator, Item, Kind, Way } from "@
 import type { Form, Ref } from "@unpublished/contracts";
 import { amounts, type Link, type Name, type Row, smallOf, type World, written } from "./worlds.ts";
 
-export type Truth = boolean | "unknown";
+type Truth = boolean | "unknown";
 export interface Asked {
   readonly kind: Kind;
   readonly world: World;

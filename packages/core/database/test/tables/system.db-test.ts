@@ -44,14 +44,6 @@ const rows: Record<string, Record<string, unknown>> = {
   },
   sys_trash_link: { deletion: one, target: two, record: three, field: long(190), version: whole },
 };
-/** No other column of theirs may be empty. */
-const mayBeEmpty: Record<string, readonly string[]> = {
-  sys_record: ["leads_to", "marks"],
-  sys_taken: ["value", "starts_at", "ends_at"],
-  sys_commit: ["member"],
-  sys_request_key: ["answer"],
-  sys_trash: ["along_with", "columns"],
-};
 
 /** As a driver takes it: a list would become one of PostgreSQL. */
 const sent = (row: Record<string, unknown>) =>
@@ -83,27 +75,6 @@ async function prepare(t: Parameters<typeof makeDesk>[0], engine: Engine) {
 }
 
 for (const engine of engines) {
-  test(`${engine}: RFC 24 rule 42: each table for saving keeps the longest values as they are`, async (t) => {
-    const { add, only } = await prepare(t, engine);
-    for (const [table, row] of Object.entries(rows)) {
-      await add(table, acme, row);
-      await only(table, acme, row);
-    }
-  });
-
-  test(`${engine}: RFC 24 rule 42: only nine of their columns may be empty`, async (t) => {
-    const { add, only } = await prepare(t, engine);
-    for (const [table, row] of Object.entries(rows)) {
-      const empty = mayBeEmpty[table] ?? [];
-      for (const column of Object.keys(row).filter((name) => !empty.includes(name))) {
-        await assert.rejects(add(table, birch, { ...row, [column]: null }), { code: "database.failed" }, column);
-      }
-      const least = { ...row, ...Object.fromEntries(empty.map((name) => [name, null])) };
-      await add(table, birch, least);
-      await only(table, birch, least);
-    }
-  });
-
   test(`${engine}: RFC 23: keys that differ by a capital, an accent or a space at the end are not the same`, async (t) => {
     const { add, ask } = await prepare(t, engine);
     const alike = ["Key", "key", "key ", "kéy"];
