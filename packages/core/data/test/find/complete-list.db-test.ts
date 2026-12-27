@@ -2,12 +2,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DataAccess, FoundRecord } from "@unpublished/contracts";
+import type { Session } from "@unpublished/database";
+import type { Model } from "@unpublished/schema";
 import { engine } from "../support/database.ts";
 import { coding } from "./support/coding.ts";
-import { acme, idOf, member, numbersOf, reads, readsOf } from "./support/desk.ts";
+import { acme, app, idOf, member, numbersOf, reads, readsOf, sendingBy, model as usual } from "./support/desk.ts";
 
+const [ticket, customer] = usual.collections;
+const link = ticket?.fields.find(({ name }) => name === "customer");
+assert.ok(ticket && customer && link);
+/** A customer has two lists: the tickets that are theirs, and those that they pay. */
+const model: Model = {
+  ...usual,
+  collections: [
+    { ...ticket, fields: [...ticket.fields, { ...link, id: "fld_payer", name: "payer" }] },
+    { ...customer, pointedAtBy: [...customer.pointedAtBy, { collection: app("col_ticket"), field: app("fld_payer") }] },
+  ],
+};
 const roles = {
-  all: [reads(["title", "team", "customer"]), readsOf("customer", ["name", "parent"])],
+  all: [reads(["title", "team", "customer", "payer"]), readsOf("customer", ["name", "parent"])],
   red: [reads(["title", "team"], "red"), readsOf("customer", ["name", "parent"])],
 };
 const all = [member("all")];
@@ -15,13 +28,18 @@ const upTo = (count: number, from = 1) => Array.from({ length: count }, (_, inde
 
 type Desk = Awaited<ReturnType<typeof coding>>;
 /** Many at once: these tickets, each of the customer that `of` names. */
-async function saveTickets({ database }: Desk, numbers: readonly number[], of: (number: number) => number) {
+async function saveTickets(
+  { database }: Desk,
+  numbers: readonly number[],
+  of: (number: number) => number,
+  payer?: number,
+) {
   const at = "2026-12-23 10:00:00";
   await database.transaction(acme, async ({ build, run, workspaceId }) => {
     const always = { workspace_id: workspaceId, version: 1, edit_version: 1, created_at: at, updated_at: at };
     const rows = numbers.map((number) => ({
       ...{ ...always, id: idOf(number), status: "st_open", title: "same", team: number % 2 === 0 ? "red" : "blue" },
-      customer_id: idOf(of(number)),
+      ...{ customer_id: idOf(of(number)), payer_id: payer === undefined ? null : idOf(payer) },
     }));
     for (let from = 0; from < rows.length; from += 3000) {
       await run(build.insertInto("ticket").values(rows.slice(from, from + 3000)));
@@ -41,7 +59,7 @@ const tooLarge = (place: string) => ({
 const tickets = { "ticket.customer": { select: [] } } as const;
 
 test(`${engine}: without a limit, code gets every record and every linked one, and from outside there are 25`, async (t) => {
-  const desk = await coding(t, roles);
+  const desk = await coding(t, roles, model);
   await desk.saveIn(acme, [[20_002, { name: "Whole" }]], "customer");
   await saveTickets(desk, upTo(62), (number) => (number <= 60 ? 20_002 : 20_003));
   const { read } = desk;
@@ -82,7 +100,7 @@ test(`${engine}: without a limit, code gets every record and every linked one, a
 });
 
 test(`${engine}: an answer has 10,000 records at most, and with one more there is an error and no record`, async (t) => {
-  const desk = await coding(t, roles);
+  const desk = await coding(t, roles, model);
   await desk.saveIn(
     acme,
     [20_001, 20_002].map((number) => [number, { name: "Much" }] as const),
@@ -117,7 +135,7 @@ test(`${engine}: an answer has 10,000 records at most, and with one more there i
 });
 
 test(`${engine}: \`each\` takes fewer records at a time if they bring too many along`, async (t) => {
-  const desk = await coding(t, roles);
+  const desk = await coding(t, roles, model);
   await desk.saveIn(
     acme,
     upTo(40, 20_001).map((number) => [number, { name: "Many" }] as const),
@@ -147,4 +165,121 @@ test(`${engine}: \`each\` takes fewer records at a time if they bring too many a
     brought,
     upTo(40, 20_001).map((number) => [number, 300]),
   );
+});
+
+test(`${engine}: a limit counts only for its own list, and what was found counts, not what could have been`, async (t) => {
+  const desk = await coding(t, roles, model);
+  await desk.saveIn(
+    acme,
+    upTo(500, 20_001).map((number) => [number, { name: "Some" }] as const),
+    "customer",
+  );
+  await saveTickets(desk, upTo(1060), (number) => (number <= 1000 ? 20_001 + (number % 500) : 20_001));
+  await desk.asCode(all, async (data) => {
+    // By the limits alone, these are 500 and 500 times 25.
+    const { records } = await data("customer").find({ include: { "ticket.customer": { limit: 25 } } });
+    const sizes = records
+      .map((record) => listIn(record, "ticket.customer"))
+      .map((one) => [one.numbers.length, one.more]);
+    assert.deepEqual(sizes, [[25, true], ...upTo(499).map(() => [2, false])]);
+    const page = await data("customer").find({ limit: 10, include: tickets });
+    assert.deepEqual([page.records.length, page.more], [10, true]);
+    const [first = assert.fail()] = page.records;
+    const { numbers, more } = listIn(first, "ticket.customer");
+    assert.deepEqual([numbers.length, more], [62, false]);
+    const rest = await data("customer").find({ after: page.next ?? assert.fail("There are more."), include: tickets });
+    assert.deepEqual([numbersOf(rest.records), rest.more, rest.next], [upTo(490, 20_011), false, undefined]);
+  });
+});
+
+test(`${engine}: (S) hidden records do not count, and no statement reads more than one above what still fits`, async (t) => {
+  const desk = await coding(t, roles, model);
+  const { database } = desk;
+  await desk.saveIn(acme, [[20_001, { name: "Much" }]], "customer");
+  // Every second one is hidden from whoever sees only the red ones: 10,000 are left, and then one more.
+  await saveTickets(desk, upTo(20_000), () => 20_001, 20_001);
+  let most = 0;
+  const watched = (session: Session) =>
+    sendingBy(session, (async (query, shape) => {
+      const found = await session.rows(query, shape);
+      most = Math.max(most, found.length);
+      return found;
+    }) as Session["rows"]);
+  const found = await desk.asCode([member("red")], (data) => data("ticket").find({ select: [] }), watched);
+  assert.deepEqual([found.records.length, found.more, most], [10_000, false, 10_000]);
+  await saveTickets(desk, [20_002], () => 20_001);
+  await assert.rejects(
+    desk.asCode([member("red")], (data) => data("ticket").find({ select: [] }), watched),
+    tooLarge("ticket"),
+  );
+  for (const list of [{ select: [] }, { select: [], limit: 200 }]) {
+    const include = { "ticket.customer": list, "ticket.payer": { select: [] } } as const;
+    const ask = (data: DataAccess) => data("customer").find({ include });
+    const place = "limit" in list ? "ticket.payer" : "ticket.customer";
+    await assert.rejects(desk.asCode(all, ask, watched), tooLarge(`include["${place}"]`));
+  }
+  assert.equal(most, 10_001);
+  // Of two lists that are too many only together, the one that is read last is named, in the order of the question.
+  await database.transaction(acme, ({ build, run }) =>
+    run(build.deleteFrom("ticket").where("workspace_id", "=", acme).where("id", ">", idOf(6000))),
+  );
+  const [theirs, paid] = [{ "ticket.customer": { select: [] } }, { "ticket.payer": { select: [] } }];
+  await desk.asCode(all, async (data) => {
+    const both = (include: typeof theirs | typeof paid) => data("customer").find({ include });
+    await assert.rejects(both({ ...theirs, ...paid }), tooLarge('include["ticket.payer"]'));
+    await assert.rejects(both({ ...paid, ...theirs }), tooLarge('include["ticket.customer"]'));
+  });
+});
+
+test(`${engine}: 10,000 records take their lists along, and one behind 5,000 others counts with each of them`, async (t) => {
+  const desk = await coding(t, roles, model);
+  await desk.database.transaction(acme, async ({ build, run, workspaceId }) => {
+    const at = "2026-12-23 10:00:00";
+    const always = { workspace_id: workspaceId, version: 1, edit_version: 1, created_at: at, updated_at: at };
+    for (let from = 0; from < 10_000; from += 5000) {
+      const numbers = upTo(5000, 20_001 + from);
+      await run(
+        build.insertInto("customer").values(numbers.map((number) => ({ ...always, id: idOf(number), name: "a" }))),
+      );
+    }
+  });
+  await desk.asCode(all, async (data) => {
+    const { records } = await data("customer").find({ include: tickets });
+    assert.deepEqual(
+      [records.length, listIn(records.at(-1) ?? assert.fail(), "ticket.customer").numbers],
+      [10_000, []],
+    );
+  });
+  await saveTickets(desk, upTo(5000), () => 20_001);
+  const include = { customer: { select: ["name"] } } as const;
+  await desk.asCode(all, async (data) => {
+    assert.equal((await data("ticket").find({ include })).records.length, 5000);
+  });
+  await saveTickets(desk, [5001], () => 20_001);
+  await desk.asCode(all, async (data) => {
+    await assert.rejects(data("ticket").find({ include }), tooLarge("include.customer"));
+  });
+});
+
+test(`${engine}: \`each\` gives those before a record that is too large by itself, and passes over none`, async (t) => {
+  const desk = await coding(t, roles, model);
+  await desk.saveIn(
+    acme,
+    upTo(300, 20_001).map((number) => [number, { name: "Few" }] as const),
+    "customer",
+  );
+  // Only four in the middle have many.
+  await saveTickets(desk, upTo(12_000), (number) => 20_150 + (number % 4));
+  const seen: number[] = [];
+  const walk = () =>
+    desk.asCode(all, async (data) => {
+      for await (const { id } of data("customer").each({ include: tickets })) {
+        seen.push(Number(id.slice(-12)));
+      }
+    });
+  await walk();
+  assert.deepEqual(seen.splice(0), upTo(300, 20_001));
+  await saveTickets(desk, upTo(10_000, 12_001), () => 20_250);
+  await assert.rejects(walk(), tooLarge('include["ticket.customer"]'));
+  assert.deepEqual(seen, upTo(249, 20_001));
 });
