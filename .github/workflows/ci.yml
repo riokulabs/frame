@@ -65,10 +65,11 @@ jobs:
         run: npx --yes pnpm@12.29.0 install --frozen-lockfile
       - name: Build
         run: node --run build
-      # It ends at once if only text changed.
+      # A pull request runs those that its change can break. The merge queue runs all of them, unless only text changed.
       - name: Run the tests that need a container
         env:
           COMPARED_WITH: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          ONLY_AFFECTED: ${{ github.event_name == 'pull_request' }}
         run: node --run test:container
 
   # An app inside Hono, Express and Next.js. The command installs them from a lock file of their own, and only when something
@@ -99,6 +100,7 @@ jobs:
       - name: Run the tests inside other servers
         env:
           COMPARED_WITH: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          ONLY_AFFECTED: ${{ github.event_name == 'pull_request' }}
         run: node --run test:servers
 
   # Outside "check" for the same reason as the containers. The first cases of each part run on the same two servers as its
@@ -130,10 +132,11 @@ jobs:
         run: npx --yes pnpm@12.29.0 install --frozen-lockfile
       - name: Build
         run: node --run build
-      # It ends at once if only text changed.
+      # A pull request runs those that its change can break. The merge queue runs all of them, unless only text changed.
       - name: Run the tests that need a database
         env:
           COMPARED_WITH: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          ONLY_AFFECTED: ${{ github.event_name == 'pull_request' }}
           DATABASE_PART: ${{ matrix.part }}/7
         run: node --run test:db
 

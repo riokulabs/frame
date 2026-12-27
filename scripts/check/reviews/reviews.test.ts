@@ -321,6 +321,7 @@ test("the check is green only when every part of it passed", () => {
       - name: Run the tests that need a database
         env:
           COMPARED_WITH: \${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          ONLY_AFFECTED: \${{ github.event_name == 'pull_request' }}
           DATABASE_PART: \${{ matrix.part }}/7
         run: node --run test:db
 
