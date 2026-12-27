@@ -10,8 +10,15 @@ import { loadApp, lockApp } from "@unpublished/kernel";
 
 const program = join(import.meta.dirname, "lock-crash/program.ts");
 const lockFile = "plugins.lock.json";
-/** All but the last one leave an unfinished file. */
-const steps = ["opened", "half written", "written", "on the disk", "renamed"] as const;
+/** With the number of unfinished files that are there after it. If the new file cannot get its name, the old one has to stay. */
+const steps = [
+  ["rename fails", 0],
+  ["opened", 1],
+  ["half written", 2],
+  ["written", 3],
+  ["on the disk", 4],
+  ["renamed", 4],
+] as const;
 
 // This shows what is left when a process ends, and not what the disk still holds after a power cut.
 
@@ -66,13 +73,13 @@ for (const before of ["a lock file", "no lock file"]) {
       await endAt(step, folder, before);
       return existsSync(join(folder, lockFile)) ? readFileSync(join(folder, lockFile), "utf8") : undefined;
     };
-    for (const [index, step] of steps.entries()) {
+    for (const [step, unfinished] of steps) {
       // The large one is locked at the start, so the program writes the small one. Without any, it writes the large one.
       const old = before === "a lock file" ? large : undefined;
       const next = before === "a lock file" ? small : large;
       const left = await leftBy(step);
       assert.ok(left === (step === "renamed" ? next : old), `The step "${step}" left ${left?.length} characters.`);
-      assert.equal(unfinishedIn(folder).length, Math.min(index + 1, steps.length - 1), step);
+      assert.equal(unfinishedIn(folder).length, unfinished, step);
     }
 
     const unfinished = unfinishedIn(folder);
