@@ -30,15 +30,11 @@ export class Remembered {
     }
   }
 
-  /** Only these are left. Gives the others. */
-  keepOnly(ids: readonly string[]): readonly string[] {
-    const kept = new Set(ids);
-    const { all } = this;
-    const lost = all.filter((id) => !kept.has(id));
-    if (lost.length > 0) {
-      this.#ids = bytesOf(all.filter((id) => kept.has(id)));
+  forget(ids: readonly string[]): void {
+    if (ids.length > 0) {
+      const gone = new Set(ids);
+      this.#ids = bytesOf(this.all.filter((id) => !gone.has(id)));
     }
-    return lost;
   }
 
   #has(id: string): boolean {

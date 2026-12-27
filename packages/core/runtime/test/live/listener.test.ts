@@ -355,6 +355,33 @@ test("(S) S-108.6 of a record that somebody lost the right to, they do not learn
   );
 });
 
+test("S-108.6 a record that is saved while the full minute is asked about is told as changed, and never as gone", async (t) => {
+  const { world, save, pass, texts, settle } = await page(t, { list: [one, other] });
+  await pass(59);
+  const { promise, resolve } = Promise.withResolvers<void>();
+  world.holds = promise; // Both are asked in one look, the change first.
+  world.list = [one, third];
+  await save(third);
+  await pass(1);
+  resolve();
+  await settle();
+  assert.deepEqual(texts().slice(1), [changed(third), gone(other)]);
+  world.list = [one];
+  await pass(60);
+  assert.deepEqual(texts().slice(3), [gone(third)], "it is remembered all the same");
+});
+
+test("S-108.6 after a look that was missed, the page also hears of what it has read since then", async (t) => {
+  const { world, miss, pass, texts } = await page(t, { list: [one] });
+  await pass(20);
+  world.list = [one, other];
+  await miss();
+  assert.deepEqual(texts().slice(1), [readyWithGone]);
+  world.list = [one];
+  await pass(40);
+  assert.deepEqual(texts().slice(2), [gone(other)]);
+});
+
 test("with more than 1,000 records it says that it tells of none, and so does the next stream if there are more later", async (t) => {
   const { texts } = await page(t, {});
   assert.deepEqual(texts(), [`retry: 1000\n\n${ready}`]);

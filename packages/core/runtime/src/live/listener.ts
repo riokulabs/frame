@@ -120,9 +120,11 @@ class Listener {
   /** Whatever is saved from here on is found by the next question, because the stream is watched already. */
   async #remember(): Promise<void> {
     const answer = this.#isOver ? undefined : await this.#mayHear([], "all");
-    if (answer?.says === "yes" && answer.found !== undefined) {
-      this.#remembered = new Remembered(answer.found);
-    }
+    this.#rememberOnly(answer?.says === "yes" ? answer.found : undefined);
+  }
+
+  #rememberOnly(ids: readonly string[] | undefined): void {
+    this.#remembered = ids && new Remembered(ids);
   }
 
   /** The browser takes the next piece. */
@@ -154,9 +156,11 @@ class Listener {
 
   #send(text: string): void {
     this.#controller.enqueue(Buffer.from(text));
-    this.#isTaken = false;
-    clearTimeout(this.#late); // A sign of life can still be on its way, and the browser takes both at once.
-    this.#late = setTimeout(() => this.end(), takingMs).unref();
+    // Of several that wait, the first one counts. Otherwise each sign of life would give a browser that is stuck more time.
+    if (this.#isTaken) {
+      this.#isTaken = false;
+      this.#late = setTimeout(() => this.end(), takingMs).unref();
+    }
   }
 
   #askForKept(): void {
@@ -187,7 +191,8 @@ class Listener {
     // Whatever came until its turn: one message stands for several changes of a record.
     const [changes, hasMissed] = [this.#kept, this.#hasMissed];
     [this.#kept, this.#hasMissed] = [[], false];
-    const answer = await this.#mayHear(changes);
+    // The page reads everything again then, so what it has is read anew here too. Nobody knows what was missed.
+    const answer = await this.#mayHear(changes, hasMissed ? "all" : []);
     if (this.#isOver || answer === undefined) {
       return;
     }
@@ -196,7 +201,11 @@ class Listener {
       this.#after(againMs, () => this.#goOn());
     } else if (answer.says === "yes") {
       // One that it cannot find any more is not told now: whoever lost it before would learn when somebody changes it.
-      this.#remembered?.add(answer.found ?? []);
+      if (hasMissed) {
+        this.#rememberOnly(answer.found);
+      } else {
+        this.#remembered?.add(answer.found ?? []);
+      }
       this.#tell(answer.heard, changes, hasMissed);
     }
     this.#isBehind = answer.says === "slow";
@@ -251,7 +260,11 @@ class Listener {
       if (answer?.says === "no" || answer?.says === "slow" || this.#unknown > 1) {
         this.end();
       } else if (answer?.says === "yes") {
-        this.#tellGone(this.#remembered?.keepOnly(answer.found ?? []) ?? []);
+        // Only what was asked about can be gone. A change that was answered meanwhile can have brought another one.
+        const there = new Set(answer.found);
+        const lost = known.filter((id) => !there.has(id));
+        this.#remembered?.forget(lost);
+        this.#tellGone(lost);
         if (this.#remembered?.isFull) {
           this.end();
         }
