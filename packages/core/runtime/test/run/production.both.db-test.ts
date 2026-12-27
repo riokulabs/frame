@@ -1,9 +1,12 @@
 // An app that answers in production, as a process of its own (RFC 47 rules 1, 2 and 4, RFC 36 rules 1 to 3 and 5).
 // It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { request as httpRequest } from "node:http";
 import { hostname, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { setTimeout } from "node:timers/promises";
 import { ana, codeOf, fromOutside, joined, known, secret, started } from "../support/app-with-rest.ts";
 import { appWith, example, migrated, production } from "../support/example-app.ts";
 import { addressFor, connected, freePort, get, run } from "../support/started-app.ts";
@@ -149,4 +152,67 @@ test("(S) S-057.4 in production, each line that the app logs has its text, and t
   assert.match(entries.at(-1).run, /^[0-9a-f]{32}$/u); // A second try of the job would have another one.
   const { values, shown, leftOut } = entries[1];
   assert.deepEqual([values, shown, leftOut], [{ to: "zebrafish" }, ["to"], 1]);
+});
+
+const typed = "zebrafish-token";
+const slowRoutes = {
+  "routes/slow.ts": `import { route } from "@unpublished/sdk";
+    export const waits = route("GET /waits/:token", { from: "anyone", async handle() {
+      await new Promise((goOn) => setTimeout(goOn, 600)); return ["waited"]; } });
+    export const computes = route("GET /computes", { from: "anyone", handle() {
+      const until = performance.now() + 600; while (performance.now() < until); return ["computed"]; } });
+    export const asks = route("GET /asks", { async handle({ data }) {
+      await Promise.all([data.ticket!.find({}), data.ticket!.count()]); return ["asked"]; } });`,
+};
+interface Line {
+  readonly request: string;
+  readonly caller?: string;
+  readonly values: Readonly<Record<string, number | string>>;
+}
+
+test("(S) S-057.1 each slow request names where its time went, and nothing of an address that holds a secret", async (t) => {
+  const { port, send, output, said, database, workspace, holdAt } = await started(
+    t,
+    known,
+    { ...inProduction, APP__CORE__SLOW_MS: "500", LEAKED: secret.join("") },
+    slowRoutes,
+  );
+  const member = await joined(database, workspace, ana, "agent");
+  // The answer of the database is kept back, so the time of this one is in its statements.
+  const held = holdAt("ticket");
+  const asked = send("GET", "/asks", { as: ana });
+  const letGo = await held;
+  await setTimeout(700);
+  letGo();
+  assert.equal((await asked).status, 200);
+  // Two at once: each has its own parts.
+  await Promise.all([send("GET", `/waits/${typed}`), send("GET", "/waits/b")]);
+  await send("GET", "/computes");
+  // Whoever sends slowly makes no request slow.
+  const slowly = httpRequest({ port, host: "127.0.0.1", method: "POST", path: "/api/v1/tickets", agent: false });
+  slowly.setHeader("Authorization", `Bearer ${ana}`).setHeader("Content-Type", "application/json").write('{"name":');
+  await setTimeout(700);
+  slowly.end('"Slow"}');
+  const [answer] = await once(slowly, "response");
+  answer.resume();
+  await said('"GET /computes"');
+  const lines = output.stdout.split("\n").filter((line) => line.includes('"request.slow"'));
+  const all = lines.map((line) => JSON.parse(line) as Line);
+  for (const { values } of all) {
+    const { ms, waited, database: inDatabase, measured, rest } = values as Readonly<Record<string, number>>;
+    assert.equal(ms, (waited ?? 0) + (inDatabase ?? 0) + (measured ?? 0) + (rest ?? 0));
+  }
+  const most = all.map(({ values: { route, database: inDatabase, rest, busy } }) => [
+    route,
+    Number(inDatabase) >= 500 ? "database" : Number(rest) >= 500 ? "rest" : "nothing",
+    Number(busy) >= 500,
+  ]);
+  assert.deepEqual(most, [
+    ["GET /asks", "database", false],
+    ["GET /waits/:token", "rest", false],
+    ["GET /waits/:token", "rest", false],
+    ["GET /computes", "rest", true],
+  ]);
+  assert.deepEqual([all[0]?.values["questions"], all[0]?.caller], [2, `member:${member}`]);
+  assert.equal(lines.join().includes(typed), false);
 });

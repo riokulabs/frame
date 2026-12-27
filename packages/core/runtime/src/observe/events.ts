@@ -93,6 +93,20 @@ export const events = {
    */
   "request.runs_on": { level: "warn" },
   /**
+   * It took `core.slowMs` or longer until the beginning of its answer. `waited`, `database`, `measured` and `rest` are the parts of
+   * `ms`. For so long as `busy` the process was computing, for this request or for others. `questions` is how often it asked
+   * `data`. `route` is what stands in the code, or `none`.
+   */
+  "request.slow": {
+    level: "warn",
+    values: {
+      ...{ ms: "integer", route: "name", waited: "integer", database: "integer" },
+      ...{ questions: "integer", measured: "integer", rest: "integer", busy: "integer" },
+    },
+  },
+  /** So many more were slow in the same second. */
+  "request.slow_more": { level: "warn", values: { count: "integer" } },
+  /**
    * The app cannot use its database yet, and tries again. `seconds` counts from the first try, and `serverCode` is that of the
    * server, such as `28P01` for a wrong password. The code is in `error`.
    */
@@ -137,7 +151,10 @@ export const events = {
   /** The app was switched to many companies while this server was silent, so it stops. */
   "app.list_elsewhere": { level: "error" },
   /** One of several processes ended, and nobody had asked it to. The next one starts in so many seconds. */
-  "process.ended": { level: "error", values: { code: "integer", signal: "server_code", againIn: "integer" } },
+  "process.ended": {
+    level: "error",
+    values: { code: "integer", signal: "server_code", againIn: "integer" },
+  },
   /** One of several processes said nothing for so long, so it is ended. Code that never ends holds it up. */
   "process.silent": { level: "error", values: { seconds: "integer" } },
   /** Nobody can ask this process for its state, because its socket in `.run` could not be made. */

@@ -240,6 +240,7 @@ function contextOf({ world, request, action, asking, now, readAs }: Before, hook
     settings,
     now,
     late,
+    asks: world.asksData,
   });
 }
 

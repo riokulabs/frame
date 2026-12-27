@@ -25,6 +25,7 @@ import {
   makeRecordStore,
   noteCall,
 } from "@unpublished/data";
+import { timeOfNow } from "@unpublished/database";
 import {
   type FindRoute,
   RefusedAnswer,
@@ -605,6 +606,7 @@ export function readingAs(
 ): ReadAccess {
   const ask = async <T>(name: string, question: (collection: ReadCollection) => Promise<T>): Promise<T> => {
     const withPlace = noteCall();
+    timeOfNow()?.asks();
     try {
       return await through(question(records.store.read(workspaceId, bearers, asker)(name)));
     } catch (error) {
