@@ -343,7 +343,7 @@ async function outcomeAfter({ outcome, shown, value, thrown }: EndedRule, option
 
 async function inputFor({ rule: { address }, found, run, visitor }: RuleRun): Promise<AroundInput> {
   const { route, path } = found;
-  const { data, use } = readingFor(route, run);
+  const { data, use, log } = readingFor(route, run);
   const params = address.parts.flatMap((part, index) =>
     "placeholder" in part ? [[part.placeholder, path[index]]] : [],
   );
@@ -354,6 +354,7 @@ async function inputFor({ rule: { address }, found, run, visitor }: RuleRun): Pr
     workspace: run.workspace,
     now: run.now,
     use,
+    log,
     route: Object.freeze({ method: route.address.method, address: route.name.slice(route.name.indexOf(" ") + 1) }),
   });
 }

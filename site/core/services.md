@@ -155,6 +155,7 @@ service(name, { rounds }, create);
 | ----------------- | ----------------------------------------------------- |
 | `data`            | The records, as whoever uses the service has them     |
 | `use`             | Gives another service or a singleton                  |
+| `log`             | Writes to the [log](../online/logs.md#your-own-lines) |
 | `round`, `divide` | Exact amounts, by a rule in `rounds`. Only with these |
 
 ## Errors

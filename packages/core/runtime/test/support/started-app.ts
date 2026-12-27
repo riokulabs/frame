@@ -44,6 +44,8 @@ export async function addressFor(t: TestContext, app: string) {
 /** The line of an app in development, without its port and the time that it took. */
 export const plainStart = (stdout: string) =>
   stdout.replace(/(?<=is running at http:\/\/localhost:)\d+, after \d+\.\d(?= seconds$)/mu, "<port>, after <time>");
+/** In words in development, and as an entry of the log in production. */
+export const runs = /helpdesk is running|"event":"app\.running"/u;
 export const isRunning = "helpdesk is running at http://localhost:<port>, after <time> seconds\n";
 
 const start = 'import { runApp } from "@unpublished/runtime"; await runApp(process.argv[1]);';
@@ -79,8 +81,9 @@ export function run(
       clearTimeout(patience);
     });
   });
-  const said = async (text: string, where: "stdout" | "stderr" = "stdout") => {
-    while (!output[where].includes(text)) {
+  const said = async (text: string | RegExp, where: "stdout" | "stderr" = "stdout") => {
+    const isThere = () => (typeof text === "string" ? output[where].includes(text) : text.test(output[where]));
+    while (!isThere()) {
       await Promise.race([
         once(child[where], "data"),
         ended.then(() => assert.fail(`It ended: ${JSON.stringify(output)}`)),

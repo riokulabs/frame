@@ -2,6 +2,8 @@
 
 # Write and run an action
 
+> **There is a newer page about this:** [Actions](../../site/core/actions.md).
+
 An action is the only way to change data. Your description already gives you some, such as `customer.create`. Here you write one yourself: somebody at the help desk takes a call and adds the customer, and the email address is always kept in small letters. Then you run it, and see what the framework does with two common mistakes.
 
 A test follows this page from top to bottom, so it stays true.

@@ -1,5 +1,6 @@
 // Gives services to one piece of code: one run of a route, one try of an action, or one hook.
 import { roundingBy } from "../amounts/amounts.ts";
+import { type Log, noLog } from "../app-log.ts";
 import { safeText, safeValue } from "../safe-text.ts";
 import type { ServiceDefinition, ServiceInput, UseService } from "./define-service.ts";
 import type { SingletonDefinition } from "./define-singleton.ts";
@@ -10,13 +11,20 @@ export interface AppServices {
   find(service: ServiceDefinition): ServiceDefinition | undefined;
   /** What `create` of this one returned, or its stand-in. It is made now if nobody has used it. Nothing if the app has none. */
   give(singleton: SingletonDefinition): object | undefined;
+  /** Where the code that has these services writes. A plugin has one of its own. */
+  readonly log: Log;
   /**
    * What the code of this owner finds, `app` or the key of a plugin: its own alone. Those of a plugin are private to it, and
    * so are those of the app.
    */
   of(owner: string): AppServices;
 }
-export const noServices: AppServices = { find: () => undefined, give: () => undefined, of: () => noServices };
+export const noServices: AppServices = {
+  find: () => undefined,
+  give: () => undefined,
+  log: noLog,
+  of: () => noServices,
+};
 
 export class ServiceError extends Error {
   readonly code: "service.not_offered" | "service.invalid" | "service.circular" | "service.too_slow" | "service.closed";
@@ -50,7 +58,12 @@ export function makeUse(services: AppServices, data: ServiceInput["data"], round
       given.get(found) ??
       madeLater(found, () =>
         found.create(
-          Object.freeze({ data, use, ...rounding(`The service ${safeText(found.name)}`, found.rounds ?? {}) }),
+          Object.freeze({
+            data,
+            use,
+            log: services.log,
+            ...rounding(`The service ${safeText(found.name)}`, found.rounds ?? {}),
+          }),
         ),
       );
     given.set(found, service);

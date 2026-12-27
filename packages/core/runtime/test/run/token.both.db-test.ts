@@ -11,7 +11,7 @@ import { prepareApp } from "../../src/prepare/prepare.ts";
 import { ana, codeOf, joined, known, type Sent, started } from "../support/app-with-rest.ts";
 import { atEnd } from "../support/at-end.ts";
 import { production } from "../support/example-app.ts";
-import { freePort, get, run } from "../support/started-app.ts";
+import { freePort, get, run, runs } from "../support/started-app.ts";
 import { setup } from "../support/watched-server.ts";
 
 const inProduction = { ...production, APP__CORE__ENVIRONMENT: "production" };
@@ -60,7 +60,7 @@ async function desk(t: TestContext) {
   const app = await started(t, known, inProduction, files);
   const port = await freePort();
   const other = run(t, app.folder, port, { ...app.variables, ...inProduction });
-  await other.said("helpdesk is running\n");
+  await other.said(runs);
   const ask = async (secret: string, method = "GET", path = tickets, { body, headers }: Sent = {}) => {
     const all = { Authorization: `Bearer ${secret}`, "Content-Type": "application/json", ...headers };
     const answer = await get(port, path, all, method, body === undefined ? "" : JSON.stringify(body));
@@ -152,7 +152,7 @@ test("(S) tokens go on while the key is replaced, and after its end at once they
   assert.equal(saved.length, 2, "nothing was saved");
   // A server that has read the keys after that.
   const port = await freePort();
-  await run(t, folder, port, { ...variables, ...inProduction }).said("helpdesk is running\n");
+  await run(t, folder, port, { ...variables, ...inProduction }).said(runs);
   for (const { secret } of [old, next]) {
     const { status, body } = await get(port, tickets, { Authorization: `Bearer ${secret}` });
     assert.deepEqual(codeOf({ status, json: JSON.parse(body) }), [401, "auth.required"]);

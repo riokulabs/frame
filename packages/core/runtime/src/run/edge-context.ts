@@ -18,9 +18,10 @@ import {
   tablesFor,
 } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
+import { loggedCaller } from "./logged-caller.ts";
 import type { AppClock, ServedDatabase } from "./open.ts";
 import { reached } from "./reached.ts";
-import { inOwnContext, nameRequest, perRequest } from "./request-context.ts";
+import { inOwnContext, nameCaller, nameRequest, perRequest, requestNumber } from "./request-context.ts";
 import { databaseForRequest, type RequestDatabase } from "./request-database.ts";
 import { duringRequest, type RunsOn } from "./request-place.ts";
 
@@ -81,7 +82,7 @@ export function edgesOf(
   const tables = tablesFor(app, app.database.engine);
   const past = pastOf(app, app.database.engine);
   const parts = partsOn(database, app, tables, {
-    ...{ principalsOf, report, markKeys, tokens, inOwnContext, services, now, ...past },
+    ...{ principalsOf, report, markKeys, tokens, inOwnContext, requestNumber, services, now, ...past },
     newIds: newIds ?? (() => () => newIdAt(now())),
     ...ofJobs,
   });
@@ -113,6 +114,7 @@ export function edgesOf(
       if (about === undefined) {
         throw new TypeError("This plugin answers no requests.");
       }
+      nameCaller(at.workspaceId, loggedCaller(at.asker));
       return contextFor(app, { ...parts, clock, reading: reading() }, { ...about, at });
     },
   };

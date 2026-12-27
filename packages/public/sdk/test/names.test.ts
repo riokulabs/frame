@@ -44,6 +44,7 @@ test("RFC 20 rule 50: `sdk` gives these values, each the same as in contracts", 
       "reply",
       "route",
       "service",
+      "shown",
       "singleton",
     ],
   ];

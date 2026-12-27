@@ -67,9 +67,9 @@ function problemsOf(
   }
   return Object.entries(references).flatMap(([secret, reference]): EntryProblem[] => {
     const which = `its secret ${safeValue(secret)}`;
-    if (secret === "settings") {
+    if (secret === "settings" || secret === "log") {
       const fix = "give it another name.";
-      return [invalid(`The singleton ${name} has a secret with the name settings, which a plugin finds there.`, fix)];
+      return [invalid(`The singleton ${name} has a secret with the name ${secret}, which stands there already.`, fix)];
     }
     if (!isSecretReference(reference)) {
       // The text itself is not shown: it can be the secret.

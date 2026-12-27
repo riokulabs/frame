@@ -175,7 +175,7 @@ export const welcome = route("GET /welcome", {
 });
 ```
 
-One rule for many routes, such as everything below `/admin/`, is written once with `around`.
+One rule for many routes, such as everything below `/admin/`, is written once with [`around`](../routes/around.md). [Open and signed routes](../routes/open-and-signed.md) has the last two in full.
 
 ## Reading data
 
@@ -205,6 +205,8 @@ export const one = route("GET /invoices/:invoice", {
 **All long texts together take at most half of the memory of a server,** and those of one company half of that. If there is no room, a question with more than 100,000 bytes of texts gets `system.busy`, which the caller may send again. A loop with `each` waits up to 10 seconds for room, but not in an action.
 
 **With `limit`, up to 200, it is a page.** `more` says whether there are others, and `next` as `after` gives them.
+
+**A sum of numbers is a text** with every digit, such as `"42"`. To calculate with it, write `Number(await data.booking.sum("people"))`.
 
 **`runsAs: "reporter"`** reads with the rights of a role in place of the caller's. A route with `from: "anyone"` needs it to read anything at all, since nobody is signed in.
 
@@ -310,7 +312,7 @@ For another status, return `reply({ … }, { status: 403 })`. Anything that you 
 
 ## Limits
 
-`limit: "10 per hour"` takes `minute`, `hour` or `day`. It counts for each member, each token, and each sender who is not signed in. Over it, the answer is 429 with `Retry-After`. Each server counts by itself.
+[`limit: "10 per hour"`](../routes/limits.md) takes `minute`, `hour` or `day`. It counts for each member, each token, and each sender who is not signed in. Over it, the answer is 429 with `Retry-After`. Each server counts by itself.
 
 | What                           | Limit                                                               |
 | ------------------------------ | ------------------------------------------------------------------- |
@@ -347,19 +349,20 @@ Only `handle` is needed.
 
 ## What `handle` gets
 
-| Name                      | What it is                                           | When                                  |
-| ------------------------- | ---------------------------------------------------- | ------------------------------------- |
-| `params`, `query`, `body` | The input, checked                                   | Always                                |
-| `data`                    | The records                                          | Not in an open route without `runsAs` |
-| `use`                     | Gives a service: `use(pricing).totalFor(id)`         | Always                                |
-| `linkTo`                  | The whole address of a path: `linkTo("/invoices/7")` | Always                                |
-| `who`                     | `{ id, name }` of the member, or `undefined`         | With `who`                            |
-| `round`, `divide`         | Exact amounts, by a rule in `rounds`                 | With `rounds`                         |
-| `later`                   | Starts a job once the change is saved                | With `writes`                         |
-| `run`                     | Runs an action, inside the same transaction          | With `writes`                         |
-| `emit`                    | Says that something has happened                     | With `writes`                         |
-| `newId`                   | A new ID                                             | With `writes`                         |
-| `now`                     | When the request began, as an ISO text               | With `writes`                         |
+| Name                      | What it is                                                                            | When                                  |
+| ------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------- |
+| `params`, `query`, `body` | The input, checked                                                                    | Always                                |
+| `data`                    | The records                                                                           | Not in an open route without `runsAs` |
+| `use`                     | Gives a service: `use(pricing).totalFor(id)`                                          | Always                                |
+| `log`                     | Writes to the [log](../online/logs.md#your-own-lines), with the number of the request | Always                                |
+| `linkTo`                  | The whole address of a path: `linkTo("/invoices/7")`                                  | Always                                |
+| `who`                     | `{ id, name }` of the member, or `undefined`                                          | With `who`                            |
+| `round`, `divide`         | Exact amounts, by a rule in `rounds`                                                  | With `rounds`                         |
+| `later`                   | Starts a job once the change is saved                                                 | With `writes`                         |
+| `run`                     | Runs an action, inside the same transaction                                           | With `writes`                         |
+| `emit`                    | Says that something has happened                                                      | With `writes`                         |
+| `newId`                   | A new ID                                                                              | With `writes`                         |
+| `now`                     | When the request began, as an ISO text                                                | With `writes`                         |
 
 ## Errors
 

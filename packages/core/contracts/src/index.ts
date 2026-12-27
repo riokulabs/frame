@@ -81,6 +81,7 @@ export type {
   SafetyCode,
   SettingsCode,
 } from "./app.ts";
+export { type Log, noLog, Shown, shown, textOfShown } from "./app-log.ts";
 export type { AppState, StatePart } from "./app-state.ts";
 export type { Asker } from "./asker.ts";
 export type { AccountStore, AuthProvider, PasswordCall, PasswordCheck } from "./auth-provider.ts";

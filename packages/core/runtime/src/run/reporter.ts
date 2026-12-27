@@ -5,12 +5,15 @@ import type { ConnectionsFound, Database, MonthsWaiting, NightProblem } from "@u
 import type { EndedRequest, HttpServer } from "@unpublished/http";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import {
+  type About,
+  type AppEntry,
   type ErrorText,
   failedEvent,
   type Log,
   type LogOptions,
   makeLog,
   makeWindowLog,
+  type OnlyForWindow,
   type Output,
   openErrorText,
   type ShownError,
@@ -75,6 +78,30 @@ export interface ToldRequest extends Omit<EndedRequest, "user" | "asker"> {
   readonly milliseconds: number;
 }
 
+/** The request in which something was written, and whose code wrote it. */
+export type LoggedWhere = Omit<About, "values" | "error">;
+
+/** One line, and below it where an error came from. */
+function appEntryInWords(
+  { level, text, at, values = {}, leftOut, error }: AppEntry,
+  { plugin, request }: LoggedWhere,
+  inProduction?: OnlyForWindow,
+): string {
+  const notNamed = (leftOut ?? 0) - (inProduction?.values.length ?? 0);
+  const parts = [
+    ...(plugin === undefined ? [level] : [level, plugin]),
+    text ??
+      `${inProduction?.text ?? ""} (not in production, because this text is not written out in the code of the app: ${at})`.trimStart(),
+    ...Object.entries(values).map(([name, value]) => `${name}=${typeof value === "string" ? value : String(value)}`),
+    ...(inProduction?.values ?? []).map(({ name, value }) => `${name}=${value} (not in production)`),
+    ...(notNamed > 0 ? [`(${notNamed} left out)`] : []),
+    ...(request === undefined ? [] : [request]),
+  ];
+  const place =
+    error === undefined ? "" : `  ${error.code ?? "an error"} at ${[error.at].flat().map(String).join(", ")}\n`;
+  return `${parts.map(safeText).join("  ")}\n${place && `${safeText(place.trimEnd())}\n`}${error === undefined ? "" : saidInWords(error)}`;
+}
+
 /** What the framework itself knows of an error. */
 export interface KnownCause {
   /** Follows the name of whose code it is, such as "asked for records". */
@@ -126,6 +153,8 @@ export interface Reporter extends JobReporter {
   refused(code: string, whose: FailedCode): void;
   /** Each request, for the window of a developer. */
   endedRequest(ended: ToldRequest): void;
+  /** What the code of the app or of a plugin wrote to its log. */
+  appLogged(entry: AppEntry, about: LoggedWhere, leftOut?: OnlyForWindow): void;
   /** Something that is no HTTP came over a connection. `number` is its own. */
   unreadable(entry: { readonly number: string; readonly status: number }): void;
   /** Nobody waited for a promise in a request, and it was rejected. */
@@ -627,6 +656,14 @@ export class TerminalReporter implements Reporter {
     this.#log?.add(stopEvent(code));
   }
 
+  appLogged(entry: AppEntry, about: LoggedWhere, leftOut?: OnlyForWindow): void {
+    if (this.#log === undefined) {
+      this.#errors.write(appEntryInWords(entry, about, leftOut));
+    } else {
+      this.#log.addOfApp(entry, about);
+    }
+  }
+
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void {
     if (this.#log === undefined) {
       this.#errors.write(failureInWords(code, error, known));
@@ -760,7 +797,6 @@ export class TerminalReporter implements Reporter {
         addStart(this.#log, this.#started);
         this.#log.add("app.running", { values: { milliseconds } });
       }
-      sayStart(runningInWords(app));
       return;
     }
     const link = linkIn(window);
@@ -972,6 +1008,15 @@ export class ProgramReporter implements Reporter {
     }
     if (this.#hasTarget) {
       this.#log.add(stopEvent(problem.code));
+    }
+  }
+
+  appLogged(entry: AppEntry, about: LoggedWhere, leftOut?: OnlyForWindow): void {
+    if (this.#writesText) {
+      this.#errors.write(appEntryInWords(entry, about, leftOut));
+    }
+    if (this.#hasTarget) {
+      this.#log.addOfApp(entry, about);
     }
   }
 
