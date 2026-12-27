@@ -89,7 +89,7 @@ test(`${engine}: (S) what is hidden, gone or of another workspace looks as in a 
       id,
       { customer: { include: { parent: {} } } },
     ]),
-    ...[red, blue].map((id): [string, number, Include] => ["customer", id, { "ticket.customer": {}, parent: {} }]),
+    ...[red, blue].map((id): [string, number, Include] => ["customer", id, { tickets: {}, parent: {} }]),
   ];
   for (const bearers of askers) {
     const inRoute = read(acme, bearers, undefined);

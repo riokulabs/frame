@@ -11,16 +11,16 @@ const refusalOf = (question: object, of: Model = model) => {
 const tooMany = (found: number) => ["data.query_too_large", ["include", found]];
 
 test("RFC 27 rule 40: an answer has 10,000 records at most, and all that comes along counts", () => {
-  const messages = (limit: number, more: object = {}) => ({ "message.ticket": { limit, ...more } });
+  const messages = (limit: number, more: object = {}) => ({ messages: { limit, ...more } });
   // 200 and 200 times 49. Then 73 and 73 times 136.
   assert.equal(refusalOf({ from: "ticket", limit: 200, include: messages(49) }), "none");
   assert.deepEqual(refusalOf({ from: "ticket", limit: 73, include: messages(136) }), tooMany(10_001));
   // Each of 100 tickets has a customer, and each of these has 99 tickets: 100, 100 and 9,900.
-  const customer = (limit: number) => ({ customer: { include: { "ticket.customer": { limit } } } });
+  const customer = (limit: number) => ({ customer: { include: { tickets: { limit } } } });
   assert.equal(refusalOf({ from: "ticket", limit: 100, include: customer(98) }), "none");
   assert.deepEqual(refusalOf({ from: "ticket", limit: 100, include: customer(99) }), tooMany(10_100));
   // Without a limit it is 25, for each of 25: 25, 625 and 15,625.
-  const all = { from: "customer", include: { "ticket.customer": { include: { "message.ticket": {} } } } };
+  const all = { from: "customer", include: { tickets: { include: { messages: {} } } } };
   assert.deepEqual(refusalOf(all), tooMany(16_275));
 });
 
@@ -122,8 +122,8 @@ test('RFC 27 rule 41 and RFC 28 rule 25: "contains" needs a comparison beside it
 test("RFC 27 rule 41: inside a relation it counts too, but not in what comes along, nor for the members", () => {
   const named = compared("name", "contains", "s3cret");
   assert.deepEqual(searching({ relation: "customer", some: named }), alone);
-  assert.deepEqual(searching({ relation: "ticket.customer", none: contains }, { from: "customer" }), alone);
-  const include = { "ticket.customer": { where: contains, limit: 2 } };
+  assert.deepEqual(searching({ relation: "tickets", none: contains }, { from: "customer" }), alone);
+  const include = { tickets: { where: contains, limit: 2 } };
   assert.equal(refusalOf({ from: "customer", include }, searched), "none");
   for (const op of ["contains", "icontains"]) {
     assert.equal(refusalOf({ from: "core.member", where: compared("name", op, "mul") }), "none");

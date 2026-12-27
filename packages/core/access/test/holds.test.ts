@@ -35,7 +35,7 @@ const everyField = (name: string) => allow(`${name}.read`, {} as never);
 const teams = defineAttribute("teams", {
   from: "team",
   where: (({ record, principal }: Given) =>
-    related(record, "seat.team").some((seat) => seat.member.eq(principal.member))) as never,
+    related(record, "seats").some((seat) => seat.member.eq(principal.member))) as never,
 });
 
 function missing(giver: readonly Grant[] | Readonly<Record<string, readonly Grant[]>>, role: readonly Grant[]) {
@@ -131,7 +131,7 @@ test("RFC 38 rule 20: the same over a relation, in both directions", () => {
   assert.deepEqual(missing([update, withoutLink, customers(["title"])], ofCustomer), notHeld);
 
   const approved = [
-    changing({ where: ({ record }) => related(record, "approver.ticket").some((one) => one.active.eq(true)) }),
+    changing({ where: ({ record }) => related(record, "approvers").some((one) => one.active.eq(true)) }),
   ];
   const approvers = (...fields: string[]) => allow("approver.read", { fields } as never);
   assert.deepEqual(missing([update, approvers("ticket", "active")], approved), []);
@@ -222,7 +222,7 @@ test("RFC 38 rule 20: a none turns isReadable() around, a not inside of it turns
   for (const [kind, isNot, isHeld] of cases) {
     // A rule may not decide anything itself, so this stands outside of it.
     const asked = (one: Given["record"]) => (isNot ? one.ticket.isReadable().not() : one.ticket.isReadable());
-    const where: Asked = ({ record }) => related(record, "message.ticket")[kind](asked as never);
+    const where: Asked = ({ record }) => related(record, "messages")[kind](asked as never);
     const grant = [allow("ticket.close", rule({ where }))];
     assert.deepEqual(missing(grant, grant), isHeld ? [] : [{ right: "ticket.close" }], `${kind}, ${isNot}`);
   }

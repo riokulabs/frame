@@ -12,6 +12,8 @@ export interface FailedJob {
   readonly workspaceId: string;
   /** Why its last try failed. */
   readonly code: string | null;
+  /** What its code said when it gave up. */
+  readonly reason: string | null;
   /** When it failed. */
   readonly since: string;
 }
@@ -115,13 +117,15 @@ async function listFailed(
   const byWorkspace = workspaceId === undefined ? "" : " AND workspace_id = ?";
   const index = workspaceId === undefined ? words.byTime : words.byWorkspace;
   const { rows } = await send(
-    `SELECT workspace_id, id, name, code, at FROM sys_job ${index} ` +
+    `SELECT workspace_id, id, name, code, reason, at FROM sys_job ${index} ` +
       `WHERE state = 'failed'${byWorkspace}${byName} ORDER BY at DESC, id DESC LIMIT ${mostShown + 1}`,
     [workspaceId, name].filter((value) => value !== undefined),
   );
   const jobs = rows.slice(0, mostShown).map((row) => ({
     ...{ id: String(row["id"]), name: String(row["name"]), workspaceId: String(row["workspace_id"]) },
-    ...{ code: row["code"] === null ? null : String(row["code"]), since: String(fromDriver("datetime", row["at"])) },
+    code: row["code"] === null ? null : String(row["code"]),
+    reason: row["reason"] === null ? null : String(row["reason"]),
+    since: String(fromDriver("datetime", row["at"])),
   }));
   return { jobs, more: rows.length > mostShown };
 }
@@ -147,7 +151,7 @@ interface Place {
 async function startAgain({ send, words }: Table, { workspaceId, id }: Place): Promise<boolean> {
   const { count } = await send(
     `UPDATE sys_job ${words.byId} SET state = 'waiting', at = ${words.now}, first_due = ${words.now}, try = 0, lost = 0, ` +
-      "code = NULL, token = NULL, chain = NULL, request = ? WHERE workspace_id = ? AND id = ? AND state = 'failed'",
+      "code = NULL, reason = NULL, token = NULL, chain = NULL, request = ? WHERE workspace_id = ? AND id = ? AND state = 'failed'",
     [randomBytes(16).toString("hex"), workspaceId, id],
   );
   return count === 1;

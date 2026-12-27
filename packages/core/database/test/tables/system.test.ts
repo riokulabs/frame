@@ -251,6 +251,7 @@ CREATE TABLE "sys_job" (
   "try" bigint NOT NULL,
   "lost" bigint NOT NULL,
   "code" varchar(190) COLLATE "C",
+  "reason" varchar(200) COLLATE "C",
   "form" bigint NOT NULL,
   CONSTRAINT "PK sys_job" PRIMARY KEY ("workspace_id", "id")
 )

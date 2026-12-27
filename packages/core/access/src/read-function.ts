@@ -259,9 +259,8 @@ function relatedIn(model: Model, from: AnyCollection | undefined, name: unknown)
   if (own !== undefined) {
     return own.type === "relation" ? collectionIn(model, own.target) : undefined;
   }
-  return from?.pointedAtBy
-    .map(({ collection }) => collectionIn(model, collection))
-    .find((other) => [...fieldsOf(other).keys()].some((field) => `${other?.name}.${field}` === name));
+  const back = from && relationsOf(model, from).find((relation) => relation.name === name);
+  return back && collectionIn(model, back.collection);
 }
 
 /**

@@ -16,6 +16,7 @@ const outsideTable: Record<string, string[]> = {
   "frame-telemetry": [
     "@opentelemetry/api",
     "@opentelemetry/exporter-metrics-otlp-proto",
+    "@opentelemetry/exporter-trace-otlp-proto",
     "@opentelemetry/resources",
     "@opentelemetry/sdk-metrics",
   ],

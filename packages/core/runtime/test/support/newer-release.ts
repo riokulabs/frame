@@ -49,7 +49,7 @@ export async function databaseWithJournal(t: TestContext, app: string) {
         like("id", "id"),
         ...["migration", "release", "role", "name", "plan"].map((name) => like(name, "name")),
         ...["form", "connections"].map((name) => like(name, "version")),
-        ...["seen_at", "started_at"].map((name) => like(name, "created_at")),
+        ...["seen_at", "started_at", "settled_at"].map((name) => like(name, "created_at")),
       ],
       keys: [{ kind: "pk", name: "pk_sys_process", columns: ["id"] }],
     },

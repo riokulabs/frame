@@ -6,8 +6,11 @@ import { setTimeout as pause } from "node:timers/promises";
 import { addMember } from "@unpublished/control-plane";
 import { stored } from "@unpublished/database";
 import { ana, kim, started, tom } from "../support/app-with-rest.ts";
+import { production } from "../support/example-app.ts";
 
 const placeOfJob = new URL("connect/place.js", import.meta.resolve("@unpublished/database")).href;
+/** The emoji has two parts, and the 200th character is the first of them. */
+const tooLong = `${"n".repeat(199)}😀 at this address`;
 const files = {
   "app.config.json": {
     ...{ app: "helpdesk", plugins: ["@unpublished/edge-rest", "mail"] },
@@ -48,9 +51,9 @@ const files = {
     ...{ format: 1, id: "col_invoice", name: "invoice", plural: "invoices", scope: "workspace" },
     fields: [{ id: "fld_invoice_number", name: "number", type: "string", required: true, personal: false }],
   },
-  "features/billing.ts": `import { type RouteData, allow, Decimal, defineRole, flag, id, integer, job, route, service, string } from "@unpublished/sdk";
+  "features/billing.ts": `import { type RouteData, allow, Decimal, defineRole, flag, id, integer, job, route, service, shown, string } from "@unpublished/sdk";
     const all = ["invoice.create", "invoice.read", "invoice.bill", "invoice.raise", "mail.note.queue", "mail.note.create", "mail.note.read", "ticket.read"].map((right) => allow(right));
-    export const clerk = defineRole("clerk", { grants: all });
+    export const clerk = defineRole("clerk", { grants: [...all, allow("invoice.stop")] });
     export const seller = defineRole("seller", { grants: [allow("invoice.raise")] });
     export const picky = defineRole("picky", { grants: [
       allow("invoice.create"), allow("invoice.bill"), allow("invoice.read", { where: ({ record }) => record.number.eq("R9") })] });
@@ -125,6 +128,17 @@ const files = {
         return { invoice };
       },
     });
+    export const givesUp = job("invoice.giveUp", { input: { how: string({ required: true }) }, async run({ input, job }) {
+      const address = "ana@example.com";
+      switch (input.how) {
+        case "in the code": return job.giveUp("No mailbox at this address.", { to: shown(address), id: job.try });
+        case "put together": return (job.giveUp as any)(\`No mailbox at \${address}\`, { [address]: 1 });
+        case "no text": return (job as any).giveUp();
+        case "too long": return job.giveUp("${tooLong}");
+      }
+    } });
+    export const stops = route("POST /stop", { writes: [], action: "invoice.stop", body: { how: string({ required: true }) },
+      handle: ({ body, later }) => { later(givesUp, { how: body.how }); } });
     // What this role may read, whoever calls it may not. And its job runs for whoever calls it.
     export const raise = route("POST /raise", {
       writes: [], action: "invoice.raise", runsAs: "counter", body: { invoice: string({ required: true }) },
@@ -316,4 +330,33 @@ test("(S) a job of a plugin has the role and the settings of the plugin, and not
   assert.deepEqual(await queue(), []);
   await until(async () => (await jobs()).length === 0);
   assert.deepEqual(await queue(), [[1, "desk@example.com", "Hello", "access.denied"]]);
+});
+
+test("(S) S-057.4 of a job that gives up, only a text that stands in its code is kept, and what somebody typed is nowhere", async (t) => {
+  const { send, database, workspace, jobs, until, output } = await desk(t, {
+    ...production,
+    APP__CORE__ENVIRONMENT: "production",
+  });
+  for (const how of ["in the code", "put together", "no text", "too long"]) {
+    assert.equal((await send("POST", "/stop", { as: ana, body: { how } })).status, 204, how);
+  }
+  await until(async () => (await jobs()).filter(({ state }) => state === "failed").length === 4);
+  const rows = await database.read(workspace, ({ build, rows }) =>
+    rows(build.selectFrom("sys_job").select(["id", "code", "reason"]).where("workspace_id", "=", workspace), {
+      ...{ id: "id", code: "text", reason: "text" },
+    }),
+  );
+  assert.deepEqual(new Set(rows.map(({ code }) => code)), new Set(["job.given_up"]));
+  const reasons = rows.map(({ reason }) => reason);
+  assert.deepEqual(new Set(reasons), new Set(["No mailbox at this address.", null, "n".repeat(199)]));
+  const entries = output.stdout.split("\n").filter((line) => line.includes('"job.failed"'));
+  const [first = "", ...others] = entries.toSorted(
+    (one, other) => Number(other.includes("shown")) - Number(one.includes("shown")),
+  );
+  const { text, values, shown, leftOut } = JSON.parse(first);
+  const id = rows.find(({ reason }) => reason === text)?.id;
+  // The ID of the job stays, so the entry can be found, and the value of the same name is counted.
+  assert.deepEqual([values, shown, leftOut], [{ id, try: 1, to: "ana@example.com" }, ["to"], 1]);
+  assert.equal(others.length, 3);
+  assert.doesNotMatch(others.join(""), /ana@example/u);
 });

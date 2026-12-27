@@ -396,7 +396,7 @@ Write `await` before each of them.
 
 - **`true` brings every field.** `{ select: ["name"] }` in its place brings only this one.
 - **What the person may not see is `{ unavailable: true }`,** and so is a record that is gone. The editor makes you ask for it first: `if (project !== null && !("unavailable" in project))`.
-- **From the other side, it is a list.** `ctx.data.customer.get(id, { include: { "project.customer": true } })` gives all projects of this customer as `records`.
+- **From the other side, it is a list.** `ctx.data.customer.get(id, { include: { projects: true } })` gives all projects of this customer as `records`. The name is the `plural` of their collection. If two relations of one collection lead to the same one, or one leads to its own collection, give it a name in the schema file: `"inverse": "children"`.
 - **To save the link again, give its ID,** `project.id`, and not the whole record.
 
 ## 8. Delete a record

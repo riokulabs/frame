@@ -9,6 +9,7 @@ import {
   contentFrom,
   type FieldNames,
   fieldNamesOf,
+  type InverseOf,
   isObject,
   isRef,
   keyOf,
@@ -89,6 +90,7 @@ export function readEntries(entries: readonly Entry[]): EntriesRead {
       ),
   ]);
   const fieldsAt = (ref: unknown): FieldNames => (isRef(ref) ? known.get(keyOf(ref))?.fields : undefined) ?? noFields;
+  const inverseOf = inversesIn(entries);
   const missing = new Map<string, Target>();
   const read: { entry: Entry; owner: string; path: string; value: Content; content: Content }[] = [];
   const problems: SchemaProblem[] = [];
@@ -98,7 +100,9 @@ export function readEntries(entries: readonly Entry[]): EntriesRead {
     const path = String(index).padStart(9, "0");
     const check = new FileCheck(path, contentOf(value), modelPlace);
     if (isObject(value)) {
-      const content = contentFrom(check, value, targetNames(check, isFurther, known, missing), fieldsAt);
+      const content = contentFrom(check, value, {
+        ...{ targetName: targetNames(check, isFurther, known, missing), fieldsAt, inverseOf },
+      });
       checkAdded(check, value, content);
       checkCollection(check, content, canBeInIndex);
       checkOwner(check, value);
@@ -116,6 +120,25 @@ export function readEntries(entries: readonly Entry[]): EntriesRead {
 }
 
 type Content = Readonly<Record<string, unknown>>;
+
+const keyOfRelation = (collection: unknown, field: unknown) =>
+  isRef(collection) && isRef(field) ? `${keyOf(collection)} ${keyOf(field)}` : undefined;
+
+/** From the lists of what points to each collection. What has another form there is found when the models are compared. */
+function inversesIn(entries: readonly Entry[]): InverseOf {
+  const named = entries.flatMap(({ value }) =>
+    (isObject(value) && Array.isArray(value.pointedAtBy) ? value.pointedAtBy : []).flatMap((from: unknown) =>
+      isObject(from) && from.inverse !== undefined
+        ? [[keyOfRelation(from.collection, from.field), from.inverse] as const]
+        : [],
+    ),
+  );
+  const all = new Map(named);
+  return (collection, field) => {
+    const key = keyOfRelation(collection, field);
+    return key === undefined ? undefined : all.get(key);
+  };
+}
 
 function contentOf(value: unknown): ConstructorParameters<typeof FileCheck>[1] {
   const copy = plainCopy(value);

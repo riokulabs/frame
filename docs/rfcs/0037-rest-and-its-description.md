@@ -64,7 +64,7 @@ Fix: Take the change back, or accept it with "api accept --allow-breaking".
 
 ## Rules
 
-The name of a relation from the other side is a short one by [RFC 71](./0071-forms-in-code.md) rule 17, such as `lines`.
+The name of a relation from the other side is a short one, such as `lines` ([RFC 13](./0013-schema-files-and-the-model.md) rule 91). A question with the long name says which one to write. If the collection there is closed, `include` gives the same answer for both names as for one that nobody has.
 
 ### Addresses
 

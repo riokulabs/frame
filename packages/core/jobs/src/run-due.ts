@@ -89,7 +89,7 @@ async function tryOnce(options: DueOptions, job: TakenJob): Promise<Left | undef
   const afterMs = end.how === "again" ? nextTryAfter(job, known.until, 1) : undefined;
   const { code } = end;
   if (afterMs === undefined) {
-    await store.fail(job, code);
+    await store.fail(job, code, end.how === "failed" ? end.reason : undefined);
     return { state: "failed", tries: job.try, code, error };
   }
   await store.again(job, code, afterMs);

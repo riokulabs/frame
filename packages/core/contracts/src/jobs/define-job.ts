@@ -2,7 +2,7 @@
 // here checks anything, so that `makeJobs` can report every mistake of all definitions at once.
 import type { ActionContext } from "../action-context.ts";
 import type { NoRounds, RoundingCode, Rounds } from "../amounts/amounts.ts";
-import type { Log, Measure } from "../app-log.ts";
+import type { Checked, Fixed, Log, Measure } from "../app-log.ts";
 import type { Data } from "../data-access.ts";
 import { copyWith, type Shapes, type Values } from "../define-action.ts";
 import type { Duration } from "../duration.ts";
@@ -19,8 +19,11 @@ export interface JobTry {
   readonly try: number;
   /** Aborted when nobody waits for this try any more. Hand it to `fetch`. */
   readonly signal: AbortSignal;
-  /** Ends the job as failed, and it is not tried again. The message goes to the log. */
-  giveUp(message: string): never;
+  /**
+   * Ends the job as failed, and it is not tried again. The text has to be written out in the code: it goes to the log, and stands
+   * in the list of failed jobs. The values are those of `log`, and go to the log alone.
+   */
+  giveUp<const T extends string, const V extends object>(text: T & Fixed<T>, values?: V & Checked<V>): never;
 }
 
 /** What `writes` of a job is. `undefined`: it only reads. */

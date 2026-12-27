@@ -303,7 +303,7 @@ Of `find`. `each` has the first four and `strong`.
 | `{ status: { not: "paid" } }`        | `{ status: not("paid") }`, which finds empty ones too |
 | `{ status: { in: […] } }`            | `{ status: oneOf([…]) }`                              |
 | `OR: […]`                            | `{ or: […] }`, in the long form                       |
-| `include: { lines: true }`           | `include: { "line.invoice": true }`                   |
+| `include: { lines: true }`           | `include: { lines: true }`                            |
 | `aggregate({ _sum })`, `count()`     | `sum("total")`, `count()`                             |
 | `groupBy`                            | Not there. One `sum` for each group                   |
 | `$queryRaw`                          | Not there                                             |

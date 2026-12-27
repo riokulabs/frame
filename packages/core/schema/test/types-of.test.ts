@@ -47,7 +47,7 @@ const everyField = [
   field("meeting", "zonedDatetime"),
   field("stay", "period"),
   field("cost", "money"),
-  field("parent", "relation", { target: "ticket" }),
+  field("parent", "relation", { target: "ticket", inverse: "children" }),
   field("owner", "relation", { target: "core.member", required: true }),
   field("serial", "number"),
   field("status", "state", {
@@ -176,10 +176,10 @@ declare module "@unpublished/sdk" {
         "close": Readonly<Record<string, never>>;
       };
       links: {
+        readonly "children": readonly ["ticket"];
         readonly "owner": "core.member";
         readonly "parent": "ticket";
         readonly "related": readonly ["ticket"];
-        readonly "ticket.parent": readonly ["ticket"];
       };
     };
   }

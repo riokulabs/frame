@@ -32,10 +32,10 @@ export const textOfShown = (value: unknown): unknown =>
 
 type LogValue = number | bigint | boolean | string | null | undefined | Shown;
 /** A text that TypeScript does not know to the last letter is no key of its own, and so it is told apart. */
-type Fixed<T extends string, Otherwise = "Write the text out, and put what changes into the values."> =
+export type Fixed<T extends string, Otherwise = "Write the text out, and put what changes into the values."> =
   // biome-ignore lint/complexity/noBannedTypes: any object, also one without this key, is what is asked here.
   {} extends Record<T, 1> ? Otherwise : T;
-type Checked<V> = string extends keyof V
+export type Checked<V> = string extends keyof V
   ? "Write the names out."
   : {
       readonly [N in keyof V]: N extends "error"
