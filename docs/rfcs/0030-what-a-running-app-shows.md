@@ -394,3 +394,4 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 - 2026-12-26, rules 34, 45, 46 and 48, from building the command `state`: the order of the looks and when they go out, a `.run` that is a link, 12 seconds, and what of an answer counts.
 - 2026-12-26, rule 11: the fields of a wrong question.
 - 2026-12-26, rules 7, 13, 15 and the new 53 to 72: the code of the app writes to the log without stating it before. A text gets in only with `shown`.
+- 2026-12-26, by [RFC 72](./0072-times-numbers-and-traces.md): rules 25 to 31 are the work of the package `@riokulabs/frame-telemetry`, no longer of the core. The table of rule 26 gets four more.
