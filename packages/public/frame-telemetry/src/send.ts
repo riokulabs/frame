@@ -2,6 +2,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { Agent as HttpAgent } from "node:http";
 import { Agent as HttpsAgent } from "node:https";
+import type { Meter } from "@opentelemetry/api";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import { detectResources, envDetector, type Resource, resourceFromAttributes } from "@opentelemetry/resources";
@@ -12,6 +13,7 @@ import {
   type PushMetricExporter,
 } from "@opentelemetry/sdk-metrics";
 import type {
+  EndedTrace,
   NumberLabels,
   NumberName,
   OpenTelemetry,
@@ -19,6 +21,7 @@ import type {
   TelemetryStart,
   TelemetryTarget,
 } from "@unpublished/telemetry";
+import { flushOwnNumbers, flushOwnTraces, handOver, ownMeter, ownTracer } from "./own-setup.ts";
 import { spansOf } from "./spans.ts";
 import { WaitingTraces } from "./waiting.ts";
 
@@ -33,6 +36,7 @@ interface About {
   readonly release: string;
   readonly resource: Resource;
 }
+type WithTarget<One extends { readonly target?: TelemetryTarget }> = One & { readonly target: TelemetryTarget };
 const addressOf = ({ url, headers }: TelemetryTarget) => ({
   url: url.reveal(),
   headers: Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, value.reveal()])),
@@ -50,9 +54,27 @@ export const openTelemetry: OpenTelemetry = ({ app, release, numbers, traces }) 
       "service.instance.id": randomUUID(),
     }).merge(detectResources({ detectors: [envDetector] })),
   };
-  const ofNumbers = numbers && sendNumbers(numbers, about);
-  const ofTraces = traces && sendTraces(traces, about);
+  const [meter, tracer] = [ownMeter(release), ownTracer(release)];
+  const ofNumbers = meter
+    ? {
+        number: quietly(instrumentsOn(meter, numbers.kinds), () => {}),
+        close: (ms: number) => within(ms, flushOwnNumbers()),
+      }
+    : numbers.target && sendNumbers({ ...numbers, target: numbers.target }, about);
+  const ofTraces = tracer
+    ? {
+        trace: quietly(
+          (ended: EndedTrace) => handOver(tracer, ended),
+          () => traces.onSent(false, 1),
+        ),
+        close: (ms: number) => within(ms, flushOwnTraces()),
+      }
+    : traces.target && sendTraces({ ...traces, target: traces.target }, about);
   return {
+    wants: {
+      numbers: ofNumbers !== undefined,
+      traces: tracer !== undefined ? "all" : ofTraces === undefined ? "none" : "chosen",
+    },
     number: (...one) => ofNumbers?.number(...one),
     trace: (ended) => ofTraces?.trace(ended),
     async close(milliseconds) {
@@ -61,9 +83,28 @@ export const openTelemetry: OpenTelemetry = ({ app, release, numbers, traces }) 
   };
 };
 
+/** The set-up of the app can have code that throws, and no request may notice. */
+const quietly =
+  <Given extends readonly unknown[]>(work: (...given: Given) => void, failed: () => void) =>
+  (...given: Given): void => {
+    try {
+      work(...given);
+    } catch {
+      failed();
+    }
+  };
+
+/** Waits for it, but no longer than that. It never rejects. */
+async function within(milliseconds: number, work: Promise<unknown>): Promise<void> {
+  const { promise: over, resolve } = Promise.withResolvers<void>();
+  const limit = setTimeout(resolve, milliseconds);
+  await Promise.race([work, over]).catch(() => {});
+  clearTimeout(limit);
+}
+
 /** Sends every 5 seconds what has ended since. */
 function sendTraces(
-  { target, onSent }: NonNullable<TelemetryStart["traces"]>,
+  { target, onSent }: WithTarget<TelemetryStart["traces"]>,
   { release, resource }: About,
 ): Pick<Telemetry, "trace" | "close"> {
   const agent = target.url.reveal().startsWith("https:") ? new HttpsAgent() : new HttpAgent();
@@ -114,12 +155,8 @@ function sendTraces(
     async close(milliseconds) {
       clearInterval(timer);
       const last = exporterWith(milliseconds);
-      const all = Promise.all([sendAll(last), sending]);
       // One that is on its way has more time of its own, and nothing breaks it off. So nobody waits for it any longer.
-      const { promise: over, resolve } = Promise.withResolvers<void>();
-      const limit = setTimeout(resolve, milliseconds);
-      await Promise.race([all, over]);
-      clearTimeout(limit);
+      await within(milliseconds, Promise.all([sendAll(last), sending]));
       isOver = true;
       const lost = waiting.giveUp();
       if (lost > 0) {
@@ -132,8 +169,14 @@ function sendTraces(
   };
 }
 
+/** Those that somebody tells. The others are asked for. */
+const recordedIn = (kinds: TelemetryStart["numbers"]["kinds"]) =>
+  Object.entries(kinds).flatMap(([name, kind]) =>
+    kind.kind === "histogram" || kind.kind === "counter" ? [{ name, ...kind }] : [],
+  );
+
 function sendNumbers(
-  { target, kinds, onSent }: NonNullable<TelemetryStart["numbers"]>,
+  { target, kinds, onSent }: WithTarget<TelemetryStart["numbers"]>,
   { release, resource }: About,
 ): Pick<Telemetry, "number" | "close"> {
   const exporterWith = (timeoutMillis: number) =>
@@ -153,15 +196,12 @@ function sendNumbers(
     forceFlush: () => current.forceFlush(),
     shutdown: () => current.shutdown(),
   };
-  const recorded = Object.entries(kinds).flatMap(([name, kind]) =>
-    kind.kind === "histogram" || kind.kind === "counter" ? [{ name, ...kind }] : [],
-  );
   const provider = new MeterProvider({
     resource,
     readers: [
       new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: everyMs, exportTimeoutMillis: longestMs }),
     ],
-    views: recorded.map((one) => ({
+    views: recordedIn(kinds).map((one) => ({
       instrumentName: one.name,
       ...(one.kind === "histogram" && {
         aggregation: { type: AggregationType.EXPLICIT_BUCKET_HISTOGRAM, options: { boundaries: [...one.steps] } },
@@ -169,15 +209,31 @@ function sendNumbers(
       aggregationCardinalityLimit: one.mostLabels + 1,
     })),
   });
-  const meter = provider.getMeter("frame", release);
+  return {
+    number: instrumentsOn(provider.getMeter("frame", release), kinds),
+    async close(milliseconds) {
+      // An exporter tries again until its own time is over, and that would keep a program alive that has nothing else to do.
+      current = exporterWith(milliseconds);
+      await provider.shutdown({ timeoutMillis: milliseconds }).catch(() => {});
+    },
+  };
+}
+
+/** Makes each number there, and gives the function that adds to one. */
+function instrumentsOn(meter: Meter, kinds: TelemetryStart["numbers"]["kinds"]): Telemetry["number"] {
   type Add = (value: number, labels?: NumberLabels) => void;
   const made = Object.fromEntries(
-    recorded.map(({ name, kind, unit, description }): [string, Add] => {
-      if (kind === "counter") {
+    recordedIn(kinds).map((one): [string, Add] => {
+      const { name, unit, description } = one;
+      if (one.kind === "counter") {
         const counter = meter.createCounter(name, { unit, description });
         return [name, (value, labels) => counter.add(value, labels)];
       }
-      const histogram = meter.createHistogram(name, { unit, description });
+      const histogram = meter.createHistogram(name, {
+        unit,
+        description,
+        advice: { explicitBucketBoundaries: [...one.steps] },
+      });
       return [name, (value, labels) => histogram.record(value, labels)];
     }),
   ) as Record<NumberName, Add>;
@@ -195,12 +251,5 @@ function sendNumbers(
       });
     }
   }
-  return {
-    number: (name, value, labels) => made[name](value, labels),
-    async close(milliseconds) {
-      // An exporter tries again until its own time is over, and that would keep a program alive that has nothing else to do.
-      current = exporterWith(milliseconds);
-      await provider.shutdown({ timeoutMillis: milliseconds }).catch(() => {});
-    },
-  };
+  return (name, value, labels) => made[name](value, labels);
 }

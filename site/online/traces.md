@@ -70,9 +70,31 @@ A request that a limit or a rush has refused, with 429 or 503, counts as neither
 
 No request waits, and none notices. 10,000 parts wait in the memory for the next sending, and half of that is kept free for failed and slow requests. What comes then is dropped. The [log](../reference/log-events.md) says `traces.not_sent` once, and `traces.sent_again` with the number of the missing ones when all arrive again.
 
+## If you have set up OpenTelemetry yourself
+
+Perhaps you load a file with `node --import ./otel.js`, to see what other packages do. Then everything of this page and of [Numbers](./numbers.md) goes there too, and the app sends nothing by itself. So you have all of it in one tool. An address is not needed. The [package](./numbers.md) has to stand in the `package.json` of the app.
+
+**What other packages report stands in traces of its own,** and not below the request in which it happened, such as a call to another program. The app hands over a request only when it has ended.
+
+The packages of OpenTelemetry can watch `node:http` as well. Then each request is there twice: once from the app, with its actions and questions to the database, and once from them, with what the other packages report below it. You can choose:
+
+- **Leave it on,** if you want to see a request together with its calls to other programs.
+- **Turn it off for the requests that come in,** if each request should be there once. Then those calls have no request above them any more:
+
+```js title="otel.js"
+import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
+import { NodeSDK } from "@opentelemetry/sdk-node";
+
+const instrumentations = getNodeAutoInstrumentations({
+  "@opentelemetry/instrumentation-http": { disableIncomingRequestInstrumentation: true },
+});
+new NodeSDK({ instrumentations: [instrumentations] }).start();
+```
+
+Your set-up decides then which traces are kept, and gives them numbers of its own. So look for the number of an answer as `fw.request`. A job has the same `fw.request` as the request that started it, in place of a link.
+
 ## Not there yet
 
-- An app that has set up OpenTelemetry itself still gets a sending of ours beside it.
 - A command such as `migrate expand` has no trace.
 
 ## Related

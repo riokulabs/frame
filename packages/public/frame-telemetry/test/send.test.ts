@@ -42,6 +42,7 @@ test("(S) the key goes to no other host if the collector leads there, and nothin
   const telemetry = openTelemetry({
     app: "helpdesk",
     release: "1.0.0",
+    traces: { onSent: () => {} },
     numbers: {
       target: { url: secret(`${collector}/v1/metrics`), headers: { "api-key": secret("the-key") } },
       kinds: kindsOf({ "http.server.request.duration": kind }),
@@ -67,6 +68,7 @@ test("after two sendings the numbers are those since the start, each once, and i
   const telemetry = openTelemetry({
     app: "helpdesk",
     release: "1.0.0",
+    traces: { onSent: () => {} },
     numbers: {
       target: { url: secret(`${collector}/v1/metrics`), headers: {} },
       kinds: kindsOf({
@@ -103,6 +105,7 @@ const tracesTo = (collector: string, onSent: (isSent: boolean, lost: number) => 
   openTelemetry({
     app: "helpdesk",
     release: "1.0.0",
+    numbers: { kinds: kindsOf({}), onSent: () => {} },
     traces: { target: { url: secret(`${collector}/v1/traces`), headers: {} }, onSent },
   });
 const traceOf = (matters: boolean, letter = "a") => {

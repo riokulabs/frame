@@ -76,7 +76,7 @@ In NestJS, one installs the SDK of OpenTelemetry with its instrumentations, writ
 17. If its version is not that of `@riokulabs/frame`, the app does not start: `telemetry.wrong_version`.
 18. The first address turns on numbers and traces, each of the others only its own.
 19. Without the package, the core collects only what rule 7 needs.
-20. If the app has set up OpenTelemetry itself before it starts, everything goes to what it set up, and nothing is sent by us. It gets the same data as our own would, and nothing more. Its own setup then decides which traces are kept and which number they have, so rules 24 and 29 to 33 do not hold. If it watches `node:http` as well, each request is there twice. The guide says how to turn that off.
+20. If the app has set up OpenTelemetry itself before it starts, everything goes to what it set up, and nothing is sent by us. It gets the same data as our own would, and nothing more. Its own setup then decides which traces are kept and which number they have, so rules 24 and 29 to 33 do not hold. The number of the request is in the first part, as `fw.request`. A job has no link to its request there, because that request has another number. Traces and numbers count by themselves: what the app has not set up goes to the address, if there is one. What other packages report in the code of a request stands in traces of its own, because the request is handed over only after its end. If it watches `node:http` as well, each request is there twice, and what those packages report stands below theirs. The guide says how to turn that off, and what is lost by it.
 
 ### Numbers
 
@@ -146,7 +146,7 @@ export type Measure = <T>(name: string, run: () => T) => T; // the name as in `l
 
 // What the core hands over, at `@riokulabs/frame/telemetry`. Only for our own package, as `/app` is only for programs.
 export interface Telemetry {
-  readonly wants: { readonly numbers: boolean; readonly traces: boolean };
+  readonly wants: { readonly numbers: boolean; readonly traces: "none" | "chosen" | "all" }; // all: rule 20
   number(name: string, value: number, labels?: Readonly<Record<string, string>>): void;
   trace(ended: EndedTrace): void;
   close(ms: number): Promise<void>;
