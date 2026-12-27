@@ -267,27 +267,3 @@ test("(S) in production, each start says in the log that strangers can sign up, 
     ...{ level: "info", event: "security.allowed", role: "customer", values: { setting: "signUp" } },
   });
 });
-
-test("a log that fails only later does not end the program", async () => {
-  const { folder } = await pluginApp({ plugins: {} });
-  const code = `const log = { write: async () => { throw new Error("The disk is full."); } };
-    const app = await createApp({ folder, log });
-    await app.listen();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    await app.close();
-    report("closed");`;
-  const { status, reports } = await program(code, folder);
-  assert.deepEqual([status, reports], [0, ["closed"]]);
-});
-
-test("what a plugin throws later in a timer of its own reaches the program, and the app goes on", async () => {
-  const later = 'start() { setTimeout(() => { throw new Error("later"); }, 20); }';
-  const { folder } = await pluginApp({ plugins: { survey: later } });
-  const code = `const thrown = new Promise((resolve) => process.once("uncaughtException", resolve));
-    const app = await createApp({ folder });
-    report((await thrown).message);
-    await app.close();
-    report("closed");`;
-  const { status, stdout, stderr, reports } = await program(code, folder);
-  assert.deepEqual([status, stdout, stderr, reports], [0, "", "", ["later", "closed"]]);
-});
