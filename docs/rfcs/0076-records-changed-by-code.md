@@ -49,7 +49,7 @@ With Prisma or TypeORM, in NestJS too, this is SQL by hand or a script of one's 
 4. A field in `to` is a `string`, `text`, `integer`, `decimal`, `money`, `boolean`, `date`, `datetime` or `enum`. Any other one, a `unique` one, and a collection that is append-only give `migration.unsupported_change`.
 5. A field in `to` has no fill value besides, and needs none if it is required. One gives `migration.invalid_fill`.
 6. `change` gets the values in `from` as `data` gives them, `null` for a missing one, and nothing else. It gives each field in `to` and no other one.
-7. The file imports only from the framework: `changeRecords`, `Decimal`, `Money`, and its types.
+7. The file imports only from the framework: `changeRecords`, `Decimal`, `Money`, and its types. Another file, another package and any other name of the framework are refused when it is loaded. A module of Node.js, such as `node:fs`, is not refused by its name, but the code gets nothing with it (rule 16).
 8. What breaks rule 1, 3 or 7 gives `migration.invalid_code`, when planning and when finishing.
 
 ### What the plan says
@@ -67,7 +67,7 @@ With Prisma or TypeORM, in NestJS too, this is SQL by hand or a script of one's 
 
 ### Where it runs
 
-16. The file is only ever loaded in a process of its own, also by `plan` and `finish`, which get `from` and `to` from there. It has the permissions of Node.js: it can read this file and the framework, by their real paths, and can write nothing, start nothing and reach no network. It gets no variable of the environment, and at most 128 MB for its heap.
+16. The file is only ever loaded in a process of its own, also by `plan` and `finish`, which get `from` and `to` from there. For each process, the run makes a new folder that only its own account can open. In it are the text of the file and copies of the part of the framework that the file may import: ordinary files, and never a link. The process has the permissions of Node.js: it can read this folder and its own program, and can write nothing, start nothing and reach no network. The folder goes when the process ends. It gets no variable of the environment, and at most 128 MB for its heap.
 17. Its time zone is UTC. The clock and chance throw there: `Date()`, `Date.now()`, `new Date()` without a value, `Temporal.Now`, `performance.now()`, `Math.random()`, `crypto.randomUUID()` `crypto.getRandomValues()`, and `Intl.DateTimeFormat` without a value.
 18. The run gives it at most 1,000 records at a time, of 8 MB together and all of one company. A record that is larger goes alone. For each group, the file is loaded anew, so a variable in it never reaches another company. After 5,000 groups, a new process begins, because each loading keeps some memory. The code never sees a connection or a password.
 19. If no answer comes for 30 seconds, or the process ends, the records of this group are given one by one, with a second for each. One that gets no answer is left. After 100 of these in a row, the run ends with `migration.invalid_code`.

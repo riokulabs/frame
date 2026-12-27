@@ -1,10 +1,11 @@
 // Runs the code of a migration in a process of its own, which reaches no file, no network and no password.
 import { type ChildProcess, spawn } from "node:child_process";
-import { readdirSync, realpathSync } from "node:fs";
-import { dirname, extname, join } from "node:path";
+import { realpathSync } from "node:fs";
+import { extname } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { MigrationProblem, Outcome } from "../../plan/plan.ts";
+import { type CodeFolder, codeFolder } from "./code-folder.ts";
 import type { ChildAnswer, ChildQuestion, CodeChange, CodePlace, RecordResult, RecordValues } from "./messages.ts";
 
 export type { CodeChange, CodePlace, RecordValues } from "./messages.ts";
@@ -32,7 +33,6 @@ const usual: CodeLimits = {
   ...{ mostRecords: 1000, mostBytes: 8_000_000, groupsOfProcess: 5000 },
 };
 const mostSilent = 100;
-const names = ["@unpublished/sdk"];
 
 export interface ClosedCode {
   readonly changes: readonly CodeChange[];
@@ -235,23 +235,12 @@ export function groupsOf(
   return group.length > 0 ? [...groups, group] : groups;
 }
 
-/**
- * The files of `contracts`, by their real paths and one by one. With the whole folder open, Node.js would follow a link in it
- * to a file outside.
- */
-function filesOfContracts(): { readonly entry: string; readonly files: readonly string[] } {
-  const entry = realpathSync(fileURLToPath(import.meta.resolve("@unpublished/contracts")));
-  const files = readdirSync(dirname(entry), { recursive: true, withFileTypes: true })
-    .filter((one) => one.isFile() && extname(one.name) === extname(entry))
-    .map((one) => join(one.parentPath, one.name));
-  return { entry, files };
-}
-
 /** The most that an answer can be: each text of a group can come back, and longer than it was. */
 const mostAnswer = 64_000_000;
 
 class ClosedChild {
   hasPrinted = false;
+  readonly #folder: CodeFolder;
   readonly #child: ChildProcess;
   readonly #input: Writable;
   #heard: Buffer[] = [];
@@ -261,11 +250,13 @@ class ClosedChild {
 
   constructor(code: string) {
     const main = realpathSync(fileURLToPath(new URL(`./code-child${extname(import.meta.url)}`, import.meta.url)));
-    const { entry, files } = filesOfContracts();
-    const reads = [main, ...files].map((file) => `--allow-fs-read=${file}`);
-    this.#child = spawn(process.execPath, ["--permission", ...reads, "--max-old-space-size=128", main], {
+    this.#folder = codeFolder(code);
+    const { path, contracts, code: file } = this.#folder;
+    const reads = [main, path].map((one) => `--allow-fs-read=${one}`);
+    const start = [main, pathToFileURL(file).href, pathToFileURL(contracts).href];
+    this.#child = spawn(process.execPath, ["--permission", ...reads, "--max-old-space-size=128", ...start], {
       env: {},
-      cwd: dirname(main),
+      cwd: path,
       stdio: ["pipe", "pipe", "pipe", "pipe"],
     });
     const { stdin, stdout, stderr, stdio } = this.#child;
@@ -281,8 +272,6 @@ class ClosedChild {
     answers.on("data", (bytes: Buffer) => this.#hear(bytes));
     this.#child.once("error", () => this.end());
     this.#child.once("exit", () => this.end());
-    const urls = files.map((file) => pathToFileURL(file).href);
-    this.#send({ start: { code, names, entry: pathToFileURL(entry).href, files: urls } });
   }
 
   #send(line: object): void {
@@ -329,6 +318,7 @@ class ClosedChild {
   end(): void {
     this.#isOver = true;
     this.#child.kill("SIGKILL");
+    this.#folder.remove();
     this.#waiting?.(undefined);
   }
 }

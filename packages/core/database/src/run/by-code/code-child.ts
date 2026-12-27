@@ -1,62 +1,20 @@
-// The closed process in which the code of a migration runs. It may read this one file and the files of `contracts`, so it
-// imports nothing but Node.js. The code comes over the pipe. Each line that it gets asks something, and gets one line back.
-import { readFileSync, writeSync } from "node:fs";
-import { registerHooks } from "node:module";
+// The closed process in which the code of a migration runs. It may read this one file and the folder of the code, so it imports
+// nothing but Node.js. Each line that it gets asks something, and gets one line back.
+// It loads two files, whose addresses the run gives it when it starts. Nothing here hands on a way to load anything else.
+import { writeSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
 import type { Json } from "@unpublished/contracts";
 import type { ChildAnswer, ChildQuestion, CodePlace, RecordResult } from "./messages.ts";
+
+const [, , codeUrl = "", contractsUrl = ""] = process.argv;
 
 type Values = Readonly<Record<string, unknown>>;
 interface Contracts {
   readonly readRecordChange: (value: unknown) => { readonly [name: string]: unknown } | undefined;
   readonly plainAmount: (value: unknown) => unknown;
 }
-interface Start {
-  readonly code: string;
-  /** The names under which an app imports the framework. */
-  readonly names: readonly string[];
-  readonly entry: string;
-  readonly files: readonly string[];
-}
-
-const scheme = "migration-code:";
-/** What the code of a migration may import, as its text says. Anything else is not there. */
-const forCode = "migration-framework:";
-
-class Refusal extends Error {
-  readonly why: "import" | "export";
-  constructor(why: "import" | "export") {
-    super(why);
-    this.why = why;
-  }
-}
-
-function openTo({ code, names, entry, files }: Start): void {
-  const allowed = new Set(files);
-  registerHooks({
-    resolve(specifier, { parentURL = "" }) {
-      const isOfCode = parentURL.startsWith(scheme);
-      if (isOfCode && names.includes(specifier)) {
-        return { url: forCode, shortCircuit: true };
-      }
-      const url = !isOfCode && specifier.startsWith(".") ? new URL(specifier, parentURL).href : specifier;
-      if (isOfCode || !(allowed.has(url) || url.startsWith(scheme))) {
-        throw new Refusal("import");
-      }
-      return { url, shortCircuit: true };
-    },
-    load(url) {
-      if (url === forCode) {
-        const source = `export { changeRecords, Decimal, Money } from ${JSON.stringify(entry)};`;
-        return { format: "module", source, shortCircuit: true };
-      }
-      return url.startsWith(scheme)
-        ? { format: "module-typescript", source: code, shortCircuit: true }
-        : { format: "module", source: readFileSync(fileURLToPath(url), "utf8"), shortCircuit: true };
-    },
-  });
-}
+/** The default export is not what it has to be. */
+class WrongExport extends Error {}
 
 /** Two runs of the same migration would give two results. */
 function closeClocks(): void {
@@ -116,7 +74,7 @@ function answer(said: ChildAnswer): void {
 /** Two numbers alone: the text of an error can hold a value of a record. */
 function placeOf(error: unknown): CodePlace | undefined {
   const text = typeof error === "object" && error !== null ? String(Reflect.get(error, "stack")) : "";
-  const found = /migration-code:\?\d+:(\d{1,7})(?::(\d{1,7}))?/u.exec(text);
+  const found = /\/next\.ts\?\d+:(\d{1,7})(?::(\d{1,7}))?/u.exec(text);
   return found === null ? undefined : { line: Number(found[1]), column: Number(found[2] ?? 1) };
 }
 
@@ -124,10 +82,10 @@ let loaded = 0;
 /** Anew each time, so that a variable in the file keeps nothing. */
 async function load({ readRecordChange }: Contracts) {
   loaded += 1;
-  const { default: given } = (await import(`${scheme}?${loaded}`)) as { readonly default?: unknown };
+  const { default: given } = (await import(`${codeUrl}?${loaded}`)) as { readonly default?: unknown };
   const changes = (Array.isArray(given) ? given : [given]).map((one) => readRecordChange(one));
   if (changes.length === 0 || changes.includes(undefined)) {
-    throw new Refusal("export");
+    throw new WrongExport();
   }
   return changes as readonly { readonly [name: string]: unknown }[];
 }
@@ -138,7 +96,7 @@ const isTexts = (value: unknown): value is string[] =>
 async function describe(contracts: Contracts): Promise<ChildAnswer> {
   const changes = (await load(contracts)).map(({ collection, from, to, change }) => {
     if (typeof collection !== "string" || !isTexts(from) || !isTexts(to) || typeof change !== "function") {
-      throw new Refusal("export");
+      throw new WrongExport();
     }
     return { collection, from: [...from], to: [...to] };
   });
@@ -174,22 +132,28 @@ async function work(
   return { results: turned ? results.toReversed() : results };
 }
 
+/** What Node.js says of an import that leads to nothing. */
+const notThere = new Set([
+  ...["ERR_MODULE_NOT_FOUND", "ERR_ACCESS_DENIED", "ERR_PACKAGE_PATH_NOT_EXPORTED", "ERR_UNSUPPORTED_DIR_IMPORT"],
+  ...["ERR_UNSUPPORTED_ESM_URL_SCHEME", "ERR_UNKNOWN_BUILTIN_MODULE", "ERR_INVALID_MODULE_SPECIFIER"],
+]);
 function refusalOf(error: unknown): ChildAnswer {
+  if (error instanceof WrongExport) {
+    return { refused: "export" };
+  }
   const at = placeOf(error);
   const isSyntax = error instanceof SyntaxError;
-  return { refused: error instanceof Refusal ? error.why : isSyntax ? "syntax" : "threw", ...(at && { at }) };
+  // With a place, the code itself was already running.
+  const isImport = isSyntax
+    ? error.message.includes("does not provide an export named")
+    : at === undefined && notThere.has(String((error as { code?: unknown } | null)?.code));
+  return { refused: isImport ? "import" : isSyntax ? "syntax" : "threw", ...(at && { at }) };
 }
 
 process.env["TZ"] = "UTC";
-let contracts: Contracts | undefined;
+const contracts = (await import(contractsUrl)) as Contracts;
+closeClocks();
 for await (const line of createInterface({ input: process.stdin })) {
-  const asked = JSON.parse(line) as ChildQuestion | { readonly start: Start };
-  if ("start" in asked) {
-    openTo(asked.start);
-    contracts = (await import(asked.start.entry)) as Contracts;
-    closeClocks();
-  } else if (contracts !== undefined) {
-    const known = contracts;
-    answer(await ("records" in asked ? work(known, asked) : describe(known)).catch(refusalOf));
-  }
+  const asked = JSON.parse(line) as ChildQuestion;
+  answer(await ("records" in asked ? work(contracts, asked) : describe(contracts)).catch(refusalOf));
 }
