@@ -3,6 +3,7 @@ import { type TestContext, test } from "node:test";
 import { type Database, type Engine, openDatabase, poolOf } from "../../src/connect/connect.ts";
 import type { History, Migration } from "../../src/plan/plan.ts";
 import { fits, releasesInUse } from "../../src/run/fits.ts";
+import { endForm } from "../../src/run/form.ts";
 import { makeJournal, onServer } from "../../src/run/journal.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { askServer } from "../support/tables-on-server.ts";
@@ -30,7 +31,10 @@ async function open(t: TestContext, engine: Engine) {
 /** A database with the tables of a run. `lines` are "<migration> <part> <step> <finished or not>". */
 async function prepare(t: TestContext, engine: Engine, ...lines: readonly string[]) {
   const { options, database } = await open(t, engine);
-  await onServer(poolOf(database), engine, (query) => makeJournal(query, engine));
+  await onServer(poolOf(database), engine, async (query) => {
+    await makeJournal(query, engine);
+    await endForm(query);
+  });
   const write = async (...more: readonly string[]) => {
     for (const line of more) {
       const [number, part, step, end] = line.split(" ");

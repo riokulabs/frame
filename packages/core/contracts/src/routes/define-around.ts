@@ -1,6 +1,6 @@
 // How an app developer writes one rule around many routes. Nothing here checks anything or throws: every mistake is
 // reported at once when the app is prepared.
-import type { Log } from "../app-log.ts";
+import type { Log, Measure } from "../app-log.ts";
 import { noteDefinition } from "../noted.ts";
 import type { UseService } from "../services/services.ts";
 import type { Placeholder, RequestLimitText, RouteData, RouteVisitor } from "./define-route.ts";
@@ -20,6 +20,8 @@ export interface AroundInput<Address extends string = string> {
   readonly use: UseService;
   /** Each entry has the number of this request by itself. */
   readonly log: Log;
+  /** Runs a function, and the line of a slow request says how long that took: `measure("mail company", () => fetch(url))`. */
+  readonly measure: Measure;
   readonly route: {
     readonly method: string;
     /** As it stands in the code, such as "/invite/:token", and never what somebody typed. So it can go into a log. */

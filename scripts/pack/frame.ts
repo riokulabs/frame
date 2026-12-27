@@ -1,8 +1,8 @@
 // `@riokulabs/frame`: everything to write, run and test an app.
-import { cpSync, realpathSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bundle } from "./bundle.ts";
-import { frame } from "./names.ts";
+import { apart, frame, sender } from "./names.ts";
 import { copySources, dependenciesOf, type Source, sourcesIn, withInstalled } from "./sources.ts";
 import { copyTypes, writeTypes } from "./types.ts";
 
@@ -43,20 +43,39 @@ const manifestOf = (sources: readonly Source[], engines: object, command: string
     type: "module",
     engines,
     bin: { [command]: "./dist/command.js" },
-    exports: { ".": address("sdk"), "./testing": address("testing"), "./app": address("app") },
+    exports: {
+      ".": address("sdk"),
+      "./testing": address("testing"),
+      "./app": address("app"),
+      "./telemetry": address("telemetry"),
+    },
     imports: { "#ours/*": address("*") },
     dependencies: dependenciesOf(sources, packedIn),
+    // Whoever sends numbers installs it. Named here, each package manager puts it where the framework finds it.
+    peerDependencies: { [sender]: sources[0]?.manifest.version },
+    peerDependenciesMeta: { [sender]: { optional: true } },
   };
 };
 
+/** The compiler has to know the package that is made after this one. The declaration goes with the links. */
+function declareSender(folder: string): void {
+  const place = join(folder, "node_modules", sender);
+  mkdirSync(place, { recursive: true });
+  writeFileSync(join(place, "package.json"), JSON.stringify({ name: sender, type: "module", types: "./index.d.ts" }));
+  writeFileSync(join(place, "index.d.ts"), "export declare const openTelemetry: (start: object) => any;\n");
+}
+
 /** Gives the packages that it is made of, and the names that the code imports from others. */
 export async function packFrame(folder: string, engines: object, command: string) {
-  const sources = sourcesIn("packages/core", "packages/public");
+  const sources = sourcesIn("packages/core", "packages/public").filter(
+    ({ name }) => !apart.some(({ folder }) => folder === name),
+  );
   for (const source of sources) {
     copySources(source, join(folder, "src", source.name));
   }
   writeFileSync(join(folder, "package.json"), `${JSON.stringify(manifestOf(sources, engines, command), null, 2)}\n`);
   const imports = await withInstalled(folder, sources, async () => {
+    declareSender(folder);
     // Its own types do not exist yet, so each name leads to the source.
     writeTypes(folder, {
       "#ours/*": [join(folder, "src/*/index.ts")],

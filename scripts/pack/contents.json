@@ -1,4 +1,5 @@
 {
+  "@riokulabs/create-frame": ["create.js", "package.json"],
   "@riokulabs/frame": [
     "dist/access.js",
     "dist/access.js.map",
@@ -60,6 +61,8 @@
     "dist/schema.js.map",
     "dist/sdk.js",
     "dist/sdk.js.map",
+    "dist/telemetry.js",
+    "dist/telemetry.js.map",
     "dist/tell.js",
     "dist/tell.js.map",
     "dist/testing-*.js",
@@ -73,5 +76,5 @@
   ],
   "@riokulabs/frame-auth-better": ["dist/index.js", "dist/index.js.map", "package.json", "plugin.manifest.json"],
   "@riokulabs/frame-rest": ["dist/index.js", "dist/index.js.map", "package.json", "plugin.manifest.json"],
-  "@riokulabs/create-frame": ["create.js", "package.json"]
+  "@riokulabs/frame-telemetry": ["dist/index.js", "dist/index.js.map", "package.json"]
 }

@@ -1,13 +1,9 @@
 // What has started, for whoever develops the app: the app, its database, its plugins, and what is not as usual.
-import { join } from "node:path";
 import { type Database, serverVersionOf } from "@unpublished/database";
 import { versionIn } from "@unpublished/kernel";
-import type { Log, WindowLog } from "../observe/observe.ts";
+import { type Log, versionOfFramework, type WindowLog } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { fitsAsVersion } from "./release.ts";
-
-/** Its packages share one version. */
-const framework = join(import.meta.dirname, "../..");
 
 /** `none` if there is no version, or one in another form: it could be any text. */
 const shownVersion = (version: string | null | undefined): string =>
@@ -34,7 +30,11 @@ export async function readStart(
     }),
   );
   const values = {
-    ...{ app: app.config.app, version: await versionOf(app.folder), framework: await versionOf(framework) },
+    ...{
+      app: app.config.app,
+      version: await versionOf(app.folder),
+      framework: shownVersion(await versionOfFramework()),
+    },
     mode: app.mode.mode,
   };
   const setting = "core.signUp";

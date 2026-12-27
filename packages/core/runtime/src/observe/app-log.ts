@@ -63,11 +63,17 @@ export function makeAppLog({ known, write, mayShow, isDevelopment }: AppLogOptio
   return Object.freeze({ info: writeAt("info"), warn: writeAt("warn"), error: writeAt("error") }) as Log;
 }
 
-function textIn({ texts, personalWords, holdsSecret, show }: KnownToApp, text: unknown): Pick<AppEntry, "text" | "at"> {
-  if (typeof text === "string" && texts.has(text) && !personalWords.has(text) && !holdsSecret(text)) {
+/** Whether it is written out in the code of the app, and says nothing about a person. */
+export const isTextOfApp = (
+  { texts, personalWords, holdsSecret }: Pick<KnownToApp, "texts" | "personalWords" | "holdsSecret">,
+  text: unknown,
+): text is string => typeof text === "string" && texts.has(text) && !personalWords.has(text) && !holdsSecret(text);
+
+function textIn(known: KnownToApp, text: unknown): Pick<AppEntry, "text" | "at"> {
+  if (isTextOfApp(known, text)) {
     return { text: cut(text) };
   }
-  const { at } = show(new Error("Only for its place."));
+  const { at } = known.show(new Error("Only for its place."));
   return { at: at === "not known" ? at : (at[0] ?? "not known") };
 }
 

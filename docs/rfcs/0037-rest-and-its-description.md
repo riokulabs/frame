@@ -135,7 +135,7 @@ The name of a relation from the other side is a short one by [RFC 71](./0071-for
 23. The body is a question of RFC 27 without `from`. `from` in it is `input.invalid`. What is no object of JSON gives `request.invalid`, and so does any name behind the `?`: everything stands in the body. This holds for `.totals` too.
 24. `QUERY` (RFC 10008) and `POST` with `.query` give the same answer. The description names the second as the way for programs that do not know the first.
 25. Nothing about a question is written to the log but the collection, the time and the number of comparisons (RFC 27 rule 45). For `route`, the edge gives the pattern of the address, such as `/api/v1/tickets/{id}`, and never the address.
-26. `GET /tickets/{id}` takes `select` and `strong`, and any other name gives `request.invalid`. It asks for the one record with this ID, and the body is this record itself. If there is none, the answer is `data.not_found`. `ETag` has its version. Whoever wants related records too asks with a document, and takes the version from the record.
+26. `GET /tickets/{id}` takes `select` and `strong`, and any other name gives `request.invalid`. It asks for the one record with this ID, and the body is this record itself. A field with several links has its IDs there (RFC 67 rule 27). If there is none, the answer is `data.not_found`. `ETag` has its version. Whoever wants related records too asks with a document, and takes the version from the record.
 
 ### The history of a record
 
@@ -190,7 +190,10 @@ export interface DescribedCollection {
   readonly owner: string;
   readonly plural: string;
   readonly fields: Readonly<Record<string, DescribedField>>;
-  readonly relations: Readonly<Record<string, { readonly collection: string; readonly single: boolean }>>;
+  /** `several`: it goes through a field with several links (RFC 67). */
+  readonly relations: Readonly<
+    Record<string, { readonly collection: string; readonly single: boolean; readonly several?: true }>
+  >;
 }
 export interface Described {
   readonly actions: readonly Omit<CatalogAction, "runsAs">[]; // rule 27

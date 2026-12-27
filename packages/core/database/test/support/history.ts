@@ -98,8 +98,11 @@ export const letLeaseEnd = "UPDATE sys_migration_lease SET expires_at = '2026-01
 
 /** A database after the first of these plans, and the history with all of them. */
 export async function start(t: TestContext, engine: Engine, first: Plan, ...later: Plan[]) {
+  return startWith(t, engine, await historyOf(t, first, ...later));
+}
+/** The same for a history that is there already, so that two databases can have the same one. */
+export async function startWith(t: TestContext, engine: Engine, history: History) {
   const database = await emptyDatabase(t, engine);
-  const history = await historyOf(t, first, ...later);
   const [one] = history.finished;
   assert.ok(one);
   assert.deepEqual(await outcomeOf(expand({ database, history: { finished: [one] } })), [one.name]);

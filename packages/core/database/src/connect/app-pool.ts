@@ -28,7 +28,7 @@ export function appPoolOver(pool: PoolWithSpare, max = usualMax): AppPool {
   let check: CheckBeforeUse | undefined;
   return {
     mostConnections: max + 1,
-    async use(run, signal, place = placeOfNow()) {
+    async use(run, signal, place = placeOfNow(), isChange = false) {
       const hasWaited = timeOfNow()?.begin("waited");
       try {
         const checking = check?.();
@@ -43,6 +43,7 @@ export function appPoolOver(pool: PoolWithSpare, max = usualMax): AppPool {
           },
           signal,
           place,
+          isChange,
         );
       } finally {
         hasWaited?.(); // It got none.

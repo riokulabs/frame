@@ -123,10 +123,6 @@ function checkPairs(file: FileCheck, { place, value }: FieldEntry, usable: Reado
         refuse(key, `a field with "many" cannot have it.`, fix);
       }
     }
-    // Of a field for files, the whole type is not yet possible.
-    if (value.type === "relation") {
-      refuse("many", "a relation to many records is not yet possible.", "take it out, or write false.");
-    }
   }
   if (usable.has("onDelete") && value.onDelete === "unlink") {
     if (mode === "append-only") {

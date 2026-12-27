@@ -1,6 +1,6 @@
 // What the code of an action gets as `ctx` (RFC 23).
 import type { RoundingCode } from "./amounts/amounts.ts";
-import type { Log } from "./app-log.ts";
+import type { Log, Measure } from "./app-log.ts";
 import type { PluginContext } from "./capabilities.ts";
 import type { Data } from "./data-access.ts";
 import type { Returned, Shapes } from "./define-action.ts";
@@ -20,6 +20,8 @@ export interface ActionContext<Names extends string = never> extends RoundingCod
   readonly use: PluginContext["use"] & UseService;
   /** Each entry has the number of the request by itself. It is there also if nothing is saved in the end, and for each try. */
   readonly log: Log;
+  /** Runs a function, and the line of a slow request says how long that took: `measure("mail company", () => fetch(url))`. */
+  readonly measure: Measure;
   /** A new ID of version 7. Each try gets the same ones in the same order. */
   newId(): string;
   run(action: string, input: unknown): Promise<Readonly<Record<string, unknown>>>;

@@ -12,6 +12,7 @@ import {
   DatabaseError,
   fits,
   type History,
+  hasNoRights,
   type KeptDays,
   letHoldAllTexts,
   listFits,
@@ -19,6 +20,7 @@ import {
   type MonthsWaiting,
   type NightlyWork,
   type NightProblem,
+  noRights,
   openDirectory,
   type Plan,
   type ProcessAbout,
@@ -135,22 +137,24 @@ export function attemptsToOpen(
   const processId = randomUUID();
   const about: ProcessAbout | undefined = whatItIs && { ...whatItIs, ...(plan && { plan: plan.id }) };
   const { ofRecords, ofControl, open, begun } = databasesOf({ ...options, onNamesOff: calledOnce(onNamesOff) });
-  let announcing: Promise<void> | undefined;
+  let announcing: Promise<unknown> | undefined;
   let clock: DatabaseClock | undefined;
   let signs: SignsOfLife | undefined;
   let tokenKeys: TokenKeyRing | undefined;
   let nightly: NightlyWork | undefined;
+  /** Right behind the sign, and before anything is made: a list that is made here would hide the real one. */
+  const refusalOf = async (announced: ReturnType<typeof announce>, database: Database) =>
+    (await announced) ?? listFits(database, ofControl, onRenamedControl);
   return {
     async attempt() {
       try {
         const { records: database, control: other } = await open();
         const control = other ?? database;
-        announcing = announce(database, history, processId, about, other);
-        await announcing;
-        // Right behind the sign, and before anything is made: a list that is made here would hide the real one.
-        const elsewhere = await listFits(database, ofControl, onRenamedControl);
-        if (elsewhere !== undefined) {
-          return { ok: false, problem: elsewhere };
+        const announced = announce(database, history, processId, about, other);
+        announcing = announced;
+        const refused = await refusalOf(announced, database);
+        if (refused !== undefined) {
+          return { ok: false, problem: refused };
         }
         clock ??= clockOf(database, onSlowClock);
         if (!clock.isRight) {
@@ -257,21 +261,11 @@ async function leave(
   await Promise.race([isDone, isOver]);
 }
 
-/**
- * What MariaDB says of an account without any right in the database, before it looks whether that is there. The account of
- * the app gets its rights with the first `expand`, so that is what is missing, and not the password. PostgreSQL lets it in.
- */
-const noRights = "1044";
-const withoutRights = ({ finished }: History): MigrationProblem & { readonly serverCode: string } => ({
-  code: "migration.not_applied",
-  message:
-    'The account of the app has no right in this database yet. It gets them with the first migration. If that was done, "databaseName" names another database.',
-  serverCode: noRights,
-  where: finished.map(({ name }) => ({ file: `migrations/${name}.json` })),
-  fix: "Expand the database with the files of this release.",
-});
-
-function problemOf(error: unknown, history: History, hasControl: boolean): OpenProblem | MigrationProblem {
+function problemOf(
+  error: unknown,
+  history: History,
+  hasControl: boolean,
+): OpenProblem | (MigrationProblem & { readonly serverCode: string }) {
   const where = ['settings["core"]'];
   if (error instanceof ListElsewhereError) {
     const fix = 'do that, or name the database of another app in "databaseName".';
@@ -284,10 +278,16 @@ function problemOf(error: unknown, history: History, hasControl: boolean): OpenP
   if (!(error instanceof DatabaseError)) {
     throw error;
   }
-  const { code, message, cause } = error;
-  if (String(cause?.code) === noRights) {
-    return withoutRights(history);
+  if (hasNoRights(error)) {
+    const { otherReason, ...problem } = noRights;
+    return {
+      ...problem,
+      message: `${problem.message} ${otherReason}`,
+      serverCode: String(error.cause?.code),
+      where: history.finished.map(({ name }) => ({ file: `migrations/${name}.json` })),
+    };
   }
+  const { code, message, cause } = error;
   if (code === "database.unsupported_server") {
     return { code, message, where, fix: 'do that, or name another server in "databaseHost" and "databasePort".' };
   }

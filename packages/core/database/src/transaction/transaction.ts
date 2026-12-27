@@ -98,13 +98,13 @@ const beginnings = {
  * Makes the session of one workspace in a transaction that has begun. Inside this package only: whoever has it can write
  * for any workspace that they name.
  */
-export function sessionsOn(engine: Engine, keeping?: Keeping) {
-  const server = { engine, check: checkFor(engine, keeping) };
+export function sessionsOn(engine: Engine, keeping?: Keeping, isInCluster = () => false) {
+  const server = { engine, check: checkFor(engine, keeping), isInCluster };
   return (workspaceId: string, query: Ask, work: Work): Session => makeSession(server, workspaceId, query, work);
 }
 
-export function callsOf(engine: Engine, pool: Pool, keeping?: Keeping): Calls {
-  const sessionOf = sessionsOn(engine, keeping);
+export function callsOf(engine: Engine, pool: Pool, keeping?: Keeping, isInCluster?: () => boolean): Calls {
+  const sessionOf = sessionsOn(engine, keeping, isInCluster);
   const call =
     (kind: keyof Calls): Calls["read"] =>
     (workspaceId, run, options) => {
@@ -159,13 +159,14 @@ export async function inTransaction<T>(
   return repeat(async (hasNames) => {
     const own = { holds: true };
     try {
-      return await pool.use(async (connection) => {
+      const once = async (connection: Connection) => {
         const transaction = await begin(engine, connection, kind, beginning, {
           statementMs,
           hasNames: hasNames && !withoutNames,
         });
         return runOnce(transaction, (work) => inside.run(own, run, transaction.query, work), signal);
-      }, signal);
+      };
+      return await pool.use(once, signal, undefined, kind === "transaction");
     } finally {
       own.holds = false;
     }

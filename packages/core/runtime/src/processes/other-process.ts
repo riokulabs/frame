@@ -5,12 +5,14 @@ import cluster from "node:cluster";
 const variable = "APP_PROCESS";
 
 export type StopSignal = "SIGTERM" | "SIGINT";
-/** `starting`: it hears a stop from now on. `running`: the app answers requests. */
-export type ProcessState = "starting" | "running";
-/** To the first process, at each change. */
+/** `starting`: it hears a stop from now on. `waiting`: for its database. `running`: it answers requests. */
+export type ProcessState = "starting" | "waiting" | "running";
+/** To the first process, at each change and every few seconds: whoever says nothing hangs. */
 interface FromOther {
   readonly state: ProcessState;
 }
+const tellEach = 5_000;
+
 interface FromFirst {
   readonly stop: StopSignal;
 }
@@ -25,15 +27,14 @@ const has = (message: unknown, name: string) => typeof message === "object" && m
 export interface ProcessRole {
   /** From 1 on. Absent if this is the only process. */
   readonly number?: number;
-  /** Says that the app answers requests. */
-  tellRunning(): void;
+  tell(state: ProcessState): void;
   /** `stop` is called for each signal to stop. If a first process passes them on, also once if that one has died. */
   onStop(stop: () => void): void;
 }
 
 /** One process that does everything itself. */
 export const onlyProcess: ProcessRole = {
-  tellRunning: () => {},
+  tell: () => {},
   onStop(stop) {
     process.on("SIGTERM", stop).on("SIGINT", stop);
   },
@@ -48,12 +49,14 @@ export function otherProcess(): ProcessRole | undefined {
     return undefined;
   }
   worker.exitedAfterDisconnect = true; // Otherwise Node.js ends this process in the middle of its answers if the first one dies.
+  let last: ProcessState = "starting";
   const tell = (state: ProcessState) => {
+    last = state;
     process.send?.({ state } satisfies FromOther, () => {}); // The first process may have died.
   };
   return {
     number,
-    tellRunning: () => tell("running"),
+    tell,
     onStop(stop) {
       let isStopping = false;
       process.on("message", (message) => {
@@ -69,6 +72,7 @@ export function otherProcess(): ProcessRole | undefined {
       });
       // After Ctrl+C the system sends the signal to every process. The first one passes it on, so here it would count twice.
       process.on("SIGTERM", () => {}).on("SIGINT", () => {});
+      setInterval(() => tell(last), tellEach).unref();
       tell("starting"); // Node.js drops a message that comes before somebody listens, and says nothing.
     },
   };

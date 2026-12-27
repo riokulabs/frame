@@ -51,6 +51,7 @@ export {
   plainAddress,
   readCore,
   readNetwork,
+  readTelemetry,
   variableOf,
 } from "./settings/settings.ts";
 export { errorsOf, messagesOf, placesOf } from "./show-error.ts";

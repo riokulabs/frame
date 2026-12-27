@@ -267,7 +267,7 @@ for (const engine of engines) {
       for (const wrong of missing) {
         assert.deepEqual(await outcomeOf(expand({ database, app: wrong, history })), ["migration.not_allowed"]);
         const made = Object.keys(await tablesOnServer(database)).sort();
-        assert.deepEqual(made, ["sys_migration", "sys_migration_lease", "sys_process"]);
+        assert.deepEqual(made, ["sys_form", "sys_migration", "sys_migration_lease", "sys_process"]);
         assert.deepEqual(await journalOn(database), []);
       }
       assert.deepEqual(await mine(), before);

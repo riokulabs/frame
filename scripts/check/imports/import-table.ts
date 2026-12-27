@@ -33,6 +33,7 @@ export const table: Record<string, string[]> = {
     "calls",
     "mail",
     "routes",
+    "frame-telemetry",
   ],
   // Runtime and everything below it (RFC 26). No package may import it.
   cli: [

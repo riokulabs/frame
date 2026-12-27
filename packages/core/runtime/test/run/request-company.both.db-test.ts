@@ -185,3 +185,48 @@ test("(S) a link leads to the company of the request, however that was named, an
   const where = async (path: string) => new URL((await ask(path)).json[0]).pathname;
   assert.deepEqual([await where("/w/acme/where"), await where("/where")], ["/w/acme/shown", "/shown"]);
 });
+
+test("(S) who is signed in: for a company where Ben is no member it is the same as for one that there is not", async (t) => {
+  const { ask, signIn, remove, change } = await twoCompanies(t);
+  const cookie = await signIn("ben");
+  const about = async (company: string) => {
+    const { status, body, headers } = await ask(`/w/${company}/.auth/me`, { cookie });
+    return { status, body, headers: { ...headers, date: "" } };
+  };
+  const nowhere = await about("nowhere");
+  assert.deepEqual([nowhere.status, JSON.parse(nowhere.body)], [200, { data: { signedIn: true } }]);
+  assert.match((await about("acme")).body, /"member"/);
+  assert.deepEqual(await about("birch"), nowhere);
+  await remove("ben", "acme");
+  assert.deepEqual(await about("acme"), nowhere);
+  await change("birch", ({ build, run, workspaceId }) =>
+    run(build.updateTable("sys_workspace").set({ state: "suspended" }).where("workspace_id", "=", workspaceId)),
+  );
+  assert.deepEqual((await ask("/w/birch/.auth/me", { cookie: await signIn("kim") })).body, nowhere.body);
+});
+
+test("(S) who is signed in: a page gets the name and the roles, one that was taken away is missing at once, and after signing out nobody is there", async (t) => {
+  const { ask, signIn, hire, change } = await twoCompanies(t);
+  const { member } = await hire("eve", "acme", "lead");
+  await change("acme", ({ build, run, workspaceId }) =>
+    run(
+      build
+        .updateTable("sys_member")
+        .set({ name: "Eve" })
+        .where("workspace_id", "=", workspaceId)
+        .where("id", "=", member),
+    ),
+  );
+  const cookie = await signIn("eve");
+  const me = async () => (await ask("/w/acme/.auth/me", { cookie })).json.data;
+  assert.deepEqual(await me(), {
+    signedIn: true,
+    member: { id: member, name: "Eve", workspace: "acme", roles: ["lead"] },
+  });
+  await change("acme", ({ build, run, workspaceId }) =>
+    run(build.deleteFrom("sys_member_role").where("workspace_id", "=", workspaceId).where("member_id", "=", member)),
+  );
+  assert.deepEqual((await me()).member.roles, []);
+  await ask("/.auth/sign-out", { cookie, body: {} });
+  assert.deepEqual(await me(), { signedIn: false });
+});

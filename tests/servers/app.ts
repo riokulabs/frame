@@ -25,7 +25,7 @@ export function makeApp(port: number): App {
     memberOf: async (user) => user,
     contextOf: () => ({
       ...{ settings: { get: () => assert.fail() }, use: () => assert.fail(), find: () => assert.fail() },
-      history: () => assert.fail(),
+      ...{ get: () => assert.fail(), history: () => assert.fail() },
       ...{ run: () => assert.fail(), failureOf: () => undefined },
       actions: { catalog: [], checkInput: () => assert.fail(), riskOf: () => assert.fail() },
       described: { actions: [], collections: [], settings: {} },
@@ -41,6 +41,7 @@ export function makeApp(port: number): App {
         whoAsks: async () => ({ user: "ada", proven: true }),
       },
       sendMail: () => assert.fail(),
+      seenMember: () => assert.fail(),
     },
     report: (entry) => seen.push("error" in entry ? `${entry.event}: ${String(entry.error)}` : entry.event),
   });

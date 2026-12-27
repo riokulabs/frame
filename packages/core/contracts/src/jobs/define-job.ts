@@ -2,7 +2,7 @@
 // here checks anything, so that `makeJobs` can report every mistake of all definitions at once.
 import type { ActionContext } from "../action-context.ts";
 import type { NoRounds, RoundingCode, Rounds } from "../amounts/amounts.ts";
-import type { Log } from "../app-log.ts";
+import type { Log, Measure } from "../app-log.ts";
 import type { Data } from "../data-access.ts";
 import { copyWith, type Shapes, type Values } from "../define-action.ts";
 import type { Duration } from "../duration.ts";
@@ -46,6 +46,8 @@ export interface JobInput<I extends Shapes = Shapes, R extends Rounds = NoRounds
   readonly use: UseService;
   /** Each entry has the number of the request that caused this job. */
   readonly log: Log;
+  /** Runs a function and gives what it gives. A job has no line for a slow request, so its time stands nowhere yet. */
+  readonly measure: Measure;
   /** When this try began, such as "2026-12-25T09:00:00.000Z". */
   readonly now: string;
   /** In the job of a plugin: the settings of this plugin. The app has none of its own. */

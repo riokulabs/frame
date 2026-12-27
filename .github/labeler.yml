@@ -30,11 +30,13 @@
 "area:ci":
   - changed-files:
       - any-glob-to-any-file: [".github/**", "scripts/**"]
-# What opens an app inside a program, and every package in core that has no area of its own above. For those, one file has to
-# fit all of the lines.
+# Every package in public and in core that has no area of its own above. One file has to fit all of the lines of a list.
 "area:core":
   - changed-files:
-      - any-glob-to-any-file: ["packages/public/app/**"]
+      - all-globs-to-any-file:
+          - "packages/public/**"
+          - "!packages/public/sdk/**"
+          - "!packages/public/testing/**"
   - changed-files:
       - all-globs-to-any-file:
           - "packages/core/**"

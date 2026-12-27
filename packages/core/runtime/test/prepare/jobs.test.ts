@@ -293,3 +293,38 @@ test("(S) no text about a missing right shows a name with a secret in it", () =>
   assert.deepEqual([problems.length, notes.length], [2, 1]);
   assert.doesNotMatch(JSON.stringify([problems, notes]), /hunter2/u);
 });
+
+test("(S) check names an open route in which a stranger can change a record by its ID, and the job that could not run there", async () => {
+  const outcome = await prepare({
+    "access/form.ts": `import { allow } from "@unpublished/contracts";
+      export const form = defineRole("form", { grants: [allow("ticket.shut"), allow("ticket.close"), allow("ticket.read")] });`,
+    "routes/close.ts": `import { on, route } from "@unpublished/contracts";
+      const open = { from: "anyone", runsAs: "form", limit: "30 per hour" } as const;
+      export const close = route("POST /tickets/:ticket/close", { ...open,
+        action: "ticket.shut", writes: [], calls: ["ticket.close"], params: { ticket: id("ticket") },
+        async handle({ params, run }) { await run("ticket.close", { id: params.ticket }); } });
+      export const tell = job("ticket.tell", { input: { ticket: id("ticket") }, run() {} });
+      export const count = job("ticket.count", { runsAs: "form", run() {} });
+      export const after = on("ticket.updated", ({ event, later }) => {
+        later(count, {});
+        if (event.changed.includes("status")) later(tell, { ticket: event.record });
+      });`,
+  });
+  const warnings = outcome.ok ? outcome.value.warnings : [];
+  assert.deepEqual(
+    warnings
+      .filter(({ code }) => code === "route.changes_named" || code === "job.needs_role")
+      .map(({ code, message }) => [code, message]),
+    [
+      [
+        "route.changes_named",
+        "Anybody who knows an ID can change that record here: POST /tickets/:ticket/close, with ticket.",
+      ],
+      [
+        "job.needs_role",
+        "The job ticket.tell follows ticket.updated, and POST /tickets/:ticket/close can cause that with nobody signed in. Without a role of its own, the job cannot run, and nothing is saved there.",
+      ],
+    ],
+    JSON.stringify(outcome.ok ? "" : outcome.problems),
+  );
+});

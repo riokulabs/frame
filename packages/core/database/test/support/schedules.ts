@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
 import { type Database, type Engine, openDatabase, openPool, type Pool } from "../../src/connect/connect.ts";
 import { announce } from "../../src/run/fits.ts";
+import { beginForm, endForm } from "../../src/run/form.ts";
 import { journalTables } from "../../src/run/journal.ts";
 import { type Plan, type ScheduleTimes, scheduleStoreOf } from "../../src/schedules/schedules.ts";
 import { createStatements, tablesOf } from "../../src/tables/tables.ts";
@@ -56,6 +57,10 @@ export async function prepareSchedules(t: TestContext, engine: Engine, companies
   for (const statement of createStatements(engine, [...built.tables, ...journalTables(engine)])) {
     await ask(statement);
   }
+  await pool.use(async ({ query }) => {
+    await beginForm(query, engine);
+    await endForm(query);
+  });
   const addCompanies = (ids: readonly string[], state = "active") =>
     ask(
       `INSERT INTO sys_workspace (workspace_id, state, epoch) VALUES ${ids.map((id) => `('${id}', '${state}', 1)`).join(", ")}`,
@@ -95,11 +100,11 @@ export async function prepareSchedules(t: TestContext, engine: Engine, companies
   const ago = (seconds: number) =>
     engine === "postgres" ? `${now} - interval '${seconds} seconds'` : `${now} - INTERVAL ${seconds} SECOND`;
   /** A process of this plan runs. */
-  const runs = (database: Database, id: string, plan?: string) =>
-    announce(database, { finished: [] } as never, id, {
-      ...{ release: "1", role: "web", name: "web" },
-      ...(plan !== undefined && { plan }),
-    });
+  const runs = async (database: Database, id: string, plan?: string) => {
+    const usual = { release: "1", role: "web", name: "web" } as const;
+    const about = plan === undefined ? usual : { ...usual, plan };
+    assert.equal(await announce(database, { finished: [] } as never, id, about), undefined);
+  };
   /** This process said nothing for so long. */
   const silent = (id: string, seconds: number) =>
     ask(`UPDATE sys_process SET seen_at = ${ago(seconds)} WHERE id = '${id}'`);

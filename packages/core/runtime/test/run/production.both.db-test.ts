@@ -2,7 +2,8 @@
 // It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { request as httpRequest } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
+import type { AddressInfo } from "node:net";
 import { hostname, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -10,6 +11,7 @@ import { setTimeout } from "node:timers/promises";
 import { ana, codeOf, fromOutside, joined, known, secret, started } from "../support/app-with-rest.ts";
 import { appWith, example, migrated, production } from "../support/example-app.ts";
 import { addressFor, connected, freePort, get, run } from "../support/started-app.ts";
+import { valuesAt, wholeNumber } from "./support/protobuf.ts";
 
 const versioned = { "package.json": { type: "module", version: "2027.1.3" } };
 const inProduction = { ...production, APP__CORE__ENVIRONMENT: "production" };
@@ -157,8 +159,9 @@ test("(S) S-057.4 in production, each line that the app logs has its text, and t
 const typed = "zebrafish-token";
 const slowRoutes = {
   "routes/slow.ts": `import { route } from "@unpublished/sdk";
-    export const waits = route("GET /waits/:token", { from: "anyone", async handle() {
-      await new Promise((goOn) => setTimeout(goOn, 600)); return ["waited"]; } });
+    export const waits = route("GET /waits/:token", { from: "anyone", handle({ params, measure }) {
+      const name = params.token === "b" ? "mail company" : \`mail \${params.token}\`;
+      return measure(name as "mail", () => new Promise((goOn) => setTimeout(() => goOn(["waited"]), 600))); } });
     export const computes = route("GET /computes", { from: "anyone", handle() {
       const until = performance.now() + 600; while (performance.now() < until); return ["computed"]; } });
     export const asks = route("GET /asks", { async handle({ data }) {
@@ -202,17 +205,67 @@ test("(S) S-057.1 each slow request names where its time went, and nothing of an
     const { ms, waited, database: inDatabase, measured, rest } = values as Readonly<Record<string, number>>;
     assert.equal(ms, (waited ?? 0) + (inDatabase ?? 0) + (measured ?? 0) + (rest ?? 0));
   }
-  const most = all.map(({ values: { route, database: inDatabase, rest, busy } }) => [
+  const most = all.map(({ values: { route, database: inDatabase, measured, longest, rest, busy } }) => [
     route,
-    Number(inDatabase) >= 500 ? "database" : Number(rest) >= 500 ? "rest" : "nothing",
+    Number(inDatabase) >= 500
+      ? "database"
+      : Number(measured) >= 500
+        ? longest
+        : Number(rest) >= 500
+          ? "rest"
+          : "nothing",
     Number(busy) >= 500,
   ]);
   assert.deepEqual(most, [
     ["GET /asks", "database", false],
-    ["GET /waits/:token", "rest", false],
-    ["GET /waits/:token", "rest", false],
+    ["GET /waits/:token", "other", false],
+    ["GET /waits/:token", "mail company", false],
     ["GET /computes", "rest", true],
   ]);
   assert.deepEqual([all[0]?.values["questions"], all[0]?.caller], [2, `member:${member}`]);
   assert.equal(lines.join().includes(typed), false);
+});
+
+test("(S) S-057.3 the duration of a request arrives at the collector, its key stays out of the log, and with telemetry off nothing leaves", async (t) => {
+  const got: { readonly key: string | undefined; readonly body: Buffer }[] = [];
+  const key = "key-for-the-tool";
+  const collector = createServer(async (incoming, response) => {
+    got.push({ key: incoming.headers["api-key"] as string | undefined, body: Buffer.concat(await incoming.toArray()) });
+    response.writeHead(400).end(`refused: ${key}`); // As a tool that sends back what it got.
+  });
+  await once(collector.listen(0, "127.0.0.1"), "listening");
+  t.after(() => collector.close());
+  const address = `http://127.0.0.1:${(collector.address() as AddressInfo).port}`;
+  const run = async (more: Readonly<Record<string, string>>) => {
+    const variables = { OTEL_EXPORTER_OTLP_ENDPOINT: address, OTEL_EXPORTER_OTLP_HEADERS: `api-key=${key}`, ...more };
+    const app = await started(t, known, { ...inProduction, ...variables }, slowRoutes);
+    await app.send("GET", `/waits/${typed}`);
+    app.tell("SIGTERM"); // What waits is sent at the end.
+    assert.equal((await app.ended).status, 0);
+    return app.output.stdout + app.output.stderr;
+  };
+  const said = await run({});
+  assert.deepEqual([got.length, got[0]?.key], [1, key]);
+  const inMetric = (...path: number[]) => valuesAt(got[0]?.body ?? Buffer.of(), [1, 2, 2, ...path]);
+  assert.deepEqual([...inMetric(1), ...inMetric(3)].map(String), ["http.server.request.duration", "s"]);
+  assert.deepEqual(
+    inMetric(9, 1, 4).map((count) => count.readBigUInt64LE()),
+    [1n],
+  );
+  const sum = inMetric(9, 1, 5)[0]?.readDoubleLE() ?? 0;
+  assert.ok(sum >= 0.6 && sum < 5, `${sum} seconds`);
+  const labels = inMetric(9, 1, 9).map((label) => [
+    String(valuesAt(label, [1])[0]),
+    valuesAt(label, [2, 1])[0]?.toString() ?? valuesAt(label, [2, 3]).map(wholeNumber)[0],
+  ]);
+  assert.deepEqual(Object.fromEntries(labels), {
+    "http.request.method": "GET",
+    "http.route": "/waits/:token",
+    "http.response.status_code": 200,
+    "url.scheme": "https",
+  });
+  assert.equal(got[0]?.body.includes(typed), false);
+  assert.equal(said.includes(key), false);
+  await run({ APP__CORE__TELEMETRY: "false" });
+  assert.equal(got.length, 1);
 });

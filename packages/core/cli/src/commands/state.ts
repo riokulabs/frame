@@ -1,10 +1,10 @@
 // `state`: whether all is well with an app that runs in this folder (RFC 30 rules 46 to 49). It runs no code of the app or a
 // plugin, so it also answers when the app does not start.
 import type { LoadProblem } from "@unpublished/contracts";
-import { DatabaseError, openDatabase } from "@unpublished/database";
+import { DatabaseError, hasNoRights, noRights, openDatabase } from "@unpublished/database";
 import { addressOf, askProcesses } from "@unpublished/runtime";
-import { failed } from "../answer.ts";
-import { databaseProblem } from "../database-problem.ts";
+import { failed, fixOf } from "../answer.ts";
+import { appProblem } from "../database-problem.ts";
 import type { Command } from "../options.ts";
 import { type Shown, stateIn, stateInWords } from "../state-of-app.ts";
 import { type Target, targetOfApp } from "../target.ts";
@@ -41,8 +41,10 @@ async function lookItself(target: Target): Promise<Shown | { readonly problems: 
     if (!(error instanceof DatabaseError)) {
       throw error;
     }
-    const { code, fix } = databaseProblem(error, "database", "Then ask again.");
-    return { status: "problem", database: { status: "problem", engine, code, fix }, ...others };
+    const problem = appProblem(error, "Then ask again.");
+    // The state shows no message, so the fix has to name both reasons.
+    const fix = hasNoRights(error) ? `${fixOf(problem)} ${noRights.otherReason}` : problem.fix;
+    return { status: "problem", database: { status: "problem", engine, code: problem.code, fix }, ...others };
   }
 }
 

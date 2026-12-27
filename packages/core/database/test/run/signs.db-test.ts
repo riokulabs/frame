@@ -4,6 +4,7 @@ import { type TestContext, test } from "node:test";
 import { type Database, type DatabaseOptions, type Engine, openDatabase, poolOf } from "../../src/connect/connect.ts";
 import type { History, Migration } from "../../src/plan/plan.ts";
 import { announce, withdraw } from "../../src/run/fits.ts";
+import { endForm } from "../../src/run/form.ts";
 import { makeJournal, onServer } from "../../src/run/journal.ts";
 import { type SignLimits, startSigns, usualSignLimits } from "../../src/run/signs.ts";
 import { workspaceTable } from "../../src/tables/system.ts";
@@ -28,7 +29,10 @@ async function running(t: TestContext, engine: Engine, max = 2) {
   const direct = await emptyDatabase(t, engine);
   const proxy = await proxyTo(t, direct);
   database = await openDatabase({ ...proxy.options, max });
-  await onServer(poolOf(database), engine, (query) => makeJournal(query, engine));
+  await onServer(poolOf(database), engine, async (query) => {
+    await makeJournal(query, engine);
+    await endForm(query);
+  });
   await announce(database, history, processId);
   await makeOld(direct);
   const failures: string[] = [];

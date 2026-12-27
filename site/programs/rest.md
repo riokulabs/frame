@@ -52,6 +52,7 @@ GET /api/v1/invoices?filter[status]=open&filter[due][lt]=2026-03-01&sort=-due&se
 | `limit=50`            | 25 without it, 200 at most                                                                     |
 | `after=…`             | The next page, with `next` of the last answer                                                  |
 | `count=exact`         | How many there are in all. `capped` stops at 10,000                                            |
+| `strong=true`         | Also what others saved in the last 5 seconds. For one record too                               |
 
 The answer has `records`, `more`, and `next` if there are more. With `count`, it also has `"count": { "count": 2, "more": false }`. The header `Link` has the whole address of the next page.
 
@@ -134,7 +135,7 @@ The connection breaks off, and you do not know whether the invoice was made. Sen
 curl "$APP/api/v1/invoices" --header "Idempotency-Key: order-4711" --json '{ … }'
 ```
 
-The second request changes nothing, and gets the answer of the first one. The key counts for the one who sends it. With another body, it is 422 `request.key_reused`.
+The second request changes nothing, and gets the answer of the first one. The key counts for the one who sends it, and for 24 hours. With another body, it is 422 `request.key_reused`.
 
 ## Hidden things
 
@@ -142,6 +143,7 @@ The second request changes nothing, and gets the answer of the first one. The ke
 | ------------------------------------------- | ---------------------------------------------------------------------------- |
 | 404 `data.not_found`                        | There is no such record, or you may not see it. Nobody tells you which       |
 | `"restricted": ["total"]` in a record       | There is such a field, and you may not see it. `null` means that it is empty |
+| `"moreHidden": ["products"]` in a record    | This field points to other records too, and you may not see them             |
 | `{ "unavailable": true }` in place of an ID | The related record is there, and you may not see it                          |
 
 ## Close one

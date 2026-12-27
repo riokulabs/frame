@@ -18,6 +18,15 @@ export const late = route("GET /invoices/late", {
 
 `data` is there in routes, jobs, services, actions and hooks, always the same. The examples use the invoices of [Getting started](../getting-started.md).
 
+**How new an answer is:** what the caller saved before is there at once, and what others saved after 5 seconds at the latest. If you decide something by it, such as whether there is enough money, ask with `strong: true`. Then everything is there that was saved before the request began:
+
+```ts
+const invoice = await data.invoice.get(id, { strong: true });
+const open = await data.invoice.find({ where: { status: "open" }, strong: true });
+```
+
+Today every answer is that new, with one database server. Write `strong` all the same where it matters: once the app also reads from copies of the database, only that is promised. An action always reads the newest, so there it changes nothing.
+
 On this page: [which method](#which-method) · [conditions](#conditions) · [or](#or) · [older than](#older-than) · [the next page](#the-next-page) · [long lists](#long-lists) · [fields that are hidden](#fields-that-are-hidden) · [limits](#limits)
 
 ## Which method
@@ -228,7 +237,7 @@ This works in a route that only reads. With `writes`, the change fails with the 
 
 ## Options
 
-Of `find`. `each` has the first four.
+Of `find`. `each` has the first four and `strong`.
 
 | Option    | Type                    | Default              | What it does                                                                                                                                                    |
 | --------- | ----------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -240,8 +249,9 @@ Of `find`. `each` has the first four.
 | `after`   | text                    | the first page       | `next` of the page before                                                                                                                                       |
 | `offset`  | number                  | 0                    | How many to pass over. Not beside `after`                                                                                                                       |
 | `count`   | `"exact"` or `"capped"` | off                  | How many there are on all pages, as `{ count, more }`. `"capped"` stops at 10,000                                                                               |
+| `strong`  | `true`                  | off                  | Also what others saved in the last 5 seconds                                                                                                                    |
 
-`get` takes `select`, `include` and `lock`, `findOne` takes `include`. `find`, `each`, `findOne`, `count` and `sum` also take `{ certain: true }` as the last argument: then somebody who may not see every record gets 403 `access.denied`, and never a part that looks like the whole.
+`get` takes `select`, `include`, `strong` and `lock`, `findOne` takes `include` and `strong`, and `count` and `sum` take `strong`. `exists` always has it. `find`, `each`, `findOne`, `count` and `sum` also take `{ certain: true }` as the last argument: then somebody who may not see every record gets 403 `access.denied`, and never a part that looks like the whole.
 
 ## Limits
 

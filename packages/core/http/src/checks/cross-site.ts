@@ -20,15 +20,22 @@ type Headers = Readonly<Record<string, string>>;
 export interface Sites {
   /** Nothing if the request passes. */
   check(request: ReadRequest): SiteRefusal | undefined;
-  /** For the addresses that sign somebody in: another website must not do that either (RFC 45 rule 23). */
-  checkSigningIn(request: ReadRequest): SiteRefusal | undefined;
+  /**
+   * For whoever needs no sign-in to change something: at the addresses that sign somebody in, and at an open route that
+   * saves. A page of another website must not do that either. A program sends none of these headers, and passes.
+   */
+  checkAnybody(request: ReadRequest): SiteRefusal | undefined;
   /** The answer to the first question of a browser. Nothing if the request is none. */
   preflight(request: ReadRequest): { readonly status: 204; readonly headers: Headers } | undefined;
   /** What every other answer needs, so that a page of `allowOrigins` may read it. */
   headersFor(request: ReadRequest): Headers;
 }
 
-const both = { code: "auth.required", message: "Send the cookie of a sign-in or a token, and not both." } as const;
+/** For a request that brings the cookie of a sign-in and a token. */
+export const twoWays = {
+  code: "auth.required",
+  message: "Send the cookie of a sign-in or a token, and not both.",
+} as const;
 const foreign = { code: "auth.cross_site", message: "This request does not come from a page of the app." } as const;
 
 export function sitesOf(sites: OwnSites): Sites {
@@ -61,7 +68,7 @@ export function sitesOf(sites: OwnSites): Sites {
   const bringsCookie = ({ cookies }: ReadRequest) => cookies.some(([name]) => signInCookies.includes(name));
   return {
     headersFor,
-    checkSigningIn(request) {
+    checkAnybody(request) {
       const isOfBrowser = request.received.has("origin") || request.received.has("sec-fetch-site");
       return (isOfBrowser || bringsCookie(request)) && !hasSign(request) ? foreign : undefined;
     },
@@ -70,7 +77,7 @@ export function sitesOf(sites: OwnSites): Sites {
         return undefined;
       }
       if (request.bearer !== undefined) {
-        return both;
+        return twoWays;
       }
       return request.method === "GET" || request.method === "HEAD" || hasSign(request) ? undefined : foreign;
     },

@@ -133,7 +133,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 
 32. `database reset` gives `cli.production_target` for a production target, with any options.
 33. It takes the lease of RFC 19. If another run has it, the answer is `cli.busy`. `migrate contract` gives this too, in place of `migration.running`.
-34. It removes the tables of every model in the journal, then those of the framework, the journal after them, and the lease at the very end. The links between tables go first. A table that was made by hand stays, and is named in the answer. If one of those has a foreign key to a table that has to go, the answer is `cli.table_in_use` before anything is removed, and names both.
+34. It removes the tables of every model in the journal, then those of the framework, the journal after them, then the lease, and `sys_form` at the very end (RFC 42 rule 12). The links between tables go first. A table that was made by hand stays, and is named in the answer. If one of those has a foreign key to a table that has to go, the answer is `cli.table_in_use` before anything is removed, and names both.
 35. If it was stopped, the journal still says what is left, so running it again does the rest. Without a journal there is only the lease to remove.
 
 ### Running an action

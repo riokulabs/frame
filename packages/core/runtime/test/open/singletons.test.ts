@@ -4,6 +4,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { type TestContext, test } from "node:test";
 import {
   noLog,
+  noMeasure,
   type SecretReference,
   type Settings,
   type SingletonDefinition,
@@ -43,6 +44,7 @@ const appWith = (
     },
     show: () => ({ at: ["services/search.ts:1:1"] }),
     logOf: () => noLog,
+    measure: noMeasure,
   });
 const withClock = (t: TestContext) => t.mock.timers.enable({ apis: ["setTimeout"] });
 const codeOf = async (use: () => unknown) => {
@@ -227,7 +229,13 @@ test("(S) a singleton of a plugin is made once with the settings of its plugin, 
   const settingsOf = (plugin: string) => ({ get: (name: string) => `${name} of ${plugin}` }) as Settings;
   const app = makeSingletons({
     ...{ known: singletonKind.prepare([ofPlugin("a")], none), settingsOf, secrets: new Map(), fakes: [] },
-    ...{ outsideRequests: (run) => run(), show: () => ({ at: [] }), logOf: () => noLog, failed: () => assert.fail() },
+    ...{
+      outsideRequests: (run) => run(),
+      show: () => ({ at: [] }),
+      logOf: () => noLog,
+      measure: noMeasure,
+      failed: () => assert.fail(),
+    },
   });
   assert.equal(app.give(client, "a"), app.give(client, "a"));
   assert.deepEqual(made, ["url of a"]);

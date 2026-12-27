@@ -15,7 +15,7 @@ const outsideTable: Record<string, string[]> = {
   database: ["kysely", "mariadb", "pg"],
   "frame-telemetry": [
     "@opentelemetry/api",
-    "@opentelemetry/exporter-metrics-otlp-http",
+    "@opentelemetry/exporter-metrics-otlp-proto",
     "@opentelemetry/resources",
     "@opentelemetry/sdk-metrics",
   ],

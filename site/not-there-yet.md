@@ -13,23 +13,22 @@ Rioku Frame is young. Everything on the other pages works today, and this page h
 
 ## Routes
 
-| Not there                                       | What you can do today                                                                                    |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Saving in a route for everybody                 | A contact form or an order needs an account: a route with `from: "anyone"` only reads, and starts no job |
-| The ID of whoever calls, in a route for members | `createdBy` of what they make, and a [condition in a role](./people/roles.md#only-some-records)          |
-| Uploads and forms                               | Send JSON. Keep a file in a storage of your own, and its address in a `string` field                     |
-| Compressed answers                              | Let the proxy in front compress them                                                                     |
-| WebSockets                                      | [Live updates](./core/routes.md#live-updates), which go from the app to the page                         |
-| OpenAPI, and a client made from it              | Write the types of the answers by hand                                                                   |
-| API versions                                    | Write the version into the address: `"GET /v2/invoices"`                                                 |
-| GraphQL, gRPC, MCP                              | Nothing. HTTP with JSON is the only protocol                                                             |
+| Not there                                       | What you can do today                                                                           |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| The ID of whoever calls, in a route for members | `createdBy` of what they make, and a [condition in a role](./people/roles.md#only-some-records) |
+| Uploads and forms                               | Send JSON. Keep a file in a storage of your own, and its address in a `string` field            |
+| Compressed answers                              | Let the proxy in front compress them                                                            |
+| WebSockets                                      | [Live updates](./core/routes.md#live-updates), which go from the app to the page                |
+| OpenAPI, and a client made from it              | Write the types of the answers by hand                                                          |
+| API versions                                    | Write the version into the address: `"GET /v2/invoices"`                                        |
+| GraphQL, gRPC, MCP                              | Nothing. HTTP with JSON is the only protocol                                                    |
 
 ## Data
 
 | Not there                                                 | What you can do today                                                                                        |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Fields of type `json`, `file`, `secret` or `richText`     | A collection of its own for a list, or `text`                                                                |
-| A relation to several records                             | A collection between the two, with one relation to each                                                      |
+| A condition on a relation with `many`                     | `include` from the other side, as in [Relations](./data/relations.md#point-to-several-records)               |
 | SQL of your own, or an ORM beside `data`                  | `find`, `each`, `count` and `sum`                                                                            |
 | Changing many records with one call                       | A loop with `each`, and a job for each part of a long list                                                   |
 | `add`, which adds to a number in one call                 | [Lock the record, read the number and save the new one](./data/saving.md#count)                              |
@@ -56,15 +55,14 @@ Rioku Frame is young. Everything on the other pages works today, and this page h
 
 ## Everything around it
 
-| Not there                                        | What you can do today                                                                      |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| A cache, and locks across servers                | A client of your own, such as one for Redis                                                |
-| Traces and metrics                               | The [log](./online/logs.md), of the framework and of your own code                         |
-| Pages at another address that use the app (CORS) | Put both behind one address, with a [proxy](./online/proxy.md)                             |
-| Web pages with components, an admin              | `html` for a simple page, and any framework in the browser beside it                       |
-| Generators for a route or a job                  | Copy one from these pages                                                                  |
-| Hooks inside an action or on a changed field     | [An event](./core/jobs.md#after-an-event) that starts a job, or the code of your own route |
-| A dashboard for jobs                             | [`fw-dev jobs`](./reference/cli/jobs.md)                                                   |
+| Not there                                    | What you can do today                                                                      |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| A cache, and locks across servers            | A client of your own, such as one for Redis                                                |
+| Traces, and numbers about more than requests | The [log](./online/logs.md), and [the duration of requests](./online/numbers.md)           |
+| Web pages with components, an admin          | `html` for a simple page, and any framework in the browser beside it                       |
+| Generators for a route or a job              | Copy one from these pages                                                                  |
+| Hooks inside an action or on a changed field | [An event](./core/jobs.md#after-an-event) that starts a job, or the code of your own route |
+| A dashboard for jobs                         | [`fw-dev jobs`](./reference/cli/jobs.md)                                                   |
 
 ## What comes, and what does not
 

@@ -2,7 +2,7 @@
 // 27, RFC 38 rules 5 and 8). The edge itself sees neither of the two.
 import type { Asker } from "@unpublished/access";
 import type { Runner } from "@unpublished/actions";
-import type { AppServices, Described, Failure, HistoryPage, Page } from "@unpublished/contracts";
+import type { AppServices, Described, Failure, FoundRecord, HistoryPage, Page } from "@unpublished/contracts";
 import { WorkspaceError } from "@unpublished/control-plane";
 import { DataError, makeRecordStore, roleStore } from "@unpublished/data";
 import { DatabaseError, newIdAt, timeOfNow } from "@unpublished/database";
@@ -138,6 +138,13 @@ function contextFor(
 ): GivenContext {
   const { workspaceId, asker, proven = false } = at;
   const own = app.contextOf(name);
+  const find = async (question: unknown, more: { readonly several?: "ids" } = {}): Promise<Page> => {
+    asksData();
+    await clock.ready();
+    // A workspace has no setting for its zone yet.
+    const asking = { asker, bearers: reading.bearersOf(asker), now: clock.now().toISOString(), zone: "UTC", ...more };
+    return finder.find(reading.database, workspaceId, question, asking);
+  };
   return {
     ...{ settings: own.settings, actions: forEdges({ actions, byRoute }), described, failureOf },
     use: (capability) => own.use(capability),
@@ -155,12 +162,10 @@ function contextFor(
         await reading.renew();
       }
     },
-    async find(question): Promise<Page> {
-      asksData();
-      await clock.ready();
-      // A workspace has no setting for its zone yet.
-      const asking = { asker, bearers: reading.bearersOf(asker), now: clock.now().toISOString(), zone: "UTC" };
-      return finder.find(reading.database, workspaceId, question, asking);
+    find: (question) => find(question),
+    async get(collection, id, options): Promise<FoundRecord | undefined> {
+      const where = { field: "id", op: "eq", value: id };
+      return (await find({ ...options, from: collection, where, limit: 1 }, { several: "ids" })).records[0];
     },
     async history(collection, id, options): Promise<HistoryPage> {
       asksData();

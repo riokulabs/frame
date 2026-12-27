@@ -80,8 +80,11 @@ export type {
   Opened,
   SafetyCode,
   SettingsCode,
+  TelemetrySettings,
+  TelemetryTarget,
+  TelemetryWarning,
 } from "./app.ts";
-export { type Log, noLog, Shown, shown, textOfShown } from "./app-log.ts";
+export { type Log, type Measure, noLog, noMeasure, Shown, shown, textOfShown } from "./app-log.ts";
 export type { AppState, StatePart } from "./app-state.ts";
 export type { Asker } from "./asker.ts";
 export type { AccountStore, AuthProvider, PasswordCall, PasswordCheck } from "./auth-provider.ts";
@@ -162,6 +165,7 @@ export type {
   RecordValues,
   Registry,
   Seen,
+  StrongOption,
 } from "./data-access.ts";
 export {
   type ActionCode,
@@ -307,6 +311,14 @@ export {
 export type { Secret, Settings, SettingValue } from "./settings.ts";
 export { someText } from "./some-text.ts";
 export type { AppMode } from "./state.ts";
+export type {
+  NumberKind,
+  NumberLabels,
+  NumberName,
+  OpenTelemetry,
+  Telemetry,
+  TelemetryStart,
+} from "./telemetry.ts";
 export type { ShownError, WindowEvent } from "./window-event.ts";
 export type { Place, PlaceOf } from "./workspaces/workspaces.ts";
 export { numberText, writeJson } from "./write-json.ts";

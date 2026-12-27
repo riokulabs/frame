@@ -16,6 +16,7 @@ import {
   type OnlyForWindow,
   type Output,
   openErrorText,
+  otherName,
   type ShownError,
   saidInWords,
   sayStart,
@@ -122,8 +123,12 @@ export interface NotAwaitedEntry extends FailedCode {
 }
 
 /** Why a running app stops itself. */
-const stopEvent = (code: string) =>
-  code === "workspace.list_elsewhere" ? "app.list_elsewhere" : "app.release_too_old";
+function stopEvent(code: string) {
+  if (code === "migration.unknown_version") {
+    return "app.unknown_database";
+  }
+  return code === "workspace.list_elsewhere" ? "app.list_elsewhere" : "app.release_too_old";
+}
 
 export interface Reporter extends JobReporter {
   /** Called once, before the first entry of the log. */
@@ -434,14 +439,14 @@ const unknownJobInWords = (name: string): string =>
   });
 /** The largest part first, because that is the one to look at. */
 function slowInWords(
-  { ms, route, waited, database, measured, rest, busy, questions }: SlowRequest,
+  { ms, route, waited, database, measured, longest, rest, busy, questions }: SlowRequest,
   { plugin, request }: WhoseRequest,
 ): string {
   const parts = [
     ...[[database, `ms in the database, for ${questions} ${questions === 1 ? "question" : "questions"}`]],
     ...[
       [waited, "ms waiting for a connection"],
-      [measured, "ms in what the code measures"],
+      [measured, `ms in what the code measures, most of it in "${longest}"`],
       [rest, "ms in the rest"],
     ],
   ] as const;
@@ -496,6 +501,7 @@ async function logOptionsFor({
   jobs,
   entries,
   roles,
+  written,
 }: PreparedApp): Promise<{ options: LogOptions; warnings: Warning[] }> {
   const { release, warning } = await releaseOf(app.folder, app.mode.mode);
   const routes = new Set(
@@ -513,6 +519,7 @@ async function logOptionsFor({
     ]),
     plugin: new Set(app.plugins.map(({ key }) => key)),
     route: routes,
+    text: { has: (text: string) => text === otherName || written.texts.has(text) },
   };
   return { options: { release, names }, warnings: warning === undefined ? [] : [warning] };
 }

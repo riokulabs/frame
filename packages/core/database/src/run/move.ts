@@ -20,7 +20,8 @@ import {
   triesTable,
 } from "./control.ts";
 import { processesIn } from "./fits.ts";
-import { hasKey, onServer, type Query } from "./journal.ts";
+import { endForm } from "./form.ts";
+import { formTables, hasKey, makeJournal, onServer, type Query } from "./journal.ts";
 import { RunStopped } from "./lease.ts";
 
 type Means = Pick<Run, "lease" | "engine" | "give" | "signal" | "waits">;
@@ -100,7 +101,10 @@ export async function claimControl(
   { next: _, ...names }: ControlFound,
 ): Promise<void> {
   // Without rights: until it is known whose tables they are, the account of this app gets none.
-  await onServer(control, engine, (query) => makeControl(query, engine, async () => {}));
+  await onServer(control, engine, async (query) => {
+    await makeJournal(query, engine, formTables(engine));
+    await makeControl(query, engine, async () => {});
+  });
   const attempt = async () => {
     await within(control, engine, beginControl[engine], (query) => claim(query, engine, names));
   };
@@ -117,7 +121,7 @@ export async function bringControl(
   await onServer(control, engine, (query) =>
     give(
       query,
-      controlTables(engine).map(({ name }) => name),
+      [...formTables(engine), ...controlTables(engine)].map(({ name }) => name),
     ),
   );
   if (next === "move" || next === "new") {
@@ -144,6 +148,7 @@ export async function bringControl(
     }
     // Only now: before the move, it would stand beside the real ones.
     await makeTokenKey(query, engine);
+    await endForm(query);
   });
 }
 

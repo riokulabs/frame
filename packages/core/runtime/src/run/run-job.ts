@@ -176,8 +176,8 @@ function runJobWith(
         runner,
         { taken: { ...taken, input: saved }, running, asker: by, before, begins },
         (ctx, input) => {
-          const { data, use, log, run, emit, later, newId, settings, now, round, divide } = ctx;
-          const own = { data, use, log, run, emit, later, newId, settings, now, round, divide };
+          const { data, use, log, measure, run, emit, later, newId, settings, now, round, divide } = ctx;
+          const own = { data, use, log, measure, run, emit, later, newId, settings, now, round, divide };
           return known.run(Object.freeze({ ...about, ...givenWith(input), ...own }) as never);
         },
       ),
@@ -265,11 +265,12 @@ function readingJobs(app: PreparedApp, services: AppServices) {
       // Nobody waits for an answer here, so the code and the row get the code of the database.
       const reading = readingAs(reader, records, (work) => work);
       const own = owner === "app" ? services : services.of(owner);
-      const { data, use, log } = readingWith(reading, { collections, life, services: own });
+      const { data, use, log, measure } = readingWith(reading, { collections, life, services: own });
       const all = {
         data: namingWrites(name, data),
         use,
         log,
+        measure,
         ...roundingBy(name, rounds as Rounds),
         settings: contextOf(owner).settings,
         ...given,

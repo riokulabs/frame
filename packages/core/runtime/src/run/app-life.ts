@@ -2,12 +2,14 @@
 // decides about signals, about the end of the process, and about what is written.
 import { hostname } from "node:os";
 import { setTimeout as pause } from "node:timers/promises";
-import { type AppMode, type AppRun, type RunProblem, safeValue } from "@unpublished/contracts";
+import { type AppMode, type AppRun, type RunProblem, safeValue, type Telemetry } from "@unpublished/contracts";
 import type { RenamedControl } from "@unpublished/database";
 import type { HttpServer, ListenProblem, RequestFrom } from "@unpublished/http";
 import { endedProcess, startApp } from "@unpublished/kernel";
+import { loadTelemetry } from "../observe/observe.ts";
 import { keptDaysIn } from "../open/open.ts";
 import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
+import type { ProcessState } from "../processes/processes.ts";
 import { openStateSocket, type StateSocket, usualStateOptions, type WatchedState, watchState } from "../state/state.ts";
 import { attemptsToOpen, leaveSoon, type Opened, type OpenedDatabase, StopTime } from "./open.ts";
 import { appKeysOf } from "./page-key.ts";
@@ -28,6 +30,8 @@ export interface LifeOptions {
   readonly tellsState?: boolean;
   /** Which process it is, if one start runs several. */
   readonly process?: number | undefined;
+  /** Called when the app begins to wait for its database, and when that is over. */
+  readonly onState?: (state: ProcessState) => void;
   /** Only for tests: who asks without the cookie of a sign-in. */
   readonly whoAsks?: WhoAsks | undefined;
   /** For an app that takes the place of another one, or that somebody works on at this moment. */
@@ -51,6 +55,9 @@ export interface Follows {
    */
   failed(codes: readonly string[], uncaught: readonly string[]): boolean;
 }
+
+/** For what was measured and is not sent yet, at the end of the process. */
+const longestToSendMs = 1_000;
 
 /** Somebody who waits for a command of theirs sees at once that it helped. In milliseconds. */
 const longestPauseBesidePerson = 2_000;
@@ -104,6 +111,7 @@ export class AppLife {
   #mode: AppMode | undefined;
   #hasWaited = false;
   #reporter: Reporter | undefined;
+  #telemetry: Telemetry | undefined;
   #database: OpenedDatabase | undefined;
   #server: AppServer | undefined;
   #run: AppRun | undefined;
@@ -141,6 +149,15 @@ export class AppLife {
     this.#reporter = reporter;
     reporter.warnings([...warnings, ...prepared.value.notes]);
     reporter.restingHooks(prepared.value.resting);
+    const { app, entries } = prepared.value;
+    reporter.warnings(app.telemetry?.warnings ?? []);
+    const { release } = await releaseOf(this.#folder, app.mode.mode);
+    const routes = entries.entries.filter(({ kind }) => kind === "route").length;
+    const found = await loadTelemetry(app, { release, routes });
+    if (!found.ok) {
+      return failed([found.problem]);
+    }
+    this.#telemetry = found.telemetry;
     const opened = await this.#openDatabase(prepared.value, reporter);
     if (opened?.ok === false) {
       return failed([opened.problem]);
@@ -193,16 +210,18 @@ export class AppLife {
         renamed = names; // Told once, however often the app tries.
       },
     });
-    const { follows } = this.#options;
+    const { follows, onState } = this.#options;
     const { signal } = this.#noStart;
     const say = (problem: Parameters<Reporter["waiting"]>[0], seconds: number) => {
       this.#hasWaited = true;
       reporter.waiting(problem, seconds);
       follows?.waits();
+      onState?.("waiting");
     };
     const pauseShortly = (milliseconds: number) =>
       pause(Math.min(milliseconds, longestPauseBesidePerson), undefined, { signal }).catch(() => undefined);
     const opened = await waitUntilOpen(attempts, say, signal, follows && pauseShortly);
+    onState?.("starting");
     reporter.warnings(renamed === undefined ? [] : [renamedControl(renamed)]);
     return opened;
   }
@@ -212,6 +231,7 @@ export class AppLife {
     const { whoAsks, follows } = this.#options;
     this.#server = serve(prepared, this.#database, reporter, {
       jobs: reporter,
+      ...(this.#telemetry && { telemetry: this.#telemetry }),
       ...(whoAsks && { whoAsks: () => whoAsks }),
       ...(follows && { link: follows.link, onClosed: () => follows.closed() }),
     });
@@ -380,6 +400,6 @@ export class AppLife {
     await telling?.watched.stop(); // Before the database is closed.
     await (this.#database && this.#stopTime.close(this.#database));
     this.#stopTime.finish();
-    await this.#reporter?.end();
+    await Promise.all([this.#telemetry?.close(longestToSendMs), this.#reporter?.end()]);
   }
 }

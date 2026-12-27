@@ -268,10 +268,10 @@ function withoutKey(route: KnownRoute, app: RoutedApp): EntryProblem[] {
 
 /** Nobody is signed in, so it is the role that has to be allowed to do the action. */
 const withoutRight = (
-  { name, file, plugin, signed, action, runsAs }: KnownRoute,
+  { name, file, plugin, isOpen, action, runsAs }: KnownRoute,
   { isAllowed }: RoutedApp,
 ): EntryProblem[] =>
-  signed === undefined || action === undefined || runsAs === undefined || isAllowed(action, runsAs)
+  !isOpen || action === undefined || runsAs === undefined || isAllowed(action, runsAs)
     ? []
     : [
         {

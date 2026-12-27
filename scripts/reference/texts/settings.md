@@ -156,3 +156,7 @@ How long the history of a record shows who changed which field, and when. What i
 ## keepValues
 
 How long the history of a record shows the old and new values. Never longer than `keepHistory`, so whoever shortens that one may have to shorten this one too.
+
+## telemetry
+
+Whether what the app measures goes to the address in `OTEL_EXPORTER_OTLP_ENDPOINT`. With `false`, nothing leaves the computer, whatever address a platform has set.

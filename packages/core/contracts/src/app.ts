@@ -4,7 +4,7 @@ import type { LockProblem } from "./lock.ts";
 import type { PluginCode } from "./plugin.ts";
 import type { RegistryEntry } from "./registry.ts";
 import type { Resolution } from "./resolution.ts";
-import type { Settings } from "./settings.ts";
+import type { Secret, Settings } from "./settings.ts";
 import type { AppMode } from "./state.ts";
 
 export interface AppPlugins {
@@ -68,6 +68,24 @@ export interface LoadProblem {
   fix: string;
 }
 
+/** Where one kind of what the app measures goes. Both can hold the key for the tool. */
+export interface TelemetryTarget {
+  readonly url: Secret;
+  readonly headers: Readonly<Record<string, Secret>>;
+}
+export interface TelemetryWarning {
+  readonly code: "telemetry.not_encrypted" | "telemetry.ignored";
+  readonly plugins: [];
+  readonly message: string;
+  readonly where: string[];
+  readonly fix: string;
+}
+export interface TelemetrySettings {
+  readonly numbers?: TelemetryTarget;
+  readonly traces?: TelemetryTarget;
+  readonly warnings: readonly TelemetryWarning[];
+}
+
 export interface LoadedApp {
   config: AppConfig;
   resolution: Resolution;
@@ -89,6 +107,8 @@ export interface LoadedApp {
   mode: { readonly mode: AppMode; readonly because?: string };
   /** The same on two servers when their settings are the same. A secret counts only as set or not set. */
   settingsMark: string;
+  /** Nothing if nobody has set an address to send to, or if `core.telemetry` is `false`. */
+  telemetry?: TelemetrySettings;
   /** The full real path of the folder of the app. */
   folder: string;
   /** Whether a text contains the value of a secret setting of any plugin. Ask before you write a text of an error. */

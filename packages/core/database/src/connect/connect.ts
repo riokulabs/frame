@@ -112,9 +112,15 @@ export interface Pool {
   /**
    * Runs `run` with a connection that nobody else uses meanwhile. Whoever gets none within 2 seconds hears whether the
    * server answers (rule 5). It runs again when it threw an error of `notBegun`. `signal` ends only the waiting. `place`
-   * says whose turn it takes.
+   * says whose turn it takes, and `isChange` that it can write: while both wait, neither changing nor reading gets more than
+   * half of the connections.
    */
-  use<T>(run: (connection: Connection) => Promise<T>, signal?: AbortSignal, place?: Place): Promise<T>;
+  use<T>(
+    run: (connection: Connection) => Promise<T>,
+    signal?: AbortSignal,
+    place?: Place,
+    isChange?: boolean,
+  ): Promise<T>;
   close(signal?: AbortSignal): Promise<void>;
 }
 
@@ -132,6 +138,9 @@ const questions = {
     "SELECT current_setting('server_version_num') AS version, current_setting('server_version') AS shown, current_setting('server_encoding') AS encoding",
   mariadb: "SELECT VERSION() AS version",
 };
+/** Only for a server that has passed the check: MySQL has no such table. Without a cluster there is no row, or it says 0. */
+const membersQuestion =
+  "SELECT VARIABLE_VALUE AS members FROM information_schema.GLOBAL_STATUS WHERE VARIABLE_NAME = 'WSREP_CLUSTER_SIZE'";
 
 /** Why this server cannot be used, from what it says about itself. */
 export function checkServer(engine: Engine, server: { version: string; encoding?: string }): DatabaseError | undefined {
@@ -154,7 +163,7 @@ export function checkServer(engine: Engine, server: { version: string; encoding?
 type Opening = DatabaseOptions & {
   readonly names: Names;
   /** Hears what each server says of itself, such as `16.4 (Debian 16.4-1)` or `11.8.3-MariaDB-ubu2404`. */
-  readonly hearsVersion?: ((version: string) => void) | undefined;
+  readonly hearsVersion?: ((version: string, isInCluster: boolean) => void) | undefined;
 };
 
 /** Gives the connection at once and says in `ready` when it can be used, so that it can be broken off before that. */
@@ -243,7 +252,8 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
     if (problem !== undefined) {
       throw problem;
     }
-    options.hearsVersion?.(String(shown));
+    const [cluster] = options.engine === "mariadb" ? (await query(membersQuestion, [])).rows : [];
+    options.hearsVersion?.(String(shown), Number(cluster?.["members"] ?? 0) > 0);
   };
   return { connection, ready: greet() };
 }
@@ -296,11 +306,18 @@ const versions = new WeakMap<Database, string>();
 /** Opens the database, or throws (RFC 16, rule 1). */
 export async function openDatabase(options: DatabaseOptions): Promise<Database> {
   let version = "";
-  const hearsVersion = (said: string) => {
+  /** Also what a later connection hears: a server can join a cluster, or another one can take its place. */
+  let isInCluster = false;
+  const hearsVersion = (said: string, isMember: boolean) => {
     version ||= said;
+    isInCluster ||= isMember;
   };
   const pool = appPoolOver(await openPool({ ...options, hearsVersion }), options.max);
-  const database = { engine: options.engine, close: pool.close, ...callsOf(options.engine, pool, options.statements) };
+  const database = {
+    engine: options.engine,
+    close: pool.close,
+    ...callsOf(options.engine, pool, options.statements, () => isInCluster),
+  };
   pools.set(database, pool);
   versions.set(database, /^\d+(?:\.\d+)*/u.exec(version)?.[0] ?? "");
   return database;

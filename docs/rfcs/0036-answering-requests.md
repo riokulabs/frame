@@ -241,6 +241,7 @@ export interface EdgeContext extends PluginContext {
   run(action: string, input: unknown, key?: string): Promise<ActionAnswer>;
   dryRun(action: string, input: unknown): Promise<DryRunAnswer>;
   find(question: unknown): Promise<Page>; // RFC 27
+  get(collection: string, id: string, options?: { readonly [name: string]: unknown }): Promise<FoundRecord | undefined>; // RFC 67 rule 27
   totals(question: unknown): Promise<Totals>;
   history(
     collection: string,

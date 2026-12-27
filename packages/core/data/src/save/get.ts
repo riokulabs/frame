@@ -3,7 +3,7 @@ import type { Access, Principal } from "@unpublished/access";
 import { type FoundRecord, type Got, type ReadCollection, safeText } from "@unpublished/contracts";
 import type { Collection } from "@unpublished/schema";
 import { notFound } from "../error.ts";
-import { hidden, listOf, namesIn, oneWith, readableBy, withHidden } from "../find/find.ts";
+import { checkStrong, hidden, listOf, namesIn, oneWith, readableBy, withHidden } from "../find/find.ts";
 import type { Place } from "./lock.ts";
 import { isId } from "./places.ts";
 
@@ -27,6 +27,7 @@ export async function getWith(
   { collection, bearers, id }: About,
   asked: Options,
 ): Promise<Got> {
+  checkStrong(session, asked.strong);
   if (!Object.hasOwn(asked, "include")) {
     return get({ session, ...from }, { collection, bearers, id }, asked);
   }

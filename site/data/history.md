@@ -63,10 +63,11 @@ const first = await data.invoice.history(id, { limit: 20 });
 const older = await data.invoice.history(id, { limit: 20, before: first.next });
 ```
 
-| Option   | Type      | Default    | What it does                    |
-| -------- | --------- | ---------- | ------------------------------- |
-| `limit`  | 1 to 100  | 100        | How many                        |
-| `before` | a version | the newest | Only what is older. Take `next` |
+| Option   | Type      | Default    | What it does                                 |
+| -------- | --------- | ---------- | -------------------------------------------- |
+| `limit`  | 1 to 100  | 100        | How many                                     |
+| `before` | a version | the newest | Only what is older. Take `next`              |
+| `strong` | `true`    | off        | Also what others saved in the last 5 seconds |
 
 ## Who may read it
 

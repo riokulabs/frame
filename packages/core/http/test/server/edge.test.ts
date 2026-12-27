@@ -52,6 +52,7 @@ test("RFC 36 rules 26 and 27: an edge gets its request, and learns neither who a
     "failed",
     "failureOf",
     "find",
+    "get",
     "history",
     "linkTo",
     "run",

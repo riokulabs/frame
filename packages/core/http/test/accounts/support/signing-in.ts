@@ -88,6 +88,7 @@ export async function signingIn(
           whoAsks: noted("whoAsks", all.whoAsks),
         },
         sendMail: sendMail ?? (async (mail) => void mails.push(mail)),
+        seenMember: async () => undefined,
       },
       ...options,
     },

@@ -76,7 +76,7 @@ The code in the last line does not know where Hospital is. If the database of Ho
 
 18. `create` does these steps, and each one can be repeated:
     1. A row in the directory with a new ID, the state `provisioning` and `epoch` 1
-    2. If isolated: the database, with its rights (rules 22 and 23), and in it as the first table `sys_workspace` with the local row, `provisioning`, and its home (rule 34)
+    2. If isolated: the database, with its rights (rules 22 and 23), and in it as the first table `sys_form` with its row (RFC 42 rule 6), then `sys_workspace` with the local row, `provisioning`, and its home (rule 34)
     3. If isolated: all migrations (rule 30)
     4. The local row, `active`
     5. The state `active` in the directory

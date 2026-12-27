@@ -51,7 +51,7 @@ function run(code: string, ...flags: string[]) {
 test("each package has what the list names and nothing else, and nothing in it leads back to this repository", () => {
   assert.deepEqual(problems, []);
   const manifests = globSync("packed/*/package.json", { cwd: place });
-  assert.equal(manifests.length, 4);
+  assert.equal(manifests.length, 5);
   for (const file of manifests) {
     const { private: isPrivate, scripts } = JSON.parse(readFileSync(join(place, file), "utf8"));
     assert.deepEqual([isPrivate, scripts], [true, undefined], file);
@@ -82,6 +82,20 @@ function madeFrom(file: string): string[] {
   const parts = [...readFileSync(path, "utf8").matchAll(/^(?:import|\} from) "\.\/([\w-]+\.js)";$/gmu)];
   return [...sources.map((source) => join("dist", source)), ...parts.flatMap(([, part = ""]) => madeFrom(part))];
 }
+
+test("whoever installs the framework gets nothing of OpenTelemetry, and an app starts without it", () => {
+  const { dependencies, peerDependencies, peerDependenciesMeta } = JSON.parse(
+    readFileSync(join(frame, "package.json"), "utf8"),
+  );
+  const sender = "@riokulabs/frame-telemetry";
+  assert.deepEqual(
+    Object.keys(dependencies).filter((name) => name.includes("telemetry")),
+    [],
+  );
+  assert.deepEqual([Object.keys(peerDependencies), peerDependenciesMeta], [[sender], { [sender]: { optional: true } }]);
+  assert.equal(existsSync(join(modules, sender)) || existsSync(join(modules, "@opentelemetry")), false);
+  assert.equal(run('import { createApp } from "@riokulabs/frame/app"; console.log(typeof createApp);'), "function\n");
+});
 
 test("each file that the code starts by its own name is in the package, and no other one has this name there", () => {
   const wrong: string[] = [];
@@ -190,13 +204,13 @@ test("each name of the repository has one outside, and a part of the core gets o
 });
 
 test("only the addresses that are meant for people can be imported", () => {
-  const code = `for (const name of ["", "/testing", "/app", "/dist/data.js", "/data", "/package.json"]) {
+  const code = `for (const name of ["", "/testing", "/app", "/telemetry", "/dist/data.js", "/data", "/package.json"]) {
     console.log(name, await import("@riokulabs/frame" + name).then(() => "there", ({ code }) => code));
   }
   console.log(await import("#ours/data").then(() => "there", () => "not there"));`;
   assert.equal(
     run(code),
-    ` there\n/testing there\n/app there\n${["/dist/data.js", "/data", "/package.json"].map((name) => `${name} ERR_PACKAGE_PATH_NOT_EXPORTED\n`).join("")}not there\n`,
+    ` there\n/testing there\n/app there\n/telemetry there\n${["/dist/data.js", "/data", "/package.json"].map((name) => `${name} ERR_PACKAGE_PATH_NOT_EXPORTED\n`).join("")}not there\n`,
   );
 });
 
@@ -212,6 +226,20 @@ test("a program opens an app inside itself, and closes it", () => {
   await app.close();
   console.log(await app.listen().catch((error) => error instanceof AppError && error.code));`;
   assert.equal(run(code), "app.closed\n");
+  // With an address for its numbers, and without the package that sends them.
+  const sends = `import { createApp } from "@riokulabs/frame/app";
+  process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:4318";
+  await createApp({ folder: "help-desk" }).catch(({ problems: [{ code, fix }] }) => console.log(code, fix));`;
+  assert.match(run(sends), /^telemetry\.missing install it with "npm install @riokulabs\/frame-telemetry"/u);
+  // And with it: the two have the same version.
+  const sender = "@riokulabs/frame-telemetry";
+  mkdirSync(join(modules, sender));
+  const archive = join(place, "packed/riokulabs-frame-telemetry-0.0.0.tgz");
+  execFileSync("tar", ["-xf", archive, "-C", join(modules, sender), "--strip-components=1"]);
+  for (const name of ["api", "exporter-metrics-otlp-proto", "resources", "sdk-metrics"]) {
+    link(`@opentelemetry/${name}`, "packages/public/frame-telemetry");
+  }
+  assert.equal(run(`process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:4318";\n${code}`), "app.closed\n");
 });
 
 test("an error names the file and the line of our TypeScript, and without source maps whole names", () => {

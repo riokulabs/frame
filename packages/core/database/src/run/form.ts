@@ -1,0 +1,113 @@
+// For which version of the framework a database is (RFC 42). Asked before anything else is read or written there.
+import type { Engine, Pool } from "../connect/connect.ts";
+import type { MigrationProblem } from "../plan/plan.ts";
+import type { Asks, Query } from "./journal.ts";
+
+/**
+ * The form of the framework's own tables that this version knows. It rises with each version that changes one of them, or how something
+ * is written into one. Until the first release it stays 1, and a database from that time is made anew.
+ */
+export const ownForm = 1;
+export const formTable = "sys_form";
+
+/** `serve`: to use the database. `change`: to expand or contract it. */
+export type FormUse = "serve" | "change";
+
+/** An error names this many tables at most. */
+const most = 20;
+
+// Only tables: on PostgreSQL, an index on a table of the app has a name that begins like ours.
+const tablesOf: Readonly<Record<Engine, string>> = {
+  postgres: `SELECT c.relname AS name FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p') AND NOT c.relispartition`,
+  mariadb: "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE()",
+};
+/** Without what a run only tries out, and the mark of a database for a test. */
+const isOurs = (name: string) => name.startsWith("sys_") && !name.startsWith("sys_try_") && name !== "sys_test";
+
+interface Form {
+  readonly begun: number;
+  readonly expanded: number;
+  readonly oldest: number;
+}
+
+/** The names first and the row after them: the first run makes this table before all others, so it never looks like half a restore. */
+async function readForm(query: Query, engine: Engine): Promise<{ readonly form?: Form; readonly others: string[] }> {
+  const names = (await query(tablesOf[engine], [])).rows.map(({ name }) => String(name)).filter(isOurs);
+  const others = names.filter((name) => name !== formTable).toSorted();
+  if (!names.includes(formTable)) {
+    return { others };
+  }
+  const [row] = (await query(`SELECT begun, expanded, oldest FROM ${formTable} WHERE one = 1`, [])).rows;
+  return row === undefined
+    ? { others }
+    : {
+        form: { begun: Number(row["begun"]), expanded: Number(row["expanded"]), oldest: Number(row["oldest"]) },
+        others,
+      };
+}
+
+/** Why this version must not use the database, or nothing. An empty database is no problem here: whoever serves finds no migration in it. */
+export async function formProblem(query: Query, engine: Engine, use: FormUse): Promise<MigrationProblem | undefined> {
+  const { form, others } = await readForm(query, engine);
+  if (form === undefined) {
+    return others.length === 0 ? undefined : unknown(others);
+  }
+  if (form.oldest > ownForm) {
+    return tooOld(`This database needs form ${form.oldest} or newer of the framework.`);
+  }
+  if (use === "change" && form.begun > ownForm) {
+    return tooOld(`A newer version of the framework has changed this database to form ${form.begun}.`);
+  }
+  return use === "serve" && form.expanded < ownForm ? notExpanded : undefined;
+}
+
+/**
+ * Asks once more if the answer would be that nobody knows the version. On MariaDB, the names of the tables can be newer than the rows
+ * that one transaction sees, and then a first run beside it looks like half a restore.
+ */
+export async function askForm(
+  { pool, engine }: { readonly pool: Pick<Pool, "use">; readonly engine: Engine },
+  ask: Asks,
+  use: FormUse,
+): Promise<MigrationProblem | undefined> {
+  const look = () => ask(pool, engine, (query) => formProblem(query, engine, use));
+  const problem = await look();
+  return problem?.code === "migration.unknown_version" ? look() : problem;
+}
+
+const unknown = (tables: readonly string[]): MigrationProblem => ({
+  code: "migration.unknown_version",
+  message: "This database has tables of the framework, and nothing in it says for which version they are.",
+  where: tables.slice(0, most).map((name) => ({ place: `table ${name}` })),
+  fix: "Bring back the whole backup, and not a part of it. In development, make an empty database, and expand it.",
+});
+
+const tooOld = (what: string): MigrationProblem => ({
+  code: "migration.release_too_old",
+  message: `${what} This version knows form ${ownForm}.`,
+  where: [{ place: `table ${formTable}` }],
+  fix: "Start a newer version of the framework. Only a backup leads back.",
+});
+
+const notExpanded: MigrationProblem = {
+  code: "migration.not_applied",
+  message: "This database was not brought to this version of the framework yet.",
+  where: [{ place: `table ${formTable}` }],
+  fix: "Expand the database with the files of this release.",
+};
+
+const unlessThere = { postgres: "ON CONFLICT DO NOTHING", mariadb: "ON DUPLICATE KEY UPDATE one = one" };
+
+/** Right after its table, and before any other table of the framework. A row that is there stays as it is. */
+export async function beginForm(query: Query, engine: Engine): Promise<void> {
+  await query(
+    `INSERT INTO ${formTable} (one, begun, expanded, oldest) VALUES (1, ${ownForm}, 0, 1) ${unlessThere[engine]}`,
+    [],
+  );
+}
+
+/** Once all tables of this form are there. */
+export async function endForm(query: Query): Promise<void> {
+  await query(`UPDATE ${formTable} SET expanded = ${ownForm} WHERE expanded < ${ownForm}`, []);
+}

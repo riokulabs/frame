@@ -26,6 +26,8 @@ import { type TokenKeyRow, tokenKeyStatements, tokenKeysFrom } from "./token-key
 
 export interface Session {
   readonly workspaceId: string;
+  /** On a Galera cluster, another server can have saved something that this one does not know yet. */
+  readonly isInCluster: boolean;
   readonly build: Kysely<Record<string, Record<string, unknown>>>;
   /**
    * For `orderBy`: this direction, with empty values as the lowest ones on both servers. PostgreSQL has to be told, and uses
@@ -73,11 +75,12 @@ const clocks: Readonly<Record<Engine, string>> = {
 export interface Server {
   readonly engine: Engine;
   readonly check: Check;
+  readonly isInCluster: () => boolean;
 }
 
 /** `query` has to be that of a transaction, and `work` sees whatever fails here (rule 16). */
 export function makeSession(server: Server, workspaceId: string, query: Ask, work: Work): Session {
-  const { engine, check } = server;
+  const { engine, check, isInCluster } = server;
   // The check stands outside `work` and throws at once. What is refused there never reached the server, so it is no failed
   // statement: whoever catches it can go on, and when nobody does, the function throws and all is undone.
   const send = <A>(statement: ReturnType<Check>, take: (answer: Answer) => A) =>
@@ -86,6 +89,7 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
   const own = { workspaceId, build: builderFor(engine) };
   return {
     ...own,
+    isInCluster: isInCluster(),
     emptyLowest: (descending) => (order) => {
       const directed = descending ? order.desc() : order.asc();
       // MariaDB has no words for it, and always does it.
