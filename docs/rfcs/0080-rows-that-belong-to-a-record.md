@@ -60,7 +60,7 @@ In NestJS with an ORM, somebody writes two columns, such as `subject_type` and `
 ### What a schema file says
 
 1. A relation can have `"onDelete": "follow"`. Its `target` is then a list of 1 to 20 collections, or a stand-in for that many. It is `required`, has no `many`, and may be `unique`: one row for each record.
-2. Only one relation of a collection can have `follow`.
+2. Only one relation of a collection can have `follow`. Each other one has `unlink`, or points to a `global` collection. `cascade` and `restrict` give `schema.invalid_value`: a row belongs to one record alone, goes with nothing else, and keeps nothing else from being deleted, which matters most while nobody can see it.
 3. A target is a collection of the app or of an enabled plugin with the scope `workspace`. It is not the collection itself, and none that has such a relation. Otherwise it is `schema.invalid_target`.
 4. Several targets with another `onDelete` give `schema.invalid_value`: that is not built yet.
 5. No other collection points to one with `follow`, and no stored total counts it: `schema.invalid_target`. Its rows appear and vanish without an entry, and nobody would hear of that. The price: nobody can add likes, files or reports to the comments of a plugin. It can be allowed later without breaking anything.
@@ -95,7 +95,7 @@ In NestJS with an ORM, somebody writes two columns, such as `subject_type` and `
 ### Before the record is gone for good
 
 23. Before a deletion leaves the trash (RFC 25 rule 44), the rows of its records are removed, at most 1,000 in one transaction. They are found by the ID alone, in each collection that has a relation with `follow`, whatever its targets are now. So also the drafts of a collection that the app has taken out go with their records. No new one can come meanwhile (rule 16). Links among them (rule 6) are emptied first, without a version and an entry. Only when none is left does the record go.
-24. A row that somebody had deleted by itself lies in the trash. That was before its record was deleted (rule 13), so it is due earlier, and it goes and gives its `gone` like every other. A record leaves the trash only when no older deletion of its workspace is left that has rows with `follow`. So no copy of a row outlives its record.
+24. A row that somebody had deleted by itself lies in the trash. It gets there in no other way (rule 2), and that was before its record was deleted (rule 13). So it is due earlier, and it goes and gives its `gone` like every other. A record leaves the trash only when no older deletion of its workspace is left that has rows with `follow`. So no copy of a row outlives its record.
 25. So a server that dies in between leaves nothing behind: the record is still in the trash, and the next night goes on.
 26. A removed row is removed for good at once. Its row in `sys_record` gets the state `gone` and the time, and its history goes with its months (RFC 63). It gives no `gone` event. Whoever listens hears that of the record.
 27. This is done by the last finished migration, which also has the collections of plugins that are off (RFC 18 rule 5). A process whose release does not know that migration does not empty the trash, and leaves it to a newer one. If there is none for 3 days, `database.old_trash_kept` says so.
@@ -124,13 +124,14 @@ None is new. `schema.invalid_target` and `schema.invalid_value` say which rule i
 
 ## What we did not choose, and why
 
-| Alternative                               | Why not                                                                                                                   |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `cascade` for several targets             | Each row counts for the 500 of a deletion. A stranger with 500 comments could keep a page from being deleted              |
-| The event `gone`, and a job of the plugin | It can be missed while the plugin is off, and a plugin may not hear of a collection with a restriction (RFC 43)           |
-| A column for the collection beside the ID | It could say something else than `sys_record`. Reading would be faster only for a list of one kind                        |
-| A table for each target                   | A foreign key would hold. But a list of all comments is then a union of up to 20 tables, and each new name is a new table |
-| Leaving the right to the roles of the app | Each app would have to write "only if they may read the page", for collections that the plugin brings                     |
+| Alternative                               | Why not                                                                                                                                 |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `cascade` for several targets             | Each row counts for the 500 of a deletion. A stranger with 500 comments could keep a page from being deleted                            |
+| `cascade` from a second record            | A translation that belongs to its page and its language. If both are deleted, it can come back with the language after its page is gone |
+| The event `gone`, and a job of the plugin | It can be missed while the plugin is off, and a plugin may not hear of a collection with a restriction (RFC 43)                         |
+| A column for the collection beside the ID | It could say something else than `sys_record`. Reading would be faster only for a list of one kind                                      |
+| A table for each target                   | A foreign key would hold. But a list of all comments is then a union of up to 20 tables, and each new name is a new table               |
+| Leaving the right to the roles of the app | Each app would have to write "only if they may read the page", for collections that the plugin brings                                   |
 
 ## How to test it
 
