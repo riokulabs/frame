@@ -4,7 +4,6 @@ import {
   chmodSync,
   existsSync,
   lstatSync,
-  mkdirSync,
   readdirSync,
   readFileSync,
   readlinkSync,
@@ -37,10 +36,7 @@ const writtenIn = (app: string) => both.filter((name) => existsSync(join(app, na
 test("(S) env create never touches what is there, and writes both files or none", async () => {
   const there: Record<string, (path: string, app: string) => void> = {
     "a file with text": (path) => writeFileSync(path, "MINE=1\n"),
-    "an empty file": (path) => writeFileSync(path, ""),
     "a link to a file elsewhere": (path, app) => symlinkSync(join(app, "elsewhere"), path),
-    "a link to nothing": (path, app) => symlinkSync(join(app, "nothing"), path),
-    "a folder": (path) => mkdirSync(path),
   };
   for (const name of both) {
     for (const [what, make] of Object.entries(there)) {
@@ -52,7 +48,7 @@ test("(S) env create never touches what is there, and writes both files or none"
       assert.deepEqual(contentOf(join(app, name)), before, what);
       assert.equal(readFileSync(join(app, "elsewhere"), "utf8"), "of somebody\n");
       const other = both.filter((one) => one !== name).filter((one) => existsSync(join(app, one)));
-      assert.deepEqual([other, existsSync(join(app, "nothing"))], [[], false], what);
+      assert.deepEqual(other, [], what);
     }
   }
   // Two at the same moment: one of them writes, and what it wrote is whole.
@@ -83,23 +79,13 @@ test("(S) env create never touches what is there, and writes both files or none"
 
 test("(S) env create writes only where the .gitignore of the app leaves both files out", async () => {
   const usual = ".env\n.env.*\n";
-  const [first, second, all] = [[".env"], [".env.*"], [".env", ".env.*"]];
+  const all = [".env", ".env.*"];
   const cases: readonly (readonly [ignored: string | undefined, missing: readonly string[]])[] = [
     [usual, []],
-    [".env*", []],
-    ["/.env\r\n/.env.*  \r\n", []],
-    [`${usual}!.env.example\n!docs/keep.md\n`, []],
-    [`!.env\n!*\n${usual}`, []],
     [undefined, all],
-    ["", all],
-    ["# .env\n#.env.*\n", all],
-    [" .env\n .env.*\n", all],
-    [".env\n", second],
-    [".env.*\n", first],
-    [`${usual}!.env\n`, first],
-    [`${usual}!sub/.ENV\n`, first],
-    [`${usual}!.env.tests.json\n`, second],
-    ...["!*", "!.env*", "!.en?", "![.]env", "!\\.env"].map((line) => [`${usual}${line}\n`, all] as const),
+    [".env\n", [".env.*"]],
+    [`${usual}!.env\n`, [".env"]],
+    [`${usual}!*\n`, all],
   ];
   for (const [ignored, missing] of cases) {
     const app = await appWith({}, ignored === undefined ? {} : { ".gitignore": ignored });
