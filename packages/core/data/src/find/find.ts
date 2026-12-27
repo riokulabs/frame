@@ -9,4 +9,5 @@ export { noted } from "./noted.ts";
 export { pageOf, stateOf, valueFrom } from "./page.ts";
 export { type Included, type QuestionRead, type ReadQuestion, readQuestion } from "./read-question.ts";
 export { type FieldUse, type Readers, type Unreadable, unreadableIn, unreadableOf } from "./readable.ts";
+export { linkTableIn, withIds } from "./several-links.ts";
 export { readRows } from "./statement.ts";

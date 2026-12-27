@@ -25,7 +25,7 @@ test("RFC 27 rules 1 and 9: a question with only from has 25 records, and no ord
 test("RFC 27 rules 1, 2, 5, 7 and 9: every key, with owners and IDs in place of names", () => {
   const where = { and: [urgent] };
   const question = {
-    ...{ from: "ticket", where, select: ["astring", "id", "photo", "devices", "csat_score", "astring"] },
+    ...{ from: "ticket", where, select: ["astring", "id", "photo", "csat_score", "astring"] },
     ...{ sort: ["-priority", "customer.number", "createdAt"], limit: 200, after: "9f2c81d4.k3Jx" },
     ...{ count: "capped", strong: false, include: {} },
   };
@@ -35,10 +35,7 @@ test("RFC 27 rules 1, 2, 5, 7 and 9: every key, with owners and IDs in place of 
       kind: "filter",
       condition: { and: [{ field: ref("fld_aboolean"), op: "eq", value: true, form: "boolean" }] },
     },
-    select: [
-      ...[ref("fld_astring"), { system: "id" }, ref("fld_photo"), ref("fld_devices")],
-      { owner: "csat", id: "fld_score" },
-    ],
+    select: [...[ref("fld_astring"), { system: "id" }, ref("fld_photo")], { owner: "csat", id: "fld_score" }],
     include: [],
     sort: [
       { name: "priority", field: ref("fld_priority"), type: "enum", descending: true },
@@ -237,7 +234,7 @@ test("RFC 27 rule 6: what comes along has a question of its own, with fewer keys
       `include.customer.${key}`,
     ]);
   }
-  for (const name of ["nothing", "toString", "astring", "devices", "message"]) {
+  for (const name of ["nothing", "toString", "astring", "message"]) {
     assert.deepEqual(refused(about({ include: { [name]: {} } })), ["input.invalid", `include.${name}`]);
   }
   assert.deepEqual(refused(about({ include: { customer: true } })), ["input.invalid", "include.customer"]);
