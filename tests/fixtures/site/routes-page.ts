@@ -17,6 +17,10 @@ export async function checkRoutesPage(app: TestApp): Promise<void> {
   const { stranger } = company;
   assert.deepEqual(await (await stranger.get("/hello/Ana")).json(), { message: "Hello Ana!" });
 
+  const live = await ana.get("/invoices/live");
+  assert.deepEqual([live.status, live.headers.get("content-type")], [200, "text/event-stream; charset=utf-8"]);
+  await live.body?.cancel();
+
   const twice = { body: invoice, headers: { "idempotency-key": "k1" } };
   const made = await ana.post("/invoices", twice);
   const { id } = (await made.json()) as { id: string };
