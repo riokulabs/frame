@@ -40,6 +40,7 @@ const known: Record<string, [events: string, rights: string[]]> = {
     `push:\n  branches: [main]\n  paths: [.github/labels.yml]\n${report}`,
     ["{}", "contents: read, issues: write"],
   ],
+  "night.yml": ['schedule:\n  - cron: "11 3 * * *"\nworkflow_dispatch:\n', ["{}", "contents: read"]],
   "stale.yml": ['schedule:\n  - cron: "47 4 * * *"\n', ["{}", "issues: write"]],
 };
 
