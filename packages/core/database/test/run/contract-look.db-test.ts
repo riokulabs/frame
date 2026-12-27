@@ -21,7 +21,7 @@ import {
 } from "../support/contracting.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { outcomeOf } from "../support/history.ts";
-import { proxyTo } from "../support/proxy.ts";
+import { cleaning, proxyTo } from "../support/proxy.ts";
 import { secret } from "../support/stopped-runs.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
 import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
@@ -117,7 +117,7 @@ for (const engine of engines) {
     }[engine];
     const said = proxy.said();
     assert.ok(said.split(begin).length > 2, "one for each part of the look");
-    const outside = said.replace(inside, "");
+    const outside = said.replace(inside, "").replaceAll(cleaning, "");
     assert.doesNotMatch(outside, /sys_|ticket|information_schema|pg_class/u);
     if (engine === "postgres") {
       assert.doesNotMatch(outside, /SET (?!client_encoding)/u, outside);

@@ -1,6 +1,6 @@
 // Locks rows in one order, so that two that want the same ones do not wait for each other (RFC 16 rules 33 and 34).
 import type { Engine } from "../connect/connect.ts";
-import { type Check, checkFor } from "./kept.ts";
+import { asKept, type Check, checkFor, isKept } from "./kept.ts";
 import type { Session } from "./session.ts";
 
 /** The text and the values of the statement that locks these rows and gives their IDs. With `version`, it never waits. */
@@ -15,9 +15,10 @@ export function lockStatement(
   const all = build.selectFrom(table).select("id").where("workspace_id", "=", workspaceId);
   const rows = version === undefined ? all.where("id", "in", ids) : withVersion(all, ids, version);
   // The builder has no words for the rest. It comes after the check, which lets no name through that needs quoting.
-  const { sql, parameters } = check(rows.orderBy("id"), workspaceId);
+  const checked = check(rows.orderBy("id"), workspaceId);
+  const { sql, parameters } = checked;
   const end = version === undefined ? "" : " skip locked";
-  return {
+  const locking = {
     // Without the index, MariaDB reads the whole of a small table, and waits for rows that are not in the list.
     sql: {
       postgres: () => `${sql} for no key update${end}`,
@@ -25,6 +26,7 @@ export function lockStatement(
     }[engine](),
     parameters,
   };
+  return isKept(checked) ? asKept(locking) : locking;
 }
 
 /**
