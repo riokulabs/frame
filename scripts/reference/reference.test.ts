@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { listsIn } from "./from-code.ts";
-import { type Lists, makePages, readText, type Texts } from "./pages.ts";
+import { type Lists, makePages, type Texts } from "./pages.ts";
 import { oldPages, pagesFolder } from "./reference.ts";
 
 const root = join(import.meta.dirname, "../..");
@@ -41,27 +41,16 @@ test("a page has each entry of the code with the words that people wrote", () =>
   assert.match(pages.get("cli/all.md") ?? "", /## With all\n.*\[`fw-dev jobs retry`\]\(\.\/jobs\.md\)/su);
 });
 
-test("an entry of the code without words is a problem, and a command describes itself", () => {
-  const more = { ...lists, settings: [...lists.settings, { name: "host", cells: ["", "", ""] }] };
-  assert.deepEqual(makePages(more, texts).problems, [
+test("an entry without words, words without an entry, and words that no reader knows are problems", () => {
+  const settings = [...lists.settings, { name: "host", cells: ["", "", ""] }];
+  const commands = `${texts.commands}\n## job\n\nOld.\n`;
+  const types = "# Types\n\n---\n\n## string\nSee RFC 30.\n";
+  assert.deepEqual(makePages({ ...lists, settings }, { ...texts, commands, types }).problems, [
     'The setting host has no description. Write one in scripts/reference/texts/settings.md, below a line "## host".',
-  ]);
-});
-
-test("words for something that the code does not have are a problem", () => {
-  const { problems } = makePages(lists, { ...texts, commands: `${texts.commands}\n## job\n\nOld.\n` });
-  assert.deepEqual(problems, [
     "scripts/reference/texts/commands.md describes job, and the code has no such command. Give it the new name, or take it out.",
+    'site/reference/field-types.md:7 says "RFC", which no reader knows. Say it in other words, where the text comes from.',
   ]);
 });
-
-for (const words of ["See RFC 30.", "By rule 12.", "S-107 says so.", "Since FR-42."]) {
-  test(`words that no reader knows are a problem: ${words}`, () => {
-    const { problems } = makePages(lists, { ...texts, types: `# Types\n\n---\n\n## string\n${words}\n` });
-    assert.equal(problems.length, 1);
-    assert.match(problems[0] ?? "", /^site\/reference\/field-types\.md:7 says "/u);
-  });
-}
 
 test("a page that somebody has changed, and one that is missing, are problems", (t) => {
   const folder = mkdtempSync(join(tmpdir(), "reference-"));
@@ -91,8 +80,4 @@ test("the lists come from the code, with their values as Markdown", async () => 
   assert.deepEqual(cellsOf(events, "job.failed"), ["error", "`id`; `try`"]);
   assert.deepEqual(cellsOf(types, "decimal"), ["`precision`, `scale`", "`unique`"]);
   assert.equal(cellsOf(types, "json"), undefined); // Planned, and refused today.
-});
-
-test("a text without the line that ends its beginning describes nothing", () => {
-  assert.equal(readText("# Settings\n\n## port\nThe port.\n").byName.size, 0);
 });

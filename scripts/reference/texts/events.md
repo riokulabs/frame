@@ -116,6 +116,11 @@ The app could not read the keys for tokens again. A key that was ended meanwhile
 
 A key for tokens in the database is damaged, so the tokens that were made with it are refused. Make a new one with `fw-dev key new`.
 
+## live.look_failed
+
+The app could not look for changes, so pages with live updates hear of none for now. It tries again by itself.
+
+
 ## app.release_too_old
 
 The database belongs to a newer version of the app by now, so this one stops.
