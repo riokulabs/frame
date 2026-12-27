@@ -13,6 +13,7 @@ import {
   openDatabase,
   openDirectory,
   readHistory,
+  whileCommandRuns,
 } from "@unpublished/database";
 import { quoted } from "@unpublished/kernel";
 import { addressOf } from "@unpublished/runtime";
@@ -167,10 +168,16 @@ async function addTo(
     }
     const now = new Date(await database.read(workspace.id, (session) => session.now()));
     const id = newIdAt(now);
-    const outcome = await addOrGiveRoles(database, workspace.id, {
-      ...{ id, now, roles, known, ...person },
-      ...(name === undefined ? {} : { name }),
-    });
+    const ended = await whileCommandRuns(database, { command: "member add", history: past.history }, () =>
+      addOrGiveRoles(database, workspace.id, {
+        ...{ id, now, roles, known, ...person },
+        ...(name === undefined ? {} : { name }),
+      }),
+    );
+    if ("problem" in ended) {
+      return failed<Added>([ended.problem]);
+    }
+    const outcome = ended.value;
     if (outcome === undefined) {
       return failed<Added>([inactive]);
     }

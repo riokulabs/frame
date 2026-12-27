@@ -1,0 +1,133 @@
+// A database of the framework before and after its next form, with servers of both versions as processes.
+import assert from "node:assert/strict";
+import { type ChildProcess, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import type { TestContext } from "node:test";
+import { setImmediate } from "node:timers/promises";
+import type { DatabaseOptions, Engine } from "../../src/connect/connect.ts";
+import { usualWaits } from "../../src/run/carry-out.ts";
+import type { KnownForms } from "../../src/run/forms.ts";
+import { contractWithin, expandWithin } from "../../src/run/run.ts";
+import { age, day, first } from "./contracting.ts";
+import { historyOf, startWith } from "./history.ts";
+import { askServer } from "./tables-on-server.ts";
+
+const both = (sql: string) => ({ postgres: sql, mariadb: sql });
+const state = both("varchar(20)");
+/** The state of a member moves into another column. */
+const known: KnownForms = {
+  own: 2,
+  reaches: { form: 1, version: "1.4.0" },
+  forms: [
+    {
+      ...{ form: 2, version: "2.0.0" },
+      expand: [{ kind: "column", table: "sys_trial_member", name: "new_state", type: state }],
+      contract: [
+        { kind: "fill", table: "sys_trial_member", column: "new_state", value: both("old_state"), by: ["id"] },
+        { kind: "required", table: "sys_trial_member", column: "new_state", type: state },
+        {
+          kind: "remove",
+          table: "sys_trial_member",
+          column: { name: "old_state", type: state },
+          loses: "the old state of members",
+        },
+        { kind: "remove", table: "sys_trial_member", column: { name: "old_note", standard: both("''") } },
+      ],
+    },
+  ],
+};
+
+/** As a version made it that knows form 1, with a table that later versions change. */
+export async function twoForms(t: TestContext, engine: Engine) {
+  const servers: ChildProcess[] = [];
+  // What is registered first runs first, and no database is dropped that a server still uses.
+  t.after(() => Promise.all(servers.map(kill)));
+  const history = await historyOf(t, first);
+  const [{ database }, { database: isolated }] = [
+    await startWith(t, engine, history),
+    await startWith(t, engine, history),
+  ];
+  for (const each of [database, isolated]) {
+    await askServer(
+      each,
+      "CREATE TABLE sys_trial_member (id varchar(20) PRIMARY KEY, old_state varchar(20) NOT NULL, old_note varchar(20) NOT NULL)",
+    );
+  }
+  const agreed = { by: "target", forms: [2] } as const;
+  const waits = { ...usualWaits, silentMs: 300 };
+  return {
+    ...{ database, isolated },
+    /** Both, and only the first one is contracted later. */
+    async expand() {
+      for (const each of [database, isolated]) {
+        assert.ok((await expandWithin({ database: each, history }, waits, known)).ok);
+      }
+    },
+    contract: (through = database) => contractWithin({ database: through, history, agreed }, waits, known),
+    withoutYes: () => contractWithin({ database, history }, waits, known),
+    aDayLater: () => age(database, day, "form 2"),
+    server: (own: number) => serverOf(servers, database, { own, history, isolated: isolated.name }),
+  };
+}
+
+async function kill(server: ChildProcess): Promise<void> {
+  if (server.exitCode === null && server.signalCode === null) {
+    const isGone = once(server, "exit");
+    server.kill("SIGKILL");
+    await isGone;
+  }
+}
+
+async function serverOf(servers: ChildProcess[], database: DatabaseOptions, about: object) {
+  const { password, ...others } = database;
+  const TEST_OPTIONS = JSON.stringify({ ...others, ...about, id: randomUUID(), password: password?.reveal() });
+  const child = spawn(process.execPath, [join(import.meta.dirname, "form-process.ts")], {
+    env: { TEST_OPTIONS },
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  servers.push(child);
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const answer = async () => JSON.parse(String((await lines.next()).value ?? '"gone"'));
+  return {
+    /** "ready", or the code of the reason why it does not run. */
+    begins: await answer(),
+    async says(line: string) {
+      child.stdin.write(`${line}\n`);
+      return answer();
+    },
+    dies: () => kill(child),
+  };
+}
+
+export const numbersOf = async (database: DatabaseOptions) =>
+  Object.values((await askServer(database, "SELECT begun, expanded, oldest, filled FROM sys_form"))[0] ?? {}).map(
+    Number,
+  );
+/** A process waits to write its row, because `contract` lets none start at this moment. */
+export const startsToWait = async (database: DatabaseOptions): Promise<boolean> =>
+  (
+    await askServer(
+      database,
+      database.engine === "postgres"
+        ? "SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'INSERT INTO sys_process%'"
+        : "SELECT 1 FROM information_schema.processlist WHERE info LIKE 'INSERT INTO sys_process%'",
+    )
+  ).length > 0;
+export async function until(isTrue: () => Promise<boolean>, what: string): Promise<void> {
+  const end = performance.now() + 15_000;
+  while (!(await isTrue())) {
+    assert.ok(performance.now() < end, what);
+    await setImmediate(); // Some only look at what this process has, and something else has to change that.
+  }
+}
+/** Each server has given so many signs of life since. */
+export async function untilSigns(database: DatabaseOptions, count: number): Promise<void> {
+  const seen = new Set<string>();
+  await until(async () => {
+    seen.add(JSON.stringify(await askServer(database, "SELECT min(seen_at) AS seen FROM sys_process")));
+    return seen.size > count;
+  }, "The servers gave no signs.");
+}

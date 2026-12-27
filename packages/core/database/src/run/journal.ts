@@ -30,8 +30,9 @@ export function journalTables(engine: Engine): readonly Table[] {
       ["one"],
       [
         column("one", "integer", "smallint"),
-        // The highest form for which expanding began, the highest for which it ended, and the lowest that may still use the database.
-        ...["begun", "expanded", "oldest"].map((name) => column(name, "integer", "integer")),
+        // The highest form for which expanding began, the highest for which it ended, the lowest that may still use the database, and
+        // the highest whose new columns all have their values.
+        ...["begun", "expanded", "oldest", "filled"].map((name) => column(name, "integer", "integer")),
       ],
     ),
     table(
@@ -72,6 +73,8 @@ export function journalTables(engine: Engine): readonly Table[] {
         column("started_at", "datetime", moment, false),
         // Its work at fixed times. Left out if it runs no jobs.
         column("plan", "text", `varchar(71) ${text}`, false),
+        // Every transaction that it began before this moment has ended. Empty until its first look.
+        column("settled_at", "datetime", moment, false),
       ],
     ),
   ];

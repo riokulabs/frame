@@ -250,7 +250,7 @@ async function leave(
     signal.addEventListener("abort", () => resolve());
   });
   const isDone = lastSign
-    .then(() => withdraw(database, processId))
+    .then(async () => withdraw(database, processId, await control))
     .catch(() => {})
     .then(() =>
       Promise.all([

@@ -40,7 +40,7 @@ export async function databaseWithJournal(t: TestContext, app: string) {
       ...{ name: "sys_form", collection: { owner: "core", id: "sys_form" }, keys: [] },
       columns: [
         like("workspace_id", "workspace_id"),
-        ...["one", "begun", "expanded", "oldest"].map((name) => like(name, "version")),
+        ...["one", "begun", "expanded", "oldest", "filled"].map((name) => like(name, "version")),
       ],
     },
     {
@@ -67,7 +67,7 @@ export async function databaseWithJournal(t: TestContext, app: string) {
   const own = { migration: past.history.finished[0]?.migration.hash, part: "expand", name: "20260101000000-first" };
   const newer = { migration: "sha256:newer", part: "contract", name: "20270101000000-newer" };
   await insert("sys_token_key", { id: workspace, key: Buffer.alloc(32, 7).toString("base64url"), made_at: at });
-  await insert("sys_form", { one: 1, begun: 1, expanded: 1, oldest: 1 });
+  await insert("sys_form", { one: 1, begun: 1, expanded: 1, oldest: 1, filled: 1 });
   await insert("sys_migration", { ...line, ...own });
   return { name, contractNewer: () => insert("sys_migration", { ...line, ...newer }) };
 }
