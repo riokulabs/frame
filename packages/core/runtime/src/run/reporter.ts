@@ -134,13 +134,15 @@ function codeInWords({ code, fields = [], leftOut }: Omit<ShownError, "at">): st
 
 /** The text of an error may hold anything, so only its code and its places are shown. */
 function failureInWords(names: FailedCode, error: ShownError, known?: KnownCause): string {
-  const { at } = error;
   const subject = whoseCode(names);
+  const { why, where } = knownOf(error);
   const what = known?.what ?? `had an error that nobody caught${codeInWords(error)}`;
-  const where = typeof at === "string" ? [] : at;
-  const fix = known?.fix ?? "look at these places. The app goes on.";
+  const outside = why === "" ? "" : `${lookAtServer}. `;
+  const places =
+    where.length > 0 ? "look at these places" : "look at its code: no line of the app is known for this error";
+  const fix = known?.fix ?? `${outside}${places}. The app goes on.`;
   const inRequest = names.request === undefined ? "" : ` It was in the request ${names.request}.`;
-  return inWords({ code: "system.unexpected", message: `The ${subject} ${what}.${inRequest}`, where, fix });
+  return inWords({ code: "system.unexpected", message: `The ${subject} ${what}.${why}${inRequest}`, where, fix });
 }
 
 function failureEntry(names: FailedCode, error: ShownError, { job, field }: Partial<KnownCause> = {}) {
@@ -281,10 +283,19 @@ const whyNotReached: Readonly<Record<NonNullable<ShownError["unreached"]>, strin
 const withCauses = (error: ShownError | undefined): readonly ShownError[] =>
   error === undefined ? [] : [error, ...withCauses(error.cause)];
 
+/** Why a server was not reached, as a sentence or nothing, and the places of an error with those of its causes. */
+function knownOf(error: ShownError | undefined): { readonly why: string; readonly where: readonly string[] } {
+  const all = withCauses(error);
+  const [unreached] = all.flatMap((one) => one.unreached ?? []);
+  return {
+    why: unreached === undefined ? "" : ` A server that it asked was not reached: ${whyNotReached[unreached]}.`,
+    where: [...new Set(all.flatMap(({ at }) => (typeof at === "string" ? [] : at)))],
+  };
+}
+const lookAtServer = "see whether that server runs and has this address";
+
 function fixOfTry(name: string, isUnreached: boolean, hasPlaces: boolean): string {
-  const outside = isUnreached
-    ? "see whether that server runs and has this address"
-    : "look at what the job calls outside of the app";
+  const outside = isUnreached ? lookAtServer : "look at what the job calls outside of the app";
   const places = hasPlaces
     ? "Look at these places too."
     : `No line of the app is known for this error, so look at the code of the job ${safeText(name)}.`;
@@ -301,12 +312,9 @@ function failedTryInWords({ name, id, try: count, code, isLast, error }: FailedJ
     });
   }
   const next = isLast ? "It has failed, and nobody tries it again." : "It is tried again later.";
-  const all = withCauses(error);
-  const [unreached] = all.flatMap((one) => one.unreached ?? []);
-  const why = unreached === undefined ? "" : ` A server that it asked was not reached: ${whyNotReached[unreached]}.`;
+  const { why, where } = knownOf(error);
   const message = `The job ${safeText(name)} (${safeText(id)}) did not succeed in try ${count}: ${code}.${why} ${next}`;
-  const where = [...new Set(all.flatMap(({ at }) => (typeof at === "string" ? [] : at)))];
-  const problem = { code, message, where, fix: fixOfTry(name, unreached !== undefined, where.length > 0) };
+  const problem = { code, message, where, fix: fixOfTry(name, why !== "", where.length > 0) };
   return isLast ? inWords(problem) : warningInWords(problem);
 }
 const failedTryEntry = ({ name, id, try: count, code, error }: FailedJobTry) => ({
