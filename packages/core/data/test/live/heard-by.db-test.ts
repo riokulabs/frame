@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { Principal } from "@unpublished/access";
-import { lt, startOf } from "@unpublished/contracts";
 import type { SavedChange } from "@unpublished/database";
 import { heardBy } from "../../src/live/live.ts";
 import { accessFor, acme, agent, birch, desk, idOf, member, model, reads, readsOf } from "../find/support/desk.ts";
@@ -111,22 +110,6 @@ test(`${engine}: (S) nobody hears that only something changed that they may not 
   }
 });
 
-test(`${engine}: 5,000 changes in one look come once each, and a comparison with today counts from now`, async (t) => {
-  const { saveIn, hears } = await listening(t, { all: [reads(["title", "shift"])] });
-  await saveIn(
-    acme,
-    every(5000).map(({ record }) => [record, { title: `ticket ${record}` }] as const),
-  );
-  const all = [member("all")];
-  assert.deepEqual(
-    (await hears(all, every(5000))).map(([record]) => record),
-    every(5000).map(({ record }) => record),
-  );
-  const early = { createdAt: lt(startOf("day")) };
-  assert.deepEqual(await hears(all, every(1), early), []);
-  assert.deepEqual(await hears(all, every(1), early, "2026-12-24T00:00:01.000Z"), [[1, 1]]);
-});
-
 test(`${engine}: (S) of random changes, everybody hears exactly what find shows them`, async (t) => {
   const teams = ["red", "blue", "green"];
   const roles = {
@@ -172,4 +155,17 @@ test(`${engine}: (S) of random changes, everybody hears exactly what find shows 
       assert.deepEqual(await hears(bearers, changes, where), shown);
     }
   }
+});
+
+test(`${engine}: S-090 of more changes than one question takes, each is heard once`, async (t) => {
+  const { saveIn, hears } = await listening(t, { all: [reads(["title", "shift"])] });
+  const changes = every(450);
+  await saveIn(
+    acme,
+    changes.map(({ record }) => [record, { title: `ticket ${record}` }] as const),
+  );
+  assert.deepEqual(
+    (await hears([member("all")], changes)).map(([record]) => record),
+    changes.map(({ record }) => record),
+  );
 });

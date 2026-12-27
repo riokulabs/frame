@@ -28,6 +28,7 @@ try {
     files: [...files],
     program: "podman",
     seconds: 60,
+    atOnce: 3, // Each has one processor. A machine of GitHub has four, and podman needs some of it too.
     cases: realCases(root, folder),
     report: (line) => console.log(line),
   });

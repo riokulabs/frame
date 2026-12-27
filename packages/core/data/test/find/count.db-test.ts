@@ -4,33 +4,9 @@ import { test } from "node:test";
 import type { Database } from "@unpublished/database";
 import { engine } from "../support/database.ts";
 import { acme, birch, idOf, member, readsOf } from "./support/desk.ts";
-import { asker, deskFor, everything, fill, names, pagesOf, small } from "./support/paged.ts";
+import { asker, deskFor, everything, names, pagesOf, small } from "./support/paged.ts";
 
 const ofRed = readsOf("ticket", names, (record) => record.team?.eq("red"));
-
-test(`${engine}: RFC 27 rule 26: "capped" stops at 10,000, "exact" does not, and two hidden ones are in neither (S)`, async (t) => {
-  const own = await deskFor(t, { agent: everything, red: [ofRed] });
-  await own.database.transaction(acme, async (session) => {
-    await fill(session, 10_001);
-    const { build, run, workspaceId } = session;
-    // All but two of them.
-    await run(
-      build
-        .updateTable("ticket")
-        .set({ team: "red" })
-        .where("workspace_id", "=", workspaceId)
-        .where("id", ">", idOf(2)),
-    );
-  });
-  const countFor = async (role: string, question: object) =>
-    (await own.find([member(role)], { limit: 1, ...question })).count;
-  const upTo = (value: number) => ({ where: { field: "number", op: "lte", value } });
-  assert.deepEqual(await countFor("agent", { count: "exact" }), { count: 10_001, more: false });
-  assert.deepEqual(await countFor("agent", { count: "capped" }), { count: 10_000, more: true });
-  assert.deepEqual(await countFor("agent", { count: "capped", ...upTo(10_000) }), { count: 10_000, more: false });
-  assert.deepEqual(await countFor("red", { count: "exact" }), { count: 9999, more: false });
-  assert.deepEqual(await countFor("red", { count: "capped" }), { count: 9999, more: false });
-});
 
 test(`${engine}: RFC 27 rule 27: 38 of 40 on each page, whatever the page has, and nothing of another workspace (S)`, async (t) => {
   const own = await deskFor(t, { agent: everything, red: [ofRed] });

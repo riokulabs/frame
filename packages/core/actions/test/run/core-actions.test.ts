@@ -223,7 +223,10 @@ test("a fault in `change` gives a number and none of its text, and saves nothing
     failed,
     answer("action.failed", "The action failed, and nothing was saved. Tell the operator the number."),
   );
-  assert.deepEqual([app.reports, app.data.saved], [[{ action: take, request, error: fault }], []]);
+  assert.deepEqual(
+    [app.reports, app.data.saved],
+    [[{ action: take, request, code: "action.failed", error: fault }], []],
+  );
 });
 
 test("RFC 38 rule 17: what changes nothing is a success", async () => {

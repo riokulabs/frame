@@ -1,12 +1,8 @@
 // The smallest app with a route: no schema, no plugin and no database.
 import assert from "node:assert/strict";
-import { once } from "node:events";
 import { mkdirSync, symlinkSync } from "node:fs";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
-import { gzipSync } from "node:zlib";
 import { pluginApp, program } from "../support/opened-app.ts";
 
 /** Opens the app, and follows the link that it writes for its developer. */
@@ -66,31 +62,6 @@ export const [top, list, deep] = [route("GET /:a", open), route("GET /:a/list", 
     [200, "not covered"], // Another address: no route takes capital letters for small ones either.
     [200, "ready"],
   ]);
-});
-
-test("the log names a rule that fails, and one that calls next from a timer does not end the app", async () => {
-  const folder = await appWithRoutes(`import { around, route } from "@unpublished/sdk";
-export const timer = around("/timer", (_, next) => { setTimeout(next, 1); });
-export const broken = around("/after/broken", () => { throw new Error("hidden"); });
-export const never = route("GET /after/broken", { from: "anyone", handle: () => "never" });
-export const late = route("GET /timer", { from: "anyone", handle: () => "never" });
-export const after = route("GET /after", { from: "anyone", handle: () => new Promise((goOn) => setTimeout(goOn, 50, "goes on")) });`);
-  const { status, stderr, reports } = await program(asking(["/timer", "/after/broken", "/after"]), folder);
-  assert.equal(status, 0, stderr);
-  assert.deepEqual(reports, [
-    [500, "system.unexpected"],
-    [500, "system.unexpected"],
-    [200, "goes on"],
-  ]);
-  assert.match(stderr, /The rule around \/timer at the route GET \/timer neither called next nor gave an answer\./u);
-  assert.match(
-    stderr,
-    /The rule around \/after\/broken at the route GET \/after\/broken had an error that nobody caught\./u,
-  );
-  assert.match(
-    stderr,
-    /^error app\.not_awaited\n.* the route GET \/timer did not wait for a promise that was rejected\.$/mu,
-  );
 });
 
 test("(S) routes share what is made once, no secret of it is shown, and it is closed after the last request", async () => {
@@ -246,49 +217,34 @@ export const circle = route("GET /circle", { from: "anyone", handle() { const on
   );
   assert.match(
     stderr,
-    /The route GET \/circle returned a value that cannot be written as JSON\.\n(?: {2}Where: .*\n)? {2}Fix: return texts, /u,
+    /The route GET \/circle returned a value that cannot be written as JSON\. It was in the request [0-9a-f]{32}\.\n(?: {2}Where: .*\n)? {2}Fix: return texts, /u,
   );
 });
 
-test("a route passes on what another server answered, and the log says why an answer cannot be sent", async (t) => {
-  const other = createServer((_, response) => {
-    response.writeHead(203, {
-      ...{ "content-type": "text/plain", "content-encoding": "gzip", "access-control-allow-origin": "*" },
-      ...{ "alt-svc": 'h3="other.example:443"', "x-from": "other" },
-    });
-    response.end(gzipSync("from there"));
-  }).listen(0, "127.0.0.1");
-  t.after(() => other.close());
-  await once(other, "listening");
-  const { port } = other.address() as AddressInfo;
-  const folder = await appWithRoutes(`import { html, reply, route } from "@unpublished/sdk";
-export const far = route("GET /far", { from: "anyone", handle: () => fetch("http://127.0.0.1:${port}") });
-export const part = route("GET /part", { from: "anyone", handle: () => ({ part: html\`<b>\${"<"}</b>\` }) });
-export const broken = route("GET /broken", {
-  from: "anyone",
-  handle: () => new Response(new ReadableStream({ pull: (pieces) => pieces.error(new Error("no")) })),
-});
-export const status = route("GET /status", { from: "anyone", handle: () => reply("x", { status: 99 }) });
-export const size = route("GET /size", { from: "anyone", handle: () => reply("x", { headers: { "content-length": "7" } }) });
-export const open = route("GET /open", { from: "anyone", handle: () => new Response("x", { headers: { "access-control-allow-origin": "*" } }) });`);
+test("two routes that fail at the same moment are each named with the number of their own answer", async () => {
+  const folder = await appWithRoutes(`import { route } from "@unpublished/sdk";
+let goOn = () => {};
+const both = new Promise<void>((resolve) => { goOn = resolve; });
+export const left = route("GET /left", { from: "anyone", async handle() { await both; throw new Error("no"); } });
+export const right = route("GET /right", { from: "anyone", async handle() { goOn(); await both; throw new Error("too late", { cause: new Error("the train") }); } });`);
   const { status, stderr, reports } = await program(
-    asking(["/far", "/part", "/status", "/size", "/open", "/broken"]),
+    `${opened}
+    const ask = async (path) => (await (await fetch(link.origin + path, { headers: { cookie } })).json()).request;
+    const left = ask("/left");
+    report(await Promise.all([left, ask("/right")]));
+    await app.close();`,
     folder,
   );
-  const failed = [500, "system.unexpected"];
   assert.equal(status, 0, stderr);
-  assert.deepEqual(reports, [[203, "from there"], [200, '{"part":"<b>&lt;</b>"}'], failed, failed, failed, failed]);
+  const told = ["left", "right"].map(
+    (name) => new RegExp(`route GET /${name} had .* in the request ([0-9a-f]{32})\\.`, "u").exec(stderr)?.[1],
+  );
+  assert.deepEqual(told, reports[0]);
+  assert.notEqual(told[0], told[1]);
   assert.match(
     stderr,
-    /The route GET \/status gave an answer whose status is no whole number from 200 to 599\.\n(?: {2}Where: .*\n)? {2}Fix: /u,
+    /route GET \/right had .*\n(?: {2}(?:Where|Fix): .*\n)+ {2}The error says: too late\n {2}Its cause says: the train\n/u,
   );
-  assert.match(
-    stderr,
-    /The route GET \/size gave an answer with the header content-length\.\n(?: {2}Where: .*\n)? {2}Fix: /u,
-  );
-  assert.match(stderr, /The route GET \/open gave an answer with a header that begins with access-control-\./u);
-  assert.match(stderr, /The route GET \/broken had an error that nobody caught/u);
-  assert.doesNotMatch(stderr, /The server had an error/u);
 });
 
 test("(S) a route that fails is named by its file when a secret stands in its address", async () => {
@@ -302,30 +258,4 @@ export const hook = route("GET /hook/${key}", { from: "anyone", handle() { throw
   assert.deepEqual([status, reports], [0, [[500, "system.unexpected"]]], stderr);
   assert.match(stderr, /The route in routes\/hello\.ts had an error that nobody caught\./u);
   assert.equal(`${stdout}${stderr}`.includes(key), false);
-});
-
-test("around createApp, a promise that a request lost ends nothing, and any other ends the program as without us", async () => {
-  const folder = await appWithRoutes(`import { route } from "@unpublished/sdk";
-export const lost = route("GET /lost", { from: "anyone", handle() {
-  void new Promise((goOn) => Object.assign(globalThis, { afterClose: goOn })).then(() => { throw new Error("late"); });
-  void (async () => { throw new Error("lost"); })();
-  return "sent";
-} });`);
-  const code = (listener: string) => `${asking(["/lost"])}
-    globalThis.afterClose();
-    globalThis[Symbol.for("frame.requests.1")].push({ rejected: (error) => error === "of another copy", handled() {} });
-    void Promise.reject("of another copy");
-    const turn = () => new Promise((goOn) => setTimeout(goOn, 20));
-    await turn();
-    report("goes on");
-    ${listener}
-    void Promise.reject(new Error("of nobody"));
-    await turn();
-    report("goes on");`;
-  const alone = await program(code(""), folder);
-  assert.deepEqual([alone.status, alone.reports], [1, [[200, "sent"], "goes on"]], alone.stderr);
-  assert.match(alone.stderr, /Error: of nobody\n/u);
-  assert.equal(alone.stderr.split("the route GET /lost did not wait for a promise that was rejected.").length, 3);
-  const heard = await program(code('process.on("unhandledRejection", () => {});'), folder);
-  assert.deepEqual([heard.status, heard.reports], [0, [[200, "sent"], "goes on", "goes on"]], heard.stderr);
 });

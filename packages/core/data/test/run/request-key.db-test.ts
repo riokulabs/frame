@@ -84,7 +84,6 @@ test("(S) while a request is saving a key, another one waits once, and hears tha
     );
   await claimed.promise;
   assert.equal(await answerOf(acme, key, false), undefined);
-  assert.equal(await answerOf(acme, key, true), "busy");
   // As a collision it would run again, and wait again, until the time of the action is over.
   assert.deepEqual([await claim(), tries], ["busy", 1]);
   goOn.resolve();

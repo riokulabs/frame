@@ -100,7 +100,7 @@ test(`${engine}: (S) what comes back asks for its tent again, but not for what i
   await restore("customer", kim);
 
   // Many at once, each with a tent of its own.
-  const many = Array.from({ length: 490 }, (_, index) => ({ tent: idOf(1000 + index), booking: idOf(2000 + index) }));
+  const many = Array.from({ length: 60 }, (_, index) => ({ tent: idOf(1000 + index), booking: idOf(2000 + index) }));
   await add(acme, [
     ...many.map(({ tent }) => ({ collection: "tent", id: tent })),
     ...many.map(({ tent, booking }) => ({

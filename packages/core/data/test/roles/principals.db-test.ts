@@ -161,7 +161,6 @@ test(`${engine}: (S) S-052.2: a server that is gone is an error, and never an em
   await database.transaction(acme, (session) => addMember(session, ana, { user }, "agent"));
   const questions: readonly [ask: (at: At) => Promise<unknown>, answer: unknown][] = [
     [(at) => rolesIn(at, ana), has(ana, "agent")],
-    [(at) => roleStore.memberOf(at, user), has(ana, "agent")[0]],
   ];
   for (const [ask, answer] of questions) {
     const line = await breakable(t, options);

@@ -206,7 +206,7 @@ test("a job runs once its change is saved, again after an error with the same ID
     output.stderr,
     /The job invoice\.receipt .* did not succeed in try 1: job\.failed\. It is tried again later\./u,
   );
-  assert.doesNotMatch(output.stderr, /The other side is down/u);
+  assert.match(output.stderr, /\n {2}The error says: The other side is down\.\n/u);
 
   // Not before its time, and with the record as it is then.
   const { json } = await bill({ after: long });

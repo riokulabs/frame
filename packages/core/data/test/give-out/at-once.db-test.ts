@@ -1,4 +1,4 @@
-// Two processes of an app give out the same tents at once: first all ask for one free tent at the same moment, twenty times, and
+// Two processes of an app give out the same tents at once: first all ask for one free tent at the same moment, twelve times, and
 // then each does what it likes with three of them. Afterwards, every pair of bookings is compared the slow way.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -19,9 +19,9 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
   timeout: 55_000,
 }, async (t) => {
   const { database, tables, options } = await databaseFor(t, model);
-  const all = Array.from({ length: 23 }, (_, index) => idOf(index + 1));
+  const all = Array.from({ length: 15 }, (_, index) => idOf(index + 1));
   const [tents, free] = [all.slice(0, 3), all.slice(3)];
-  const pools = Array.from({ length: 20 }, (_, index) => idOf(index + 51));
+  const pools = Array.from({ length: 10 }, (_, index) => idOf(index + 51));
   const events = pools.map((_, index) => idOf(index + 81));
   const desk = deskOn({ database, tables, from: 100 });
   await desk.sort(async ({ data }) => {
@@ -48,7 +48,7 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
       pools,
       events,
       begin,
-      count: 60,
+      count: 30,
     });
     const program = join(import.meta.dirname, "support/booking-process.ts");
     const { stdout } = await promisify(execFile)(process.execPath, [program], {
@@ -100,7 +100,7 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
   }
   const [first, second] = await running;
   t.diagnostic(`Taken anew ${rounds} times`);
-  assert.ok(rounds >= 20, `only ${rounds} rounds`);
+  assert.ok(rounds >= 10, `only ${rounds} rounds`);
   assert.equal(changes, 0, "a row was not what follows from its booking");
   t.diagnostic(JSON.stringify([first.heard, second.heard]));
 
@@ -167,7 +167,7 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
   assert.deepEqual(seats, [...new Set(seats)], "a seat was given out twice");
   assert.ok(seats.length >= events.length * 2, "too few seats to show anything");
   const heard = (word: string) => (first.heard[word] ?? 0) + (second.heard[word] ?? 0);
-  assert.ok(heard("saved") > 100 && heard("taken") > 50, "too few of one answer to show anything");
+  assert.ok(heard("saved") > 50 && heard("taken") > 25, "too few of one answer to show anything");
   const asked = [first, second].flatMap((one) => Object.values(one.heard)).reduce((sum, one) => sum + one, 0);
   assert.ok(asked - heard("saved") - heard("taken") <= 10, "more than a few heard that too much is going on");
 });

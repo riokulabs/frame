@@ -89,16 +89,20 @@ export function makeCallEdge<Asker>({
     const { edge, workspaceId, asker, proven, headers: added } = passed;
     const rules = { signInCookies, added, routes: edge.routes ?? [] };
     const state = { isOver: false };
-    const failed = (failure: Failure) =>
-      problemOf(withReason(failure, whyRefused, running.mayHaveActed), {
+    let lastFailure: string | undefined;
+    const failed = (failure: Failure) => {
+      lastFailure = failure.code;
+      return problemOf(withReason(failure, whyRefused, running.mayHaveActed), {
         request: number,
         everyActionHadKey: running.everyActionHadKey,
       });
+    };
     const send = async (answer: Parameters<typeof checkAnswer>[0]) => {
       if (running.isBrokenOff) {
         return; // It has another answer already, or none.
       }
       const checked = checkAnswer(answer, rules);
+      running.failure = checked.status >= 400 ? lastFailure : undefined;
       await exchange.send(checked);
       report({
         event: "request.answered",

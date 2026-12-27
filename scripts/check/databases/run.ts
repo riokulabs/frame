@@ -7,6 +7,7 @@ import { repositoryFiles } from "../files.ts";
 import { testOnDatabases } from "./databases.ts";
 import { filesOf } from "./parts.ts";
 import { brokenServers, realCases } from "./real-cases.ts";
+import { secondsOf, secondsOfCases } from "./seconds.ts";
 
 const patterns = process.argv.slice(2);
 if (patterns.length === 0) {
@@ -20,9 +21,12 @@ const needed = testsToRun(root, all);
 if (needed.length > 0 && needed.length < all.length) {
   console.log(`This change can break ${needed.length} of ${all.length} files. The merge queue runs all of them.`);
 }
-const files = filesOf(needed, process.env["DATABASE_PART"]);
+const part = process.env["DATABASE_PART"];
+const files = filesOf(needed, part, secondsOf, secondsOfCases);
+/** They show that a failure is noticed. Once in a whole run is enough. */
+const hasCases = part === undefined || part.startsWith("1/");
 if (files.length < needed.length) {
-  console.log(`Part ${process.env["DATABASE_PART"]}: ${files.length} of ${needed.length} files`);
+  console.log(`Part ${part}: ${files.length} of ${needed.length} files`);
 }
 if (files.length === 0 && all.length > 0) {
   console.log("No test on a database can notice this change here.");
@@ -37,8 +41,8 @@ try {
     seconds: 60,
     secondsToWarn: 40,
     secondsToStart: 60,
-    cases: realCases(folder),
-    broken: brokenServers,
+    cases: hasCases ? realCases(folder) : [],
+    broken: hasCases ? brokenServers : [],
     report: (line) =>
       console.log(isOnGitHub && line.startsWith("SLOW") ? `::warning title=Slow test file::${line}` : line),
   });
