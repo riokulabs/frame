@@ -98,6 +98,8 @@ export class AppLife {
   /** The app began a stop, and nobody else asked for one yet. */
   #stopsByItself = false;
   #usesDatabase = false;
+  #hasRun = false;
+  #hasWaited = false;
   #reporter: Reporter | undefined;
   #database: OpenedDatabase | undefined;
   #server: AppServer | undefined;
@@ -189,8 +191,9 @@ export class AppLife {
     });
     const { follows } = this.#options;
     const { signal } = this.#noStart;
-    const say = (problem: Parameters<Reporter["waiting"]>[0]) => {
-      reporter.waiting(problem);
+    const say = (problem: Parameters<Reporter["waiting"]>[0], seconds: number) => {
+      this.#hasWaited = true;
+      reporter.waiting(problem, seconds);
       follows?.waits();
     };
     const pauseShortly = (milliseconds: number) =>
@@ -229,6 +232,7 @@ export class AppLife {
         await this.#telling; // Whoever reads that the app runs can ask for its state.
       }
       reporter.running(server);
+      this.#hasRun = true;
       return { state: "running" };
     }
     this.#stopTime.begin();
@@ -308,6 +312,9 @@ export class AppLife {
    */
   stop(): boolean {
     if (this.#run !== undefined) {
+      if (this.#hasRun && !this.#isStopping) {
+        this.#reporter?.stopping(this.#server?.server.requests ?? 0);
+      }
       this.#isStopping = true;
       if (this.#stopsByItself) {
         this.#stopsByItself = false; // The first who asks does not hurry a stop that runs already.
@@ -330,6 +337,11 @@ export class AppLife {
       this.#stopTime.fail();
     }
     return this.#run !== undefined;
+  }
+
+  /** Whether somebody heard that it runs or waits, so that its end is news too. */
+  get wasSeen(): boolean {
+    return this.#hasRun || this.#hasWaited;
   }
 
   /** What to say when something else ended the process. */

@@ -326,9 +326,11 @@ test("the check is green only when every part of it passed", () => {
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 `;
-  const strategyOfTests = strategy.replace("databases", "tests").replace("[1, 2, 3, 4, 5, 6, 7]", "[1, 2, 3]");
+  const strategyOfTests = strategy
+    .replace("databases", "tests")
+    .replace("[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]", "[1, 2, 3]");
   assert.deepEqual([parts.split(strategy).length, parts.split(strategyOfTests).length], [2, 2]);
   assert.equal(parts.match(/strategy|matrix:/gu)?.length, 4);
   const tests = `      - name: Run a part of the tests
@@ -346,7 +348,7 @@ test("the check is green only when every part of it passed", () => {
         env:
           COMPARED_WITH: \${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           ONLY_AFFECTED: \${{ github.event_name == 'pull_request' }}
-          DATABASE_PART: \${{ matrix.part }}/7
+          DATABASE_PART: \${{ matrix.part }}/10
         run: node --run test:db
 
 `;
