@@ -1,7 +1,8 @@
-// The three tables that a run keeps for itself (RFC 19), and how it speaks to the server.
+// The tables that a run keeps for itself (RFC 19), and how it speaks to the server.
 import type { Connection, Engine, Pool } from "../connect/connect.ts";
 import { type Column, createStatements, type Table } from "../tables/tables.ts";
 import { type Calls, inTransaction } from "../transaction/transaction.ts";
+import { beginForm, formTable } from "./form.ts";
 
 export type Query = Connection["query"];
 
@@ -10,7 +11,7 @@ const types = {
   mariadb: { text: "COLLATE utf8mb4_nopad_bin", moment: "datetime(3)", json: "json" },
 };
 
-/** They belong to the whole database, so they have no `workspace_id`. */
+/** They belong to the whole database, so they have no `workspace_id`. The first one says for which version all others are. */
 export function journalTables(engine: Engine): readonly Table[] {
   const { text, moment, json } = types[engine];
   const column = (name: string, form: Column["form"], type: string, required = true): Column => ({
@@ -24,6 +25,15 @@ export function journalTables(engine: Engine): readonly Table[] {
     keys: [{ name: `${name}_pk`, kind: "pk", columns: primary }],
   });
   return [
+    table(
+      formTable,
+      ["one"],
+      [
+        column("one", "integer", "smallint"),
+        // The highest form for which expanding began, the highest for which it ended, and the lowest that may still use the database.
+        ...["begun", "expanded", "oldest"].map((name) => column(name, "integer", "integer")),
+      ],
+    ),
     table(
       "sys_migration",
       ["migration", "part", "step"],
@@ -66,6 +76,10 @@ export function journalTables(engine: Engine): readonly Table[] {
     ),
   ];
 }
+
+/** Only the one that says for which version a database is. The control database has it too, and no journal. */
+export const formTables = (engine: Engine): readonly Table[] =>
+  journalTables(engine).filter(({ name }) => name === formTable);
 
 /**
  * What an account or a server has set otherwise must not change what a run does: a text that is too long is refused and
@@ -196,13 +210,10 @@ export const isChanging = async (query: Query, engine: Engine): Promise<boolean>
   (await query(changing[engine], [])).count > 0;
 
 /** Makes those that are missing (rule 15). One that another run makes at the same moment counts as made. */
-export async function makeJournal(query: Query, engine: Engine): Promise<void> {
+export async function makeJournal(query: Query, engine: Engine, tables = journalTables(engine)): Promise<void> {
   const isThere = async ({ name }: Table) => (await namesOnServer(query, engine)).has(name);
-  for (const table of journalTables(engine)) {
-    if (await isThere(table)) {
-      continue;
-    }
-    for (const statement of createStatements(engine, [table])) {
+  for (const table of tables) {
+    for (const statement of (await isThere(table)) ? [] : createStatements(engine, [table])) {
       try {
         await query(statement, []);
       } catch (error) {
@@ -211,6 +222,9 @@ export async function makeJournal(query: Query, engine: Engine): Promise<void> {
           throw error;
         }
       }
+    }
+    if (table.name === formTable) {
+      await beginForm(query, engine);
     }
   }
 }

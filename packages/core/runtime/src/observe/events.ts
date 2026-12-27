@@ -148,6 +148,8 @@ export const events = {
   "live.look_failed": { level: "warn" },
   /** The database was changed for a newer release, so the app stops. */
   "app.release_too_old": { level: "error" },
+  /** Nothing in the database says for which version it is, such as after half a restore, so the app stops. */
+  "app.unknown_database": { level: "error" },
   /** The app was switched to many companies while this server was silent, so it stops. */
   "app.list_elsewhere": { level: "error" },
   /** One of several processes ended, and nobody had asked it to. The next one starts in so many seconds. */

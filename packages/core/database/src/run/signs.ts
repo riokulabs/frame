@@ -76,7 +76,10 @@ class Elapsed {
 }
 
 /** Waiting does not help against these. */
-const endsProcess: ReadonlySet<string> = new Set(["migration.release_too_old", "workspace.list_elsewhere"]);
+const endsProcess: ReadonlySet<string> = new Set([
+  ...["migration.release_too_old", "migration.unknown_version"],
+  "workspace.list_elsewhere",
+]);
 
 const codeOf = (error: unknown): string => (error instanceof DatabaseError ? error.code : "system.unexpected");
 

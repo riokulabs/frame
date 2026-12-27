@@ -30,6 +30,7 @@ The message says what is wrong, where, and what to do. A line that begins with `
 | `waiting database.unavailable`  | The database does not run, or its address or password is wrong | Start it. Look at the [settings](./settings.md) that begin with `APP__CORE__DATABASE` |
 | `migration.missing`             | A file in `schema/` has changed                                | [Plan, finish and expand](../data/migrations.md)                                      |
 | `migration.release_too_old`     | The database was made for a newer version of the app           | Start that version                                                                    |
+| `migration.unknown_version`     | Only a part of a backup was brought back                       | Bring back the whole one. In development, make an empty database and expand it        |
 | `app.lock_missing`              | `plugins.lock.json` is not there                               | `npx fw-dev resolve`, and commit the file                                             |
 | `app.lock_mismatch`             | A plugin is not in the version that was agreed to              | Install that version, or `npx fw-dev resolve`                                         |
 | `settings.missing`              | A variable is there on your computer, and not on the server    | Set the one that the message names                                                    |

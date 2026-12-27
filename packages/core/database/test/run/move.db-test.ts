@@ -53,6 +53,19 @@ for (const engine of engines) {
     await askServer(records, "DELETE FROM sys_user");
     assert.deepEqual([await rowsOf(control), await homeOf(control)], [before, home]);
 
+    // A control database that a newer version has contracted keeps the servers of this one away, and they write nothing anywhere.
+    const row = { one: 1, begun: 1, expanded: 1, oldest: 1 };
+    const numbers = (some: readonly object[]) => some.map((fields) => Object.values(fields).map(Number));
+    assert.deepEqual(numbers(await askServer(control, "SELECT * FROM sys_form")), [Object.values(row)]);
+    await askServer(records, "DELETE FROM sys_process");
+    await askServer(control, "UPDATE sys_form SET oldest = 2");
+    const listed = await open(control);
+    const refused = await announce(database, history, idOf(8), undefined, listed);
+    assert.equal(refused?.code, "migration.release_too_old");
+    assert.deepEqual(await askServer(records, "SELECT id FROM sys_process"), []);
+    assert.deepEqual(await many(), ["migration.release_too_old"]);
+    await askServer(control, "UPDATE sys_form SET oldest = 1");
+
     assert.deepEqual(
       [await codeOf(database), await codeOf(database, control)],
       ["workspace.list_elsewhere", undefined],

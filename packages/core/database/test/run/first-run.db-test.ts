@@ -1,11 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Field, Ref } from "@unpublished/schema";
-import { expand } from "../../src/run/run.ts";
+import { formTables } from "../../src/run/journal.ts";
+import { announce, contract, expand, fits, listFits } from "../../src/run/run.ts";
+import { createStatements, quoted } from "../../src/tables/tables.ts";
 import { app, csat } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
+import { answer, as } from "../support/contracting.ts";
 import { emptyDatabase, engines, onceOf } from "../support/empty-database.ts";
-import { expected, historyOf, journalOn as lines, namesOf, outcomeOf, type Plan } from "../support/history.ts";
+import {
+  expected,
+  historyOf,
+  letLeaseEnd,
+  journalOn as lines,
+  namesOf,
+  outcomeOf,
+  type Plan,
+} from "../support/history.ts";
+import { mortal } from "../support/mortal.ts";
+import { idOf } from "../support/tables.ts";
 import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
 
 const once = onceOf(test);
@@ -76,5 +89,79 @@ for (const engine of engines) {
     const history = await historyOf(t, ...plans);
     assert.deepEqual(await outcomeOf(expand({ database, history })), ["migration.changed"]);
     assert.deepEqual(await look(), before);
+  });
+
+  test(`${engine}: S-076.3 a database that this version does not understand is refused by all, and stays as it is`, async (t) => {
+    const database = await emptyDatabase(t, engine);
+    const history = await historyOf(t, [[team], {}]);
+    const [name = ""] = namesOf(history);
+    const run = { database, history };
+    const form = async () =>
+      (await askServer(database, "SELECT begun, expanded, oldest FROM sys_form")).map((row) =>
+        Object.values(row).map(Number),
+      );
+    /** What a server hears that starts, and then `expand` and `contract`. */
+    const heard = async () => {
+      const server = await as(
+        database,
+        async (one) => (await announce(one, history, idOf(1))) ?? (await fits(one, history)),
+      );
+      return [server?.code ?? "fits", ...(await outcomeOf(contract(run))), ...(await outcomeOf(expand(run)))];
+    };
+    const set = (values: string) => askServer(database, `UPDATE sys_form SET ${values}`);
+
+    assert.equal(await answer(database, history), "migration.not_applied", "an empty database");
+    const [make = ""] = createStatements(engine, formTables(engine));
+    await askServer(database, make);
+    assert.equal(await answer(database, history), "migration.not_applied", "a first run was killed before the row");
+    assert.deepEqual(await outcomeOf(expand(run)), [name]);
+    assert.deepEqual(await form(), [[1, 1, 1]]);
+    assert.deepEqual(await heard(), ["fits"]);
+    await askServer(database, "DELETE FROM sys_process");
+
+    const old = "migration.release_too_old";
+    const strange = "migration.unknown_version";
+    const cases: readonly (readonly [is: string, change: () => Promise<unknown>, heard: readonly string[]])[] = [
+      ["contracted for a newer version", () => set("begun = 2, expanded = 2, oldest = 2"), [old, old, old]],
+      ["expanded for a newer version", () => set("oldest = 1"), ["fits", old, old]],
+      ["without the row", () => askServer(database, "DELETE FROM sys_form"), [strange, strange, strange]],
+      ["half a restore", () => askServer(database, "DROP TABLE sys_form"), [strange, strange, strange]],
+    ];
+    for (const [is, change, expects] of cases) {
+      await change();
+      const look = async () => [await tablesOnServer(database), await lines(database)];
+      const before = await look();
+      assert.deepEqual(await heard(), expects, is);
+      assert.deepEqual(await look(), before, is);
+      // Whoever only wants a new key for tokens asks this, and nothing else.
+      const list = await as(database, (one) => listFits(one, undefined));
+      assert.equal(list?.code ?? "fits", expects[0], is);
+      const wrote = await askServer(database, "SELECT id FROM sys_process");
+      assert.equal(wrote.length, expects[0] === "fits" ? 1 : 0, is);
+      await askServer(database, "DELETE FROM sys_process");
+    }
+  });
+
+  test(`${engine}: S-076.3 a first run that is killed is never taken for half a restore, and goes on`, async (t) => {
+    const database = await emptyDatabase(t, engine);
+    const history = await historyOf(t, [[team], {}]);
+    for (const [at, when] of [
+      ["sys_form", "after"],
+      ["sys_directory", "before"],
+      ["sys_workspace", "after"],
+      ["team", "after"],
+    ] as const) {
+      const { options } = await mortal(t, database, { at: `TABLE ${quoted(engine, at)}`, when });
+      await assert.rejects(expand({ database: options, history }), { code: "database.unavailable" }, at);
+      assert.equal(await answer(database, history), "migration.not_applied", at);
+      const rows = await askServer(database, "SELECT 1 FROM sys_form");
+      assert.equal(rows.length, at === "sys_form" ? 0 : 1, at);
+      if (at !== "sys_form") {
+        await askServer(database, letLeaseEnd);
+      }
+    }
+    assert.deepEqual(await outcomeOf(expand({ database, history })), namesOf(history));
+    assert.equal(await answer(database, history), "fits");
+    assert.deepEqual(await tablesOnServer(database), await expected(t, engine, [team]));
   });
 }
