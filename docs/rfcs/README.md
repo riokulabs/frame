@@ -81,6 +81,7 @@ Each page says what holds now. When a rule changed, and why, is in the pull requ
 | [RFC 74](./0074-what-a-read-promises.md): What a read promises                                                            | How old can an answer be, and how does code ask for a new one?                          |
 | [RFC 75](./0075-when-our-own-tables-change.md): When our own tables change                                                | How does a database get from one version of the framework to the next?                  |
 | [RFC 76](./0076-records-changed-by-code.md): A migration changes records by code                                          | How do old records get the shape that a new release needs?                              |
+| [RFC 78](./0078-plugins-for-collections-that-the-app-names.md): Plugins for collections that the app names                | How does a plugin work for collections that its author has never seen?                  |
 | [RFC 79](./0079-what-the-asker-may-do-and-data-for-another-plugin.md): What the asker may do, and data for another plugin | How does a plugin show and save only what a person may see and do?                      |
 
 ## The example app
