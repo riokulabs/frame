@@ -1,4 +1,4 @@
-// Follows site/getting-started.md from top to bottom, as a reader does, on each server.
+// Follows site/getting-started.md and then site/sign-in-with-curl.md from top to bottom, as a reader does, on each server.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -10,7 +10,7 @@ const command = join(import.meta.dirname, "../packages/core/cli/dist/command.js"
 
 test(`${engine}: Getting started does what it says`, { timeout: 120_000 }, async (t) => {
   const app = await createApp(t, engine);
-  const blocks = await blocksOf("getting-started.md");
+  const blocks = [...(await blocksOf("getting-started.md")), ...(await blocksOf("sign-in-with-curl.md"))];
   const start = blocks.findIndex(({ content }) => content.startsWith("npx fw-dev resolve"));
   assert.notEqual(start, -1);
   await does(app, "npx fw-dev resolve");

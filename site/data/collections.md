@@ -101,7 +101,7 @@ These fields are there in every record, and their names are taken: `id`, `versio
 | `state`         | the name of a state                                       | See [States](./states.md)                  | no       |
 
 - **Take `number` for the number of a ticket or a customer.** Nobody can enter or change it. Each company counts by itself, and it works only in a new collection.
-- **Take `datetime` for what has happened,** and `zonedDatetime` for what is planned: an appointment at 8 in Berlin stays at 8, also if the clocks change. You can sort by it, but not ask for those "after now": for that, save the moment in a `datetime` beside it.
+- **Take `datetime` for each moment that you want to find or list,** also one that is planned, and a `string` beside it for the zone, such as `"Europe/Berlin"`. A `zonedDatetime` keeps both in one value, but you can only sort by it, and ask whether it is empty.
 - **Take `decimal` or `money` for what you add up,** never `float`.
 - **`string` counts characters, and `text` bytes.** Both can have line breaks.
 

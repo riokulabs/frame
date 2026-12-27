@@ -13,16 +13,17 @@ Rioku Frame is young. Everything on the other pages works today, and this page h
 
 ## Routes
 
-| Not there                                       | What you can do today                                                                           |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| CORS: a web page on another address             | Put the page and the app behind one proxy, so that both have one address                        |
-| The ID of whoever calls, in a route for members | `createdBy` of what they make, and a [condition in a role](./people/roles.md#only-some-records) |
-| Uploads and forms                               | Send JSON. Keep a file in a storage of your own, and its address in a `string` field            |
-| Compressed answers                              | Let the proxy in front compress them                                                            |
-| WebSockets                                      | [Live updates](./core/routes.md#live-updates), which go from the app to the page                |
-| OpenAPI, and a client made from it              | Write the types of the answers by hand                                                          |
-| API versions                                    | Write the version into the address: `"GET /v2/invoices"`                                        |
-| GraphQL, gRPC, MCP                              | Nothing. HTTP with JSON is the only protocol                                                    |
+| Not there                                       | What you can do today                                                                                    |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Saving in a route for everybody                 | A contact form or an order needs an account: a route with `from: "anyone"` only reads, and starts no job |
+| CORS: a web page on another address             | Put the page and the app behind one proxy, so that both have one address                                 |
+| The ID of whoever calls, in a route for members | `createdBy` of what they make, and a [condition in a role](./people/roles.md#only-some-records)          |
+| Uploads and forms                               | Send JSON. Keep a file in a storage of your own, and its address in a `string` field                     |
+| Compressed answers                              | Let the proxy in front compress them                                                                     |
+| WebSockets                                      | [Live updates](./core/routes.md#live-updates), which go from the app to the page                         |
+| OpenAPI, and a client made from it              | Write the types of the answers by hand                                                                   |
+| API versions                                    | Write the version into the address: `"GET /v2/invoices"`                                                 |
+| GraphQL, gRPC, MCP                              | Nothing. HTTP with JSON is the only protocol                                                             |
 
 ## Data
 
