@@ -13,7 +13,7 @@ it where she works on the ticket, and find all tickets that have it. It should f
 
 S-021.5 and S-021.6 say what a plugin may add, and how much. S-025.3 says that nobody has a right to it before a role names it. This spec says what happens then.
 
-Other plugins cannot know the names of my collections: one that notes when somebody has checked a page works for whatever I want checked. There, I name them (S-073.4). In the examples, `review` adds the field `review_checked_at` to the
+Other plugins cannot know the names of my collections: one that notes when somebody has checked a page works for whatever I want checked. There, I name them (S-073.4). In the examples, `review` adds the field `review_checkedAt` to the
 collections that I name, and forgets its value when a text changes that I name too.
 
 ## Stories
@@ -69,11 +69,11 @@ As an app developer, I can name the collections or fields for which a plugin wor
 Acceptance criteria:
 
 - Given I name `page` and write down each thing that `review` does there, when I migrate and start the app, then pages have the field, and every other collection is as before. The things are: read, create, change, delete, listen to events, join in when
-  a field changes, and add fields
+  a field changes, and add fields. To read and change the fields that it added itself belongs to adding them
 - Given I have said nothing for `review`, or for one of several things that it works on, when the app is checked or started, then it fails with `plugin.names_missing`. The error says what it is for, what `review` would do there, and shows the lines to write. If it reads whole
   records, the error says that this means every field, also prices and what is personal
 - Given `review` wants to do something that I did not write down, when the app is checked or started, then it fails with `access.needs_yes`, which names the plugin and this thing. That holds for a new version too, also after I have locked the app again (S-013)
-- Given `review` read and changed only its own field in my pages, when a new version reads or changes whole pages, then the app does not start until I have locked it again, and the difference names the plugin and what is new (S-013): for me, this is something else, although both are called "read" or "change"
+- Given I wrote down only that `review` adds fields, when it runs, then it can read and change the field that it added, and nothing else of my pages. When a new version wants to read or change what I or my people wrote there, then that is another thing, and the app fails with `access.needs_yes` until I have written it down, also after I have locked it again
 - Given I wrote down something that `review` does not want, when I check, then a warning says so
 - Given I name a collection that does not exist, when I check, then it fails with `schema.unknown_collection`. Given one of `review` itself, one of the core, a global one, or a field of a type that it does not take, then with `plugin.cannot_work_on`. Given the same name twice, or
   something that `review` does not know, then with `app.invalid_config`. A closed collection stays closed (S-021.5). Each error names the plugin and my line
