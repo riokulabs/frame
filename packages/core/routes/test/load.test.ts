@@ -23,10 +23,12 @@ test("a list with a wrong entry stops the start, and each problem names the rout
   const wrong: readonly [list: unknown, ...messages: string[]][] = [
     [[{ name: "project" }], "load[0] is nothing that load gave."],
     [[project, project], "load[1] has the name project, which the code of the route has already."],
-    ...["who", "data", "params", "query", "body", "use", "run", "reply"].map((name): [unknown, string] => [
-      [load(name, { get: handle })],
-      `load[0] has the name ${name}, which the code of the route has already.`,
-    ]),
+    ...["who", "data", "params", "query", "body", "use", "log", "measure", "run", "reply"].map(
+      (name): [unknown, string] => [
+        [load(name, { get: handle })],
+        `load[0] has the name ${name}, which the code of the route has already.`,
+      ],
+    ),
     [[load("two words", { get: handle })], "load[0].name is no name for a value."],
     [[load("line", { params: ["line"], get: handle })], "load[0] needs line, which is no part of the address."],
     [project, "load has a wrong form."],

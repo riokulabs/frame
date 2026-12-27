@@ -233,7 +233,8 @@ const withJob = {
   "jobs/remind.ts": `import { job, route } from "@unpublished/sdk";
     export const remind = job("ticket.remind", { run: async () => { console.log("reminded"); } });
     export const begin = route("POST /remind", {
-      writes: [], action: "ticket.begin", handle: async ({ later }) => { await later(remind, {}); return []; } });`,
+      writes: [], action: "ticket.begin", handle: async ({ later, measure }) => {
+        await measure("planning", () => later(remind, {})); return []; } });`,
 };
 
 /** It sends back the key that it got, as some tools do. */
@@ -282,7 +283,7 @@ test("(S) S-057.3 the numbers of an app arrive exactly, without its key, a compa
     "ticket.begin ok": 1,
   });
   assert.deepEqual(counts("fw.job.duration"), { "ticket.remind done": 1 });
-  assert.deepEqual(counts("fw.measure.duration"), { "other ok": 1 });
+  assert.deepEqual(counts("fw.measure.duration"), { "other ok": 1, "planning ok": 1 });
   const requests = named("http.server.request.duration");
   const statuses = requests.map(({ labels, count }) => [labels["http.response.status_code"], count]);
   assert.deepEqual(statuses.toSorted(), [
