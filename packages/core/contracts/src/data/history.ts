@@ -20,6 +20,14 @@ export interface HistoryField {
   /** Both are absent if the values are not kept any more. A link to a record that is hidden or gone is unavailable. */
   readonly old?: Json | Unavailable;
   readonly new?: Json | Unavailable;
+  /**
+   * In place of `old` and `new`, a field with several links has the IDs that came and those that went. Both hold only
+   * records that whoever asks may read today.
+   */
+  readonly added?: readonly string[];
+  readonly removed?: readonly string[];
+  /** There were other links in this change, to records that are hidden or gone. It never says how many. */
+  readonly unavailable?: true;
 }
 
 /** One change of the record. Later versions can add more to it, so pass over what you do not know. */
@@ -46,7 +54,10 @@ export interface HistoryEntry {
 export interface HistoryPage {
   /** The newest first. */
   readonly entries: readonly HistoryEntry[];
-  /** With `next` as `before`, the next call goes on. It can happen that a page is empty and there is more. */
+  /**
+   * With `next` as `before`, the next call goes on. It can happen that a page is empty and there is more. One page gives at
+   * most 10,000 IDs in `added` and `removed`, so it can also have fewer entries than `limit`.
+   */
   readonly more: boolean;
   readonly next?: number;
 }

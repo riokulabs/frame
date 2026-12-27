@@ -64,6 +64,8 @@ Fix: Take the change back, or accept it with "api accept --allow-breaking".
 
 ## Rules
 
+The name of a relation from the other side is a short one by [RFC 71](./0071-forms-in-code.md) rule 17, such as `lines`.
+
 ### Addresses
 
 1. The address of the edge is `/api/v1`. The number is that of these rules, not of the app (CON-06).
