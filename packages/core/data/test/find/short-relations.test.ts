@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { empty, none, not, oneOf, type RecordValues, some } from "@unpublished/contracts";
-import { idOf, member, withoutServer } from "../save/support/desk.ts";
+import { whereOf } from "../../src/find/where-of-values.ts";
+import { idOf, member, model, withoutServer } from "../save/support/desk.ts";
 
 const dataFor = (role: string) => withoutServer({ bearers: [member(role)] }).data;
 const read = dataFor("tasker");
@@ -64,6 +65,19 @@ test("each word is refused where it cannot stand, and the message says where it 
   // A field that is not there is named by its place, as for a question in the long form.
   await assert.rejects(read("task").count({ "customer.nobody": "a" }), { code: "input.invalid" });
   await assert.rejects(read("task").count({ "nobody.name": "a" }), { code: "input.invalid" });
+});
+
+test("a path to a field is asked as it stands, also if a relation from the other side had that name before", () => {
+  const parent = model.collections.find(({ name }) => name === "task")?.fields.find(({ name }) => name === "parent");
+  assert.ok(parent);
+  const collections = model.collections.map((one) =>
+    one.name === "customer" ? { ...one, fields: [...one.fields, { ...parent, name: "task" }] } : one,
+  );
+  const asked = (value: unknown) => whereOf({ ...model, collections }, "customer", { "task.customer": value });
+  const isCustomer = { relation: "task", some: { field: "customer", op: "eq", value: idOf(1) } };
+  assert.deepEqual(asked(idOf(1)), { and: [isCustomer] });
+  assert.deepEqual(asked(not(idOf(1))), { and: [{ not: isCustomer }] });
+  assert.throws(() => asked(some()), says('task.customer: Expected: "tasks"'));
 });
 
 test("a path goes over two relations at most, also inside of `some`", async () => {

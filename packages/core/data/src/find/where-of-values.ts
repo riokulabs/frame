@@ -73,7 +73,9 @@ function conditionsAt(around: Around, key: string, value: unknown): object[] {
     const wanted = asked.given.length === 0 ? { and: [] } : whereIn(inside, values);
     return [{ relation: key, [asked.quantifier]: wanted }];
   }
-  const short = shortNameFor(relations, key);
+  // `contact.customer` can be the customer of a contact, and also the long name of the contacts of a customer.
+  const place = placeOf(around, key);
+  const short = asked === undefined && place.type !== undefined ? undefined : shortNameFor(relations, key);
   if (short !== undefined) {
     throw new TypeError(`${key}: ${short}`);
   }
@@ -82,7 +84,6 @@ function conditionsAt(around: Around, key: string, value: unknown): object[] {
     const there = own.length === 0 ? "No relation leads here from another collection" : `These do: ${own.join(", ")}`;
     throw new TypeError(`${key}: ${asked.quantifier} stands at a relation from the other side. ${there}.`);
   }
-  const place = placeOf(around, key);
   return conditionsOf(key, value, place);
 }
 
