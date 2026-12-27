@@ -12,7 +12,9 @@ test("the parts that CI runs have each file that needs a database, and each once
   assert.ok(files.length > 0);
   const workflow = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
   const [, list = "", count] =
-    /^ {8}part: \[([\d, ]+)\]\n[\s\S]+^ {10}DATABASE_PART: \$\{\{ matrix\.part \}\}\/(\d)$/mu.exec(workflow) ?? [];
+    /^ {2}databases:\n[\s\S]+?^ {8}part: \[([\d, ]+)\]\n[\s\S]+^ {10}DATABASE_PART: \$\{\{ matrix\.part \}\}\/(\d)$/mu.exec(
+      workflow,
+    ) ?? [];
   const parts = list.split(", ").map((number) => filesOf(files, `${number}/${count}`));
   assert.deepEqual(parts.flat().sort(), files.toSorted());
 });
