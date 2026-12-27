@@ -35,6 +35,11 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 
 - [Jobs](./core/jobs.md): start, retry, change data, test, and find what failed
 
+## Examples
+
+- [Invoicing](./examples/invoicing.md): from the work on a project to an invoice that is paid, file by file
+- [Tent rental](./examples/tent-rental.md): give each thing out once, without code
+
 ## Reference
 
 - SDK: [`job`](./reference/sdk/job.md)
