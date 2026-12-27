@@ -221,9 +221,10 @@ class Reading {
     const op = operators.find((one) => one === given.get("op"));
     if (op === undefined) {
       if (compared.several) {
-        const { name } = compared;
-        const instead = around.nested > 0 ? "" : ` with { "relation": ${shownValue(name)}, "some": \u2026 } about "id"`;
-        const message = `Expected: "isEmpty". Several records can stand here, so ask for one of them${instead}.`;
+        const instead = this.#isFilter
+          ? `{ "relation": \u2026, "some": { "field": "id", "op": "eq", "value": \u2026 } }`
+          : "`some`, `every` or `none`, with a condition about each";
+        const message = `Expected: "isEmpty". Several records can stand here. To ask about them, write ${instead}.`;
         return this.#refuse(placeIn(place, "op"), message);
       }
       const hint = this.#isFilter ? ` ${opposite}` : "";

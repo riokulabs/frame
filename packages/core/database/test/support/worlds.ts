@@ -203,10 +203,11 @@ export async function fill(engine: Engine, pool: Pool, worlds: Readonly<Record<s
           const text = row.values.fld_name;
           const folded = { name: typeof text === "string" ? smallOf(text) : null };
           await run(build.insertInto(foldsOf(name)).values({ workspace_id: workspace, id: row.id, ...folded }));
-          for (const { id: target } of row.watchers) {
-            await run(build.insertInto(linkTable).values({ workspace_id: workspace, record: row.id, target }));
-          }
         }
+      }
+      const watched = world.ticket.flatMap((row) => row.watchers.map(({ id }) => ({ record: row.id, target: id })));
+      if (watched.length > 0) {
+        await run(build.insertInto(linkTable).values(watched.map((link) => ({ workspace_id: workspace, ...link }))));
       }
     });
   }

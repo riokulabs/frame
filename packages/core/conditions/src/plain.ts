@@ -100,15 +100,22 @@ function turned(setting: Setting, condition: CheckedCondition, isNot: boolean, q
       ? linked(setting, condition, condition.relation.to, isNot, question)
       : pointing(setting, condition, isNot, question);
   }
-  if (condition.several && condition.collection !== undefined && "id" in condition.field) {
-    const { field, collection } = condition;
-    const links = { relation: { to: field }, collection, several: true } as const;
-    const counted = setting.shown(collection);
-    return isNot ? { ...links, some: counted } : { ...links, none: counted };
+  if (condition.several) {
+    return withoutLinks(setting, condition, isNot);
   }
   return setting.kind === "access"
     ? comparedForAccess(condition, isNot, question)
     : comparedForFilter(setting, condition, isNot, question);
+}
+
+/** Whether a field with several links has none that counts. That is never unknown. */
+function withoutLinks(setting: Setting, { field, collection }: CheckedComparison, isNot: boolean): Plain {
+  if (collection === undefined || !("id" in field)) {
+    throw new TypeError("Nobody said where the links of this field lead.");
+  }
+  const links = { relation: { to: field }, collection, several: true } as const;
+  const counted = setting.shown(collection);
+  return isNot ? { ...links, some: counted } : { ...links, none: counted };
 }
 
 function comparisonOf({ collection: _, isAmount: __, op, ...comparison }: CheckedComparison, isNot: boolean) {

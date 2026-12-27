@@ -87,6 +87,21 @@ interface Making {
   readonly params: Params;
 }
 
+/** A relation of the collection in either direction, and what is asked of the records behind it. */
+function relationFrom({ pick }: Making, name: Name) {
+  const back = names.filter((other) => (links[other] as readonly Name[]).includes(name));
+  const [other, isTo, field = isTo ? other : name] = pick<readonly [Name, boolean, "watchers"?]>([
+    ...links[name].map((link) => [link, true] as const),
+    ...back.map((one) => [one, false] as const),
+    ...(name === "ticket" ? [["customer", true, "watchers"] as const] : []),
+    ...(name === "customer" ? [["ticket", false, "watchers"] as const] : []),
+  ]);
+  const isSeveral = field === "watchers";
+  const relation: Way = isTo ? { to: fld(field) } : { from: { collection: col(other), field: fld(field) } };
+  const word = isTo && !isSeveral ? "some" : pick(["some", "every", "none"]);
+  return { other, word, way: { relation, collection: col(other), ...(isSeveral && { several: true }) } };
+}
+
 function conditionFrom(making: Making, name: Name, levels: number, depth: number): CheckedCondition {
   const { pick } = making;
   const relations = depth === 0 ? [] : ["relation", "relation", "relation"];
@@ -95,18 +110,8 @@ function conditionFrom(making: Making, name: Name, levels: number, depth: number
     return comparisonFrom(making, name);
   }
   if (what === "relation") {
-    const back = names.filter((other) => (links[other] as readonly Name[]).includes(name));
-    const [other, isTo, field = isTo ? other : name] = pick<readonly [Name, boolean, "watchers"?]>([
-      ...links[name].map((link) => [link, true] as const),
-      ...back.map((one) => [one, false] as const),
-      ...(name === "ticket" ? [["customer", true, "watchers"] as const] : []),
-      ...(name === "customer" ? [["ticket", false, "watchers"] as const] : []),
-    ]);
-    const isSeveral = field === "watchers";
-    const relation: Way = isTo ? { to: fld(field) } : { from: { collection: col(other), field: fld(field) } };
-    const word = isTo && !isSeveral ? "some" : pick(["some", "every", "none"]);
+    const { other, way, word } = relationFrom(making, name);
     const inner = conditionFrom(making, other, levels - 1, depth - 1);
-    const way = { relation, collection: col(other), ...(isSeveral && { several: true }) };
     return { ...way, [word]: inner } as unknown as CheckedCondition;
   }
   const part = () => conditionFrom(making, name, levels - 1, depth);
