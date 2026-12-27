@@ -1,9 +1,14 @@
 // Reads the list of the sender: how each request ended, and which attempts a killed server explains.
-import type { EndedEntry, SentEntry, ServerEntry, TrialLists } from "../support/lists.ts";
+import type { EndedEntry, SentEntry, ServerEntry, StoredState, TrialLists } from "../support/lists.ts";
 
 /** Whoever sent a request may repeat it for this long. */
 const longestRequest = 60_000;
 const slowestAttempt = 5000;
+/** From the kill of a server until it is ready again. */
+const longestStart = 60_000;
+const shortestPause = 1000;
+/** How far the clock of an app may be from the one of this computer. It works out the time from that of the database. */
+const clockDifference = 500;
 
 export interface Kill {
   readonly server: string;
@@ -37,6 +42,16 @@ export function killsIn(servers: readonly ServerEntry[]): readonly Kill[] {
       return { server, at, readyAt: ready?.at ?? Number.POSITIVE_INFINITY };
     });
 }
+
+/** A server that cannot start again would explain every failure from there on. */
+export const serversThatStayedAway = (servers: readonly ServerEntry[]) =>
+  killsIn(servers)
+    .filter(({ at, readyAt }) => readyAt - at > longestStart)
+    .map(({ server, at, readyAt }) =>
+      readyAt === Number.POSITIVE_INFINITY
+        ? `server ${server}, killed at ${at}, never was ready again`
+        : `server ${server}, killed at ${at}, was ready only after ${readyAt - at} ms`,
+    );
 
 export function requestsIn({ requests, servers }: TrialLists): readonly TrialRequest[] {
   const kills = killsIn(servers);
@@ -110,25 +125,34 @@ export function requestsWithoutEnd(requests: readonly TrialRequest[]): string[] 
 /** What failed or took too long at a server that lived the whole time. */
 export function failuresOfLivingServers(requests: readonly TrialRequest[]): string[] {
   return requests.flatMap(({ id, kind, expectsRefusal, attempts }) =>
-    attempts.flatMap(({ sent, ended, isExplained }) => {
-      if (ended === undefined || isExplained) {
-        return [];
-      }
-      const what = `${kind} ${id}, attempt ${sent.attempt} at server ${ended.server}`;
-      if (ended.status === undefined) {
-        return [`${what}: no answer`];
-      }
-      if (ended.status >= 400 && !expectsRefusal) {
-        return [`${what}: ${ended.status} ${ended.code ?? ""}`.trim()];
-      }
-      const took = ended.at - sent.at;
-      return took > slowestAttempt ? [`${what}: ${took} ms`] : [];
+    attempts.flatMap((attempt, index) => {
+      const { sent, ended, isExplained } = attempt;
+      // The database may hold the change of a killed server for a while, so another one cannot say yet what became of it.
+      const isWaiting = noOutcome.has(ended?.code ?? "") && attempts.slice(0, index).some((one) => one.isExplained);
+      const failure = isExplained || isWaiting ? undefined : failureOf(attempt, expectsRefusal);
+      return failure === undefined
+        ? []
+        : [`${kind} ${id}, attempt ${sent.attempt} at server ${ended?.server}: ${failure}`];
     }),
   );
 }
 
+function failureOf({ sent, ended }: Attempt, expectsRefusal = false): string | undefined {
+  if (ended === undefined) {
+    return undefined; // Whether each request has an end is a question of its own.
+  }
+  if (ended.status === undefined) {
+    return "no answer";
+  }
+  if (ended.status >= 400 && !expectsRefusal) {
+    return `${ended.status} ${ended.code ?? ""}`.trim();
+  }
+  const took = ended.at - sent.at;
+  return took > slowestAttempt ? `${took} ms` : undefined;
+}
+
 /** Mistakes of the trial itself. With one of these, the other rows prove nothing. */
-export function mistakesInLists({ requests }: TrialLists, read: readonly TrialRequest[]): string[] {
+export function mistakesInLists({ requests, stored }: TrialLists, read: readonly TrialRequest[]): string[] {
   const sent = new Set<string>();
   const ended = new Set<string>();
   const wrong: string[] = [];
@@ -139,17 +163,17 @@ export function mistakesInLists({ requests }: TrialLists, read: readonly TrialRe
     }
     known.add(attemptKey(entry));
   }
-  return [...wrong, ...attemptsOutOfOrder(read), ...changesAtOnce(read)];
+  return [...wrong, ...attemptsOutOfOrder(read), ...changesAtOnce(read), ...changesOfNobody(stored, read)];
 }
 
 const attemptsOutOfOrder = (requests: readonly TrialRequest[]) =>
   requests.flatMap(({ id, attempts }) =>
     attempts.flatMap(({ sent }, index) => {
       const before = attempts[index - 1];
-      const isInOrder =
-        sent.attempt === index + 1 &&
-        (before === undefined || (before.ended?.at ?? Number.POSITIVE_INFINITY) <= sent.at);
-      return isInOrder ? [] : [`${id}, attempt ${sent.attempt}: sent before the one before it had ended`];
+      const endedAt = before === undefined ? 0 : (before.ended?.at ?? Number.POSITIVE_INFINITY);
+      const pause = before !== undefined && before.ended?.status === undefined ? shortestPause : 0;
+      const isInOrder = sent.attempt === index + 1 && endedAt + pause <= sent.at;
+      return isInOrder ? [] : [`${id}, attempt ${sent.attempt}: sent too soon after the one before it`];
     }),
   );
 
@@ -164,3 +188,36 @@ function changesAtOnce(requests: readonly TrialRequest[]): string[] {
     }),
   );
 }
+
+export interface BrokenRequest {
+  readonly id: string;
+  /** Which of its attempts has saved the change. Undefined: neither, by the times. */
+  readonly saved: "the broken one" | "a later one" | undefined;
+}
+
+/** Requests that a killed server has broken off, and that were confirmed later. */
+export function brokenRequests({ history }: StoredState, requests: readonly TrialRequest[]): readonly BrokenRequest[] {
+  const savedAt = new Map(history.map(({ record, version, at }) => [`${record} ${version}`, at]));
+  return requests.flatMap((one) => {
+    const index = one.attempts.findIndex(({ ended, isExplained }) => isExplained && ended?.status === undefined);
+    const [endedAt, next] = [one.attempts[index]?.ended?.at, one.attempts[index + 1]?.sent.at];
+    const at = savedAt.get(savedVersionOf(one));
+    if (one.outcome !== "confirmed" || endedAt === undefined || next === undefined || at === undefined) {
+      return [];
+    }
+    const isLater = at >= next - clockDifference;
+    return [{ id: one.id, saved: at <= endedAt ? "the broken one" : isLater ? "a later one" : undefined }];
+  });
+}
+
+/** The entry of the history that a confirmed request has made. Nothing has this name for one that changes no record itself. */
+export function savedVersionOf({ kind, about, last }: Pick<TrialRequest, "kind" | "about" | "last">): string {
+  const steps: Partial<Record<TrialRequest["kind"], number>> = { "invoice.send": 2, "invoice.pay": 3 };
+  const version = steps[kind] ?? (kind === "customer.change" ? last?.record?.version : 1);
+  return `${steps[kind] === undefined ? last?.record?.id : about} ${version}`;
+}
+
+const changesOfNobody = (stored: StoredState, requests: readonly TrialRequest[]) =>
+  brokenRequests(stored, requests)
+    .filter(({ saved }) => saved === undefined)
+    .map(({ id }) => `${id} was saved after its broken attempt and before the next one`);

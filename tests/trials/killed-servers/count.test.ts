@@ -79,21 +79,21 @@ function goodTrial(): Lists {
       // Saved, and then the server was killed before it could answer.
       sent("r8", 1, 4990, "customer.change", "c1"),
       ended("r8", 1, 5001, "one", {}),
-      sent("r8", 2, 5100, "customer.change", "c1"),
-      ended("r8", 2, 5110, "two", { status: 200, record: { id: "c1", version: 3 } }),
+      sent("r8", 2, 6100, "customer.change", "c1"),
+      ended("r8", 2, 6110, "two", { status: 200, record: { id: "c1", version: 3 } }),
       // Not saved, and then sent again with the ID that the sender has chosen.
       sent("r9", 1, 4995, "customer.create", "c2"),
       ended("r9", 1, 5002, "one", {}),
-      sent("r9", 2, 5120, "customer.create", "c2"),
-      ended("r9", 2, 5130, "two", { status: 201, record: { id: "c2", version: 1 } }),
-      sent("r10", 1, 5200, "customer.read", "c1"),
-      ended("r10", 1, 5210, "three", { status: 200, record: { id: "c1", version: 3 } }),
-      { ...sent("r11", 1, 5220, "customer.create"), expectsRefusal: true },
-      ended("r11", 1, 5230, "three", { status: 422, code: "input.invalid" }),
+      sent("r9", 2, 6120, "customer.create", "c2"),
+      ended("r9", 2, 6130, "two", { status: 201, record: { id: "c2", version: 1 } }),
+      sent("r10", 1, 6200, "customer.read", "c1"),
+      ended("r10", 1, 6210, "three", { status: 200, record: { id: "c1", version: 3 } }),
+      { ...sent("r11", 1, 6220, "customer.create"), expectsRefusal: true },
+      ended("r11", 1, 6230, "three", { status: 422, code: "input.invalid" }),
     ],
     letters: [
-      { at: 4900, job: "j1", invoice: "i1" },
-      { at: 64_000, job: "j1", invoice: "i1" },
+      { at: 4900, server: "one", job: "j1", invoice: "i1" },
+      { at: 64_000, server: "two", job: "j1", invoice: "i1" },
     ],
     servers: [
       { event: "job started", at: 4950, server: "one", job: "j2", project: "p2" },
@@ -119,7 +119,7 @@ function goodTrial(): Lists {
         { record: "c1", version: 1, at: 1005 },
         { record: "c1", version: 2, at: 1165 },
         { record: "c1", version: 3, at: 4999 },
-        { record: "c2", version: 1, at: 5125 },
+        { record: "c2", version: 1, at: 6125 },
         { record: "p1", version: 1, at: 1025 },
         { record: "p2", version: 1, at: 1045 },
         { record: "i1", version: 1, at: 1065 },
@@ -158,6 +158,35 @@ test("a trial in which nothing was lost has passed, and says what was hit", () =
     rows.filter(({ checked, wrong }) => checked === 0 || wrong > 0),
     [],
   );
+});
+
+test("what a killed server explains is no fault: another one that cannot answer yet, and a job that it takes back", () => {
+  const lists = goodTrial();
+  const { requests, servers } = lists;
+  requests.splice(
+    requests.indexOf(entryWith(requests, { event: "sent", request: "r8", attempt: 2 })),
+    2,
+    sent("r8", 2, 6100, "customer.change", "c1"),
+    ended("r8", 2, 6102, "two", { status: 409, code: "request.in_progress" }),
+    sent("r8", 3, 6105, "customer.change", "c1"),
+    ended("r8", 3, 6110, "two", { status: 200, record: { id: "c1", version: 3 } }),
+  );
+  servers.push({ event: "error", at: 64_000, server: "two", code: "job.worker_lost" });
+  assert.equal(countTrial(lists, lowest).result, "passed");
+  // Without the kill before it, the same answer is one.
+  requests.push(
+    sent("r14", 1, 7000, "customer.read", "c2"),
+    ended("r14", 1, 7001, "two", { status: 409, code: "request.in_progress" }),
+    sent("r14", 2, 7100, "customer.read", "c2"),
+    ended("r14", 2, 7101, "two", { status: 200, record: { id: "c2", version: 1 } }),
+  );
+  assert.deepEqual(wrongRows(lists), ["only the killed server fails"]);
+});
+
+test("the clock of the app may be a little behind, and a change of the second attempt still is no lost answer", () => {
+  const lists = goodTrial();
+  entryWith(lists.stored.history, { record: "c2" }).at = 6095;
+  assert.deepEqual(countTrial(lists, lowest).hits, lowest);
 });
 
 test("each thing that went wrong is found by the row that is meant for it", () => {
@@ -201,13 +230,13 @@ test("each thing that went wrong is found by the row that is meant for it", () =
           record: { id: "c2", version: 1 },
         });
       },
-      ["every request has an end", "each new record is there once"],
+      ["every request has an end", "each new record is there once", "each answer is about the right record"],
     ],
     "a repeated request that gets another record": [
       ({ requests }) => {
         endOf(requests, "r9", 2).record = { id: "c1", version: 1 };
       },
-      ["a repeated request gets the first answer", "each new record is there once"],
+      ["each answer is about the right record", "each new record is there once"],
     ],
     "a repeated request that gets another status": [
       ({ requests }) => {
@@ -233,7 +262,7 @@ test("each thing that went wrong is found by the row that is meant for it", () =
     "a record of a refused request": [
       ({ stored }) => {
         stored.customers.push({ id: "c3", version: 1, name: "r11" });
-        stored.history.push({ record: "c3", version: 1, at: 5225 });
+        stored.history.push({ record: "c3", version: 1, at: 6225 });
         stored.countedByApp.customers = 3;
       },
       ["each new record is there once", "a refused request saves nothing"],
@@ -274,6 +303,31 @@ test("each thing that went wrong is found by the row that is meant for it", () =
       },
       ["who saved something reads it everywhere"],
     ],
+    "a version that never was": [
+      ({ requests }) => {
+        endOf(requests, "r10").record = { id: "c1", version: 9 };
+      },
+      ["who saved something reads it everywhere"],
+    ],
+    "a read that answers with another customer": [
+      ({ requests }) => {
+        endOf(requests, "r10").record = { id: "c2", version: 3 };
+      },
+      ["each answer is about the right record"],
+    ],
+    "two new projects whose answers were mixed up": [
+      ({ requests }) => {
+        endOf(requests, "r2").record = { id: "p2", version: 1 };
+        endOf(requests, "r3").record = { id: "p1", version: 1 };
+      },
+      ["each answer is about the right record"],
+    ],
+    "an invoice of another project": [
+      ({ requests }) => {
+        Object.assign(entryWith(requests, { event: "sent", request: "r4" }), { about: "p2" });
+      },
+      ["each answer is about the right record"],
+    ],
     "a change without its entry in the history": [
       ({ stored }) => without(stored.history, { record: "p1" }),
       ["the history has each change once"],
@@ -287,7 +341,7 @@ test("each thing that went wrong is found by the row that is meant for it", () =
       ["a letter for each payment, and no other"],
     ],
     "a letter for an invoice that nobody has paid": [
-      ({ letters }) => void letters.push({ at: 5000, job: "j3", invoice: "i2" }),
+      ({ letters }) => void letters.push({ at: 5000, server: "two", job: "j3", invoice: "i2" }),
       ["a letter for each payment, and no other"],
     ],
     "a key that changes when the job is repeated": [
@@ -316,13 +370,46 @@ test("each thing that went wrong is found by the row that is meant for it", () =
       ({ letters }) => {
         entryWith(letters, { at: 64_000 }).at = 125_001;
       },
-      ["a job of a killed server runs again soon"],
+      ["each job runs soon, also if its server was killed"],
+    ],
+    "a job that runs again too late, and its server was killed once more before": [
+      ({ letters, servers }) => {
+        entryWith(letters, { at: 64_000 }).at = 300_000;
+        servers.push(
+          { event: "killed", at: 299_000, server: "one" },
+          { event: "ready", at: 309_000, server: "one" },
+          { ...inspected, at: 359_000 },
+        );
+      },
+      ["each job runs soon, also if its server was killed"],
+    ],
+    "a letter that two living servers sent while another one was killed": [
+      ({ letters }) => {
+        entryWith(letters, { at: 4900 }).server = "three";
+      },
+      ["each job runs soon, also if its server was killed"],
+    ],
+    "a job that another server takes while the killed one still holds it": [
+      ({ letters }) => {
+        entryWith(letters, { at: 64_000 }).at = 6100;
+      },
+      ["each job runs soon, also if its server was killed"],
+    ],
+    "a letter that came first after an hour": [
+      ({ letters }) => {
+        letters.splice(0, 2, { at: 3_600_000, server: "two", job: "j1", invoice: "i1" });
+      },
+      ["each job runs soon, also if its server was killed"],
+    ],
+    "a server that never comes back": [
+      ({ servers }) => without(servers, { event: "ready" }),
+      ["a killed server comes back"],
     ],
     "a job that runs twice although no server was killed": [
       ({ servers }) => {
         entryWith(servers, { event: "job started", server: "one" }).at = 5001;
       },
-      ["a job of a killed server runs again soon"],
+      ["each job runs soon, also if its server was killed"],
     ],
     "a job that is left": [
       ({ stored }) => void stored.jobs.push({ id: "j9", name: "invoice.sendReceipt", state: "waiting" }),
@@ -342,6 +429,10 @@ test("each thing that went wrong is found by the row that is meant for it", () =
       ({ servers }) => void servers.push({ event: "error", at: 6000, server: "two", code: "system.unexpected" }),
       ["no server has an error in its log"],
     ],
+    "a lost job that no kill explains": [
+      ({ servers }) => void servers.push({ event: "error", at: 4000, server: "two", code: "job.worker_lost" }),
+      ["no server has an error in its log"],
+    ],
     "an app that shows fewer records than there are": [
       ({ stored }) => {
         stored.countedByApp.customers = 1;
@@ -350,6 +441,18 @@ test("each thing that went wrong is found by the row that is meant for it", () =
     ],
     "an answer to a request that nobody sent": [
       ({ requests }) => void requests.push(ended("r99", 1, 7000, "two", { status: 200 })),
+      ["the lists fit together"],
+    ],
+    "a request that was repeated at once": [
+      ({ requests }) => {
+        entryWith(requests, { event: "sent", request: "r8", attempt: 2 }).at = 5100;
+      },
+      ["the lists fit together"],
+    ],
+    "a change that was saved between two attempts": [
+      ({ stored }) => {
+        entryWith(stored.history, { record: "c2" }).at = 5300;
+      },
       ["the lists fit together"],
     ],
     "two changes of one customer at the same time": [

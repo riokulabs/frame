@@ -4,6 +4,14 @@ import { type Kill, killsIn, type TrialRequest } from "./requests.ts";
 
 /** After that, another server has begun the job of a killed one, if one is free. */
 const longestPause = 120_000;
+/**
+ * A server holds its jobs for 60 seconds and says so again every 15. So nobody else can take one of them sooner than 45 seconds after
+ * the kill, less a little for the clocks.
+ */
+const shortestPause = 44_000;
+/** The route starts the bill this long after the request. */
+const billDelay = 5000;
+const mostKillsOfJob = 2;
 
 export function wrongLetters({ letters, stored }: TrialLists): string[] {
   const paid = new Set(stored.invoices.filter(({ status }) => status === "paid").map(({ id }) => id));
@@ -30,44 +38,82 @@ export function wrongBills(requests: readonly TrialRequest[], stored: StoredStat
 export interface RepeatedJob {
   readonly job: string;
   readonly kind: "letter" | "bill";
-  /** From the kill between two runs to the second one. Undefined: no kill explains it. */
+  /** From the kill of the server that had begun it to the next run. Undefined: that server was not killed in between. */
   readonly pause: number | undefined;
 }
+type StartedJob = Extract<ServerEntry, { event: "job started" }>;
+const startedJobs = (servers: readonly ServerEntry[]) =>
+  servers.filter((entry): entry is StartedJob => entry.event === "job started");
 
 export function repeatedJobs({ letters, servers }: TrialLists): readonly RepeatedJob[] {
   const kills = killsIn(servers);
-  const started = servers.filter((entry): entry is StartedJob => entry.event === "job started");
-  return [...repeatedIn("letter", letters, kills), ...repeatedIn("bill", started, kills)];
-}
-type StartedJob = Extract<ServerEntry, { event: "job started" }>;
-/** Whoever takes a letter does not know which server has sent it. */
-interface JobRun {
-  readonly job: string;
-  readonly at: number;
-  readonly server?: string;
+  return [...repeatedIn("letter", letters, kills), ...repeatedIn("bill", startedJobs(servers), kills)];
 }
 
-function repeatedIn(kind: RepeatedJob["kind"], runs: readonly JobRun[], kills: readonly Kill[]): RepeatedJob[] {
+function repeatedIn(
+  kind: RepeatedJob["kind"],
+  runs: readonly Pick<StartedJob, "job" | "at" | "server">[],
+  kills: readonly Kill[],
+): RepeatedJob[] {
   return [...Map.groupBy(runs, ({ job }) => job)].flatMap(([job, all]) =>
     all.slice(1).map((run, index) => {
       const before = all[index];
-      const kill = kills.findLast(
-        ({ at, server }) =>
-          before !== undefined && before.at < at && at < run.at && (before.server ?? server) === server,
+      // The first one: with a later kill, a job that waited for hours would seem to be on time.
+      const kill = kills.find(
+        ({ at, server }) => before !== undefined && server === before.server && before.at < at && at < run.at,
       );
       return { job, kind, pause: kill && run.at - kill.at };
     }),
   );
 }
 
-export const lateJobs = (repeated: readonly RepeatedJob[]) =>
+export const wrongRepeats = (repeated: readonly RepeatedJob[]) =>
   repeated
-    .filter(({ pause }) => pause === undefined || pause > longestPause)
+    .filter(({ pause }) => pause === undefined || pause < shortestPause || pause > longestPause)
     .map(({ job, kind, pause }) =>
       pause === undefined
-        ? `the ${kind} of the job ${job} was begun twice, and no server was killed in between`
-        : `the ${kind} of the job ${job} was begun again only ${pause} ms after the kill`,
+        ? `the ${kind} of the job ${job} was begun twice, and its server was not killed in between`
+        : `the ${kind} of the job ${job} was begun again ${pause} ms after the kill`,
     );
+
+export interface FirstRun {
+  readonly what: string;
+  readonly dueAt: number;
+  readonly at: number;
+}
+
+/** The first letter for each payment, and the first run for each bill. One without any run is found elsewhere. */
+export function firstRuns(requests: readonly TrialRequest[], { letters, servers }: TrialLists): readonly FirstRun[] {
+  const firstOf = <Run extends { readonly at: number }>(runs: readonly Run[], about: (run: Run) => string) =>
+    new Map(
+      [...Map.groupBy(runs, about)].map(([key, all]) => [
+        key,
+        all.reduce((first, { at }) => Math.min(first, at), all[0]?.at ?? 0),
+      ]),
+    );
+  const sent = firstOf(letters, ({ invoice }) => invoice);
+  const begun = firstOf(startedJobs(servers), ({ project }) => project);
+  return requests.flatMap(({ id, kind, about = "", outcome, last }) => {
+    const at = kind === "invoice.pay" ? sent.get(about) : kind === "invoice.billLater" ? begun.get(about) : undefined;
+    const dueAt = (last?.at ?? 0) + (kind === "invoice.billLater" ? billDelay : 0);
+    return outcome !== "confirmed" || at === undefined ? [] : [{ what: `the first run for ${kind} ${id}`, dueAt, at }];
+  });
+}
+
+/**
+ * A server can die with a job that it has taken, before anybody outside hears of it. So each kill in that time gives the job a new
+ * time to begin, but for two kills at most: with the third one, a job has failed.
+ */
+export function lateFirstRuns(runs: readonly FirstRun[], servers: readonly ServerEntry[]): string[] {
+  const kills = killsIn(servers);
+  return runs.flatMap(({ what, dueAt, at }) => {
+    let latest = dueAt + longestPause;
+    for (const kill of kills.filter((one) => one.at >= dueAt).slice(0, mostKillsOfJob)) {
+      latest = kill.at <= latest ? kill.at + longestPause : latest;
+    }
+    return at <= latest ? [] : [`${what} came ${at - dueAt} ms after it was due`];
+  });
+}
 
 export const jobsLeft = ({ jobs }: StoredState) =>
   jobs.map(({ id, name, state, code }) => `${name} ${id} is ${state}${code === undefined ? "" : ` with ${code}`}`);
@@ -89,5 +135,15 @@ export function leftByServers(servers: readonly ServerEntry[]): string[] {
   });
 }
 
-export const errorsInLogs = (servers: readonly ServerEntry[]) =>
-  servers.flatMap((entry) => (entry.event === "error" ? [`server ${entry.server} at ${entry.at}: ${entry.code}`] : []));
+/** A server that takes back the job of a killed one says so in its log. Nothing else may go wrong. */
+export function errorsInLogs(servers: readonly ServerEntry[]): string[] {
+  const kills = killsIn(servers);
+  return servers.flatMap((entry) => {
+    if (entry.event !== "error") {
+      return [];
+    }
+    const isExplained =
+      entry.code === "job.worker_lost" && kills.some(({ at }) => at < entry.at && entry.at - at <= longestPause);
+    return isExplained ? [] : [`server ${entry.server} at ${entry.at}: ${entry.code}`];
+  });
+}

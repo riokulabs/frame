@@ -35,32 +35,37 @@ export function recordsOfRefused(requests: readonly TrialRequest[], stored: Stor
     .map(({ id, name }) => `${name} was refused, and ${id} has its name`);
 }
 
-/** The first answer counts, so the same request has the same record and the same status in each of its answers. */
-export function wrongRepeatedAnswers(requests: readonly TrialRequest[], stored: StoredState): string[] {
+/** Whoever repeats a request hears the same status as everybody who had to ask only once. */
+export function wrongRepeatedAnswers(requests: readonly TrialRequest[]): string[] {
   const usual = new Map(
     [...Map.groupBy(confirmed(requests), ({ kind }) => kind)].map(([kind, all]) => [
       kind,
       new Set(all.filter(({ attempts }) => attempts.length === 1).map(({ last }) => last?.status)),
     ]),
   );
+  return repeatedRequests(requests).flatMap(({ id, kind, last }) => {
+    const statuses = usual.get(kind) ?? new Set();
+    return statuses.size === 0 || statuses.has(last?.status)
+      ? []
+      : [`${kind} ${id}: ${last?.status}, and others hear ${[...statuses]}`];
+  });
+}
+
+/** Answers that name the record of somebody else. */
+export function answersForOthers(requests: readonly TrialRequest[], stored: StoredState): string[] {
   const names = new Map([...stored.customers, ...stored.projects].map(({ id, name }) => [id, name]));
+  const projects = new Map(stored.invoices.map(({ id, project }) => [id, project]));
+  // A name that was changed since says nothing about who made the record.
   const changed = new Set(requests.flatMap(({ kind, about }) => (kind === "customer.change" && about ? about : [])));
-  return repeatedRequests(requests).flatMap((one) => {
-    const { id, kind, about, last } = one;
-    const statuses = usual.get(kind);
-    const record = last?.record?.id;
-    const problems: string[] = [];
-    if (statuses !== undefined && statuses.size > 0 && !statuses.has(last?.status)) {
-      problems.push(`${kind} ${id}: ${last?.status}, and others hear ${[...statuses]}`);
-    }
-    // A name that was changed since says nothing about who made the record.
-    const isOther = record !== undefined && names.has(record) && !changed.has(record) && names.get(record) !== id;
-    const isKnownByName = kind === "customer.create" || kind === "project.create";
-    const isOwn = (kind === "customer.create" || kind === "customer.change") && about !== undefined;
-    if ((isKnownByName && isOther) || (isOwn && record !== about)) {
-      problems.push(`${kind} ${id}: the answer has the record ${record} of somebody else`);
-    }
-    return problems;
+  return confirmed(requests).flatMap(({ id, kind, about, last }) => {
+    const record = last?.record?.id ?? "";
+    const isForCustomer = kind === "customer.create" || kind === "customer.change" || kind === "customer.read";
+    const isNamed = (kind === "customer.create" && !changed.has(record)) || kind === "project.create";
+    const isOther =
+      (isForCustomer && about !== undefined && record !== about) ||
+      (isNamed && names.has(record) && names.get(record) !== id) ||
+      (kind === "invoice.create" && projects.has(record) && projects.get(record) !== about);
+    return isOther ? [`${kind} ${id}: the answer has the record ${record}`] : [];
   });
 }
 
@@ -110,37 +115,44 @@ export interface CustomerRead {
   readonly version: number | undefined;
   /** What had been confirmed when the read was sent. */
   readonly atLeast: number;
+  /** What had been sent when the read was answered. */
+  readonly atMost: number;
   /** Another server has confirmed the last change before it. */
   readonly isElsewhere: boolean;
 }
 
-export function readsAfterChanges(requests: readonly TrialRequest[]): readonly CustomerRead[] {
+export function customerReads(requests: readonly TrialRequest[]): readonly CustomerRead[] {
   const changes = Map.groupBy(
-    confirmed(requests).filter(({ kind }) => kind === "customer.change"),
+    requests.filter(({ kind }) => kind === "customer.change"),
     ({ about }) => about,
   );
   return confirmed(requests).flatMap(({ id, kind, about, attempts, last }) => {
-    const sentAt = attempts.at(-1)?.sent.at ?? 0;
-    const before = (changes.get(about) ?? []).filter((one) => (one.last?.at ?? 0) <= sentAt);
-    if (kind !== "customer.read" || about === undefined || before.length === 0) {
+    if (kind !== "customer.read" || about === undefined || last === undefined) {
       return [];
     }
+    const sentAt = attempts.at(-1)?.sent.at ?? 0;
+    const all = changes.get(about) ?? [];
+    const before = all.filter((one) => one.outcome === "confirmed" && (one.last?.at ?? 0) <= sentAt);
     return [
       {
         id,
         customer: about,
-        version: last?.record?.version,
+        version: last.record?.version,
         atLeast: 1 + before.length,
-        isElsewhere: before.at(-1)?.last?.server !== last?.server,
+        atMost: 1 + all.filter((one) => (one.attempts[0]?.sent.at ?? 0) <= last.at).length,
+        isElsewhere: before.length > 0 && before.at(-1)?.last?.server !== last.server,
       },
     ];
   });
 }
 
-export const outdatedReads = (reads: readonly CustomerRead[]) =>
+export const wrongReads = (reads: readonly CustomerRead[]) =>
   reads
-    .filter(({ version, atLeast }) => version === undefined || version < atLeast)
-    .map(({ id, customer, version, atLeast }) => `${id} read version ${version} of ${customer}, after ${atLeast}`);
+    .filter(({ version, atLeast, atMost }) => version === undefined || version < atLeast || version > atMost)
+    .map(
+      ({ id, customer, version, atLeast, atMost }) =>
+        `${id} read version ${version} of ${customer}, and it was between ${atLeast} and ${atMost}`,
+    );
 
 /** Each record has one entry for each of its versions, and nothing else has one. */
 export function wrongHistory({ customers, projects, invoices, history }: StoredState): string[] {

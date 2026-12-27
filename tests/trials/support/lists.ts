@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+/** What a search answers is not compared with anything, only that it is answered. */
 export const requestKinds = [
   "customer.read",
   "customer.search",
@@ -22,7 +23,10 @@ export interface SentEntry {
   readonly at: number;
   /** The same for each attempt. It is the name of a customer or project that is made, and the new name in a change. */
   readonly request: string;
-  /** From 1. A request is repeated only after the one before has ended. */
+  /**
+   * From 1. After an attempt without an answer, the sender waits for at least a second. Otherwise nobody can say by the time in the
+   * history which of the two was saved.
+   */
   readonly attempt: number;
   readonly kind: RequestKind;
   /**
@@ -50,6 +54,8 @@ export interface EndedEntry {
 /** The app asked for a letter to be sent. Written when the request for it arrives, before it is answered. */
 export interface LetterEntry {
   readonly at: number;
+  /** The one that sent it, by its address. */
+  readonly server: string;
   /** The key that the app sent along, which is the ID of its job. */
   readonly job: string;
   readonly invoice: string;
@@ -57,7 +63,7 @@ export interface LetterEntry {
 export type ServerEntry =
   /** "killed" is written before the signal goes out, and "ready" when the server says that it wants requests again. */
   | { readonly event: "killed" | "ready"; readonly at: number; readonly server: string }
-  /** What the database still has of a server, 60 seconds after it was killed. */
+  /** What the database still has of the process that was killed, 60 seconds later, and not of the one that has taken its place. */
   | {
       readonly event: "inspected";
       readonly at: number;
@@ -74,7 +80,7 @@ export type ServerEntry =
       readonly job: string;
       readonly project: string;
     }
-  /** An entry with an error in the log of a server. */
+  /** Each entry with the code of an error in the log of a server, of whatever level, such as the failed try of a job. */
   | { readonly event: "error"; readonly at: number; readonly server: string; readonly code: string };
 
 interface StoredRecord {
