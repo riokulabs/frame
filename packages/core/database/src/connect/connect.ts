@@ -117,7 +117,7 @@ const drivers = {
 const questions = {
   postgres:
     "SELECT current_setting('server_version_num') AS version, current_setting('server_version') AS shown, current_setting('server_encoding') AS encoding",
-  mariadb: "SELECT VERSION() AS version, VERSION() AS shown",
+  mariadb: "SELECT VERSION() AS version",
 };
 
 /** Why this server cannot be used, from what it says about itself. */
@@ -221,7 +221,7 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
   const greet = async () => {
     await unlessBroken(line);
     const [server] = (await query(questions[options.engine], [])).rows;
-    const { version, shown, encoding } = server ?? {};
+    const { version, shown = version, encoding } = server ?? {};
     const problem = checkServer(options.engine, { version: String(version), encoding: String(encoding) });
     if (problem !== undefined) {
       throw problem;

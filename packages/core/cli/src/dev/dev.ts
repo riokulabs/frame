@@ -1,7 +1,7 @@
 // Runs an app, and runs it again after each saved file. Until the new one is ready, the old one answers (RFC 55).
 import { randomBytes } from "node:crypto";
 import inspector from "node:inspector";
-import { safeText, type WindowEvent } from "@unpublished/contracts";
+import { safeText } from "@unpublished/contracts";
 import { inWords } from "@unpublished/kernel";
 import { asProblem, type CliAnswer, type CliProblem, failed } from "../answer.ts";
 import { modeIn } from "../mode.ts";
@@ -11,6 +11,7 @@ import { inWordsOf, type Said, Terminal } from "../window/window.ts";
 import { aloneIn } from "./alone.ts";
 import { AppProcess, type StopTimes } from "./app-process.ts";
 import { AppFiles } from "./files.ts";
+import { LastStart } from "./last-start.ts";
 import { Pace } from "./pace.ts";
 import { type Change, Watch } from "./watch.ts";
 
@@ -69,8 +70,7 @@ class Follower {
   readonly #all = new Set<AppProcess>();
   /** The one that answers. */
   #running: AppProcess | undefined;
-  /** What was said last of each thing that has started. */
-  readonly #shown = new Map<string, string>();
+  readonly #lastStart = new LastStart();
   #hasRun = false;
   /** The name of the database, if somebody is there to read it. */
   #target: string | undefined;
@@ -182,16 +182,17 @@ class Follower {
 
   #start(app: string, change: Change | undefined): AppProcess {
     const { folder, terminal, link } = { folder: this.#folder, terminal: this.#terminal, link: this.#link };
+    const isNew = this.#lastStart.next(this.#target);
     const next = new AppProcess({
       ...{ folder, terminal, link },
       isBesideAnother: this.#running !== undefined,
       onWait: () => this.#tellWhoAnswers(),
       say: (event): Said | undefined => {
-        if (/^(?:start\.|window\.link$|security\.)/u.test(event.event)) {
-          return this.#isNew(event) ? inWordsOf(event, app, this.#target) : undefined;
+        if (!isNew(event)) {
+          return undefined;
         }
         if (event.event !== "app.running" || change === undefined || !this.#hasRun) {
-          return inWordsOf(event, app);
+          return inWordsOf(event, app, this.#target);
         }
         const seconds = ((performance.now() - change.since) / 1000).toFixed(1);
         return { output: 1, text: `${clockTime()}  ${safeText(app)} is running again, after ${seconds} seconds\n` };
@@ -200,14 +201,6 @@ class Follower {
     this.#all.add(next);
     next.ended.then(() => this.#all.delete(next));
     return next;
-  }
-
-  /** Whether it differs from the last start, such as the link with another port, or a plugin with another version. */
-  #isNew({ event, plugin, values }: WindowEvent): boolean {
-    const [name, now] = [`${event} ${plugin ?? values?.["hook"] ?? ""}`, JSON.stringify([values, this.#target])];
-    const isNew = this.#shown.get(name) !== now;
-    this.#shown.set(name, now);
-    return isNew;
   }
 
   #tellOf({ files, since }: Change): void {
