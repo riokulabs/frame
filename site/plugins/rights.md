@@ -1,0 +1,97 @@
+# What a plugin may do
+
+Nothing with the data of an app, until the plugin asks for it and the app says yes. A plugin asks with a role of its own, in its manifest:
+
+```json
+{
+  "runsAs": {
+    "role": "limits.system",
+    "grants": [{ "right": "invoice.read", "fields": ["customer", "status"] }]
+  }
+}
+```
+
+The app answers in `app.config.json`:
+
+```json
+{ "mayUse": { "limits": ["invoice.read"] } }
+```
+
+This plugin reads two fields of invoices, and nothing else of the app. The page about [hooks](./hooks-and-jobs.md) has the rest of it.
+
+## The role
+
+The role is always called like the key, with `.system` behind it. No person can have it. A grant is the name of a right, or an object:
+
+| Key      | Type                           | Default      | What it does                                                  |
+| -------- | ------------------------------ | ------------ | ------------------------------------------------------------- |
+| `right`  | text                           | needed       | `"invoice.read"`, or an action of the plugin                  |
+| `fields` | list, or `{ "except": [ … ] }` | all fields   | Only these fields, or all but these                           |
+| `where`  | condition                      | every record | Only these records, in the [long form](../data/reading.md#or) |
+
+**A right to your own collections needs no yes, but you have to name it.** Without `board.notice.read` in its grants, the plugin does not see its own notices in a route, a hook or a job. A condition in `where` is the same for everybody: it cannot ask who calls.
+
+**Ask for as little as you can.** Whoever enables the plugin reads this list, and sees each line that an update adds.
+
+## Whose rights count
+
+| Code of the plugin  | Whose rights `data` has                                                |
+| ------------------- | ---------------------------------------------------------------------- |
+| A route             | Those that **both** have: whoever calls it, and the role of the plugin |
+| An action           | Those of whoever calls it                                              |
+| Both, with `runsAs` | The role of the plugin alone                                           |
+| A hook, a job       | The role of the plugin alone                                           |
+| A service           | Those of the code that uses it                                         |
+
+- **So a plugin never shows somebody more than they may see,** unless it says `runsAs`, and the app has agreed.
+- **The right to call it** is asked of the caller alone. For an action or a route that changes something, that is its name: `allow("letters.letter.write")`.
+- **A restriction of the app** holds for all of them.
+
+## Change something of the app
+
+An action or a route of the plugin names in `writes` what it changes, as in an app:
+
+```ts
+route("POST /board/remarks", { action: "board.notice.remark", writes: ["board.notice", "invoice.remark"], … });
+```
+
+That needs `"mayWrite": { "board": ["invoice"] }`, and otherwise ends with `action.write_not_allowed`. **The yes is for the whole collection,** although the action names one field.
+
+`mayWrite` and `mayUse` are two things. The role says what the plugin may read, and `writes` what it may change. To change a record, it has to be allowed to read it too: otherwise there is no such record for it, and the answer is 404.
+
+## Open an address
+
+A route of a plugin is for members of the company. For anybody else, the app has to open it:
+
+| In the plugin               | In `mayOpen` of the app                |
+| --------------------------- | -------------------------------------- |
+| `from: "anyone"`            | `{ "from": "anyone" }`                 |
+| `runsAs: "board.system"`    | `{ "runsAs": true }`                   |
+| `from: signed(…)`, `runsAs` | `{ "from": "signed", "runsAs": true }` |
+
+Until then it is closed, and the app starts all the same. If an update opens the route further, the old yes does not fit any more, and it is closed again.
+
+A plugin cannot say `roles` in a route, because it does not know those of the app. The secret of a signed route is one of its settings: `signed(stripe, { secret: "setting:webhookSecret" })`.
+
+## Point to a record of the app
+
+A collection of the plugin can have a relation to one of the app. With `"onDelete": "cascade"` or `"unlink"`, that needs no yes. With `"restrict"`, which is the default, nobody could delete an invoice any more that the plugin points to. So it needs `"mayHold": { "board": ["invoice"] }`.
+
+## What it cannot bring
+
+Roles for people, restrictions, attributes, and rules around routes: they say who may do what, and that is for the app alone. Neither can it change a route of the app or of another plugin.
+
+## Errors
+
+| `code`                     | When                                                                                           |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `access.needs_yes`         | A grant is for something of the app, and `mayUse` does not have it                             |
+| `action.write_not_allowed` | `writes` names a collection of the app, and `mayWrite` does not                                |
+| `access.invalid_rule`      | A grant names a right that is not there, or `runsAs` in the code is not the role of the plugin |
+| `schema.needs_yes`         | A relation with `restrict`, and `mayHold` does not have the collection                         |
+| `route.closed`             | A warning: `mayOpen` does not say the same as the route                                        |
+
+## Related
+
+- [Roles](../people/roles.md): how people get rights
+- [Use a plugin](./using.md#say-what-it-may-do): the same from the other side

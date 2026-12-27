@@ -38,6 +38,7 @@ The examples use the invoices of [Getting started](../getting-started.md). `npm 
 - **Each `workspace()` is a new company.** So no test sees the records of another, and there is nothing to clean up.
 - **Each file has a database of its own.** It is made from your schema and removed at the end.
 - **Everybody is signed in** who comes from `member`, so a test needs no password.
+- **Use invented data, never a copy of real records.** CI services keep the output of tests, and in a public repository everybody can read it.
 
 ## People
 
