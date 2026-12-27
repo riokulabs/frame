@@ -1,7 +1,7 @@
 // What runs on the database of an app: its actions, its questions and its records.
 import type { Asker, Principal } from "@unpublished/access";
 import { type ActionReport, makeRunner, type Runner, type RunnerOptions } from "@unpublished/actions";
-import type { AppServices, Fake } from "@unpublished/contracts";
+import { type AppServices, type Fake, secondsOf } from "@unpublished/contracts";
 import {
   type At,
   changeRoleWith,
@@ -20,10 +20,10 @@ import {
   type Table,
   tablesOf,
 } from "@unpublished/database";
-import { errorShower, namesInModel, type ShownError } from "../observe/observe.ts";
+import { type AppEntry, errorShower, namesInModel, type ShownError } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 
-export { type RunningServices, servicesOf } from "./app-services.ts";
+export { type RunningServices, type ServicesOptions, servicesOf } from "./app-services.ts";
 export type { CloseProblem } from "./singletons.ts";
 
 /** `error` has the code and the places of what was thrown, and never its text (RFC 30 rule 11). */
@@ -38,6 +38,8 @@ export interface OpenOptions {
   /** Whoever asks, with the roles that they have now. */
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>;
   readonly report: (entry: AppReport) => void;
+  /** For the test of an app: each line that its code writes to the log, as production has it. */
+  readonly logged?: (entry: AppEntry) => void;
   /** Stand-ins for services and singletons, in a test. */
   readonly fakes?: readonly Fake[];
   /** For the marks of pages. Without them, no page says where the next one begins. */
@@ -46,8 +48,8 @@ export interface OpenOptions {
   readonly membersJustSignedIn?: boolean;
 }
 /** Without `tokens`, nobody can make or stop a token: `action.unknown`. */
-export type PartOptions = Omit<OpenOptions, "database" | "fakes"> &
-  Pick<RunnerOptions, "inOwnContext" | "onJobDue"> & {
+export type PartOptions = Omit<OpenOptions, "database" | "fakes" | "logged"> &
+  Pick<RunnerOptions, "inOwnContext" | "requestNumber" | "onJobDue"> & {
     readonly tokens?: TokenStore;
     /** What `use` finds. Whoever runs routes too gives them the same. */
     readonly services?: AppServices;
@@ -55,6 +57,8 @@ export type PartOptions = Omit<OpenOptions, "database" | "fakes"> &
     readonly jobsNow?: () => Date;
     /** Without it, a record that was deleted with other fields cannot be restored. */
     readonly past?: Past;
+    /** How long the history is shown. */
+    readonly keptFor?: KeptFor;
   };
 /** What runs on a database that is open already. Whoever opened it closes it. */
 export interface AppParts {
@@ -70,15 +74,32 @@ export function tablesFor({ model, history }: PreparedApp, engine: Engine): read
   return outcome.tables;
 }
 
-type Past = Parameters<typeof makeRecordStore>[1]["past"];
+type StoreOptions = Parameters<typeof makeRecordStore>[1];
+type Past = StoreOptions["past"];
+type KeptFor = NonNullable<StoreOptions["keptFor"]>;
+
+/** By the settings `core.keepHistory` and `core.keepValues`. */
+function keptForIn({ app: { core } }: Pick<PreparedApp, "app">): KeptFor {
+  const msOf = (name: string) => (secondsOf(core.get<string>(name)) ?? 0) * 1000;
+  return { entriesMs: msOf("keepHistory"), valuesMs: msOf("keepValues") };
+}
 
 /** What restoring needs to know of the fields that a record had when it was deleted. */
-export function pastFor(app: PreparedApp, engine: Engine): Past {
+function pastFor(app: PreparedApp, engine: Engine): Past {
   const { model, history } = app;
   const { hidden = [], hiddenFields = [] } = history.finished.at(-1)?.migration ?? {};
   const collections = storedCollections({ model, hidden, hiddenFields });
   return { finished: history.finished, tables: tablesFor({ ...app, model: { ...model, collections } }, engine) };
 }
+
+/** What everything that reads or writes records has to know of their past. Together, so that nobody forgets one of the two. */
+export const pastOf = (
+  app: PreparedApp,
+  engine: Engine,
+): Required<Pick<PartOptions, "keptFor">> & { readonly past: Past } => ({
+  past: pastFor(app, engine),
+  keptFor: keptForIn(app),
+});
 
 /** So an app that runs has one pool for its actions, its questions and its own rows. */
 export function partsOn(
@@ -88,8 +109,8 @@ export function partsOn(
   options: PartOptions,
 ): AppParts {
   const { model, actions } = app;
-  const { markKeys = [], now, jobsNow, past } = options;
-  const places = { model, tables, access: app, catalog: actions.catalog, past };
+  const { markKeys = [], now, jobsNow, past, keptFor } = options;
+  const places = { model, tables, access: app, catalog: actions.catalog, past, keptFor };
   const data = makeRecordStore(database, { ...places, now, jobsNow, markKeys });
   const finder = makeFinder({ model, tables, access: app, markKeys });
   return { runner: runnerOf(app, options, data), data, finder };
@@ -100,7 +121,7 @@ const unfit = (problems: readonly { readonly message: string; readonly fix: stri
   new Error(["This app cannot open.", ...problems.map(({ message, fix }) => `${message} To fix it: ${fix}`)].join(" "));
 
 function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]): Runner {
-  const { now, newIds, principalsOf, report, tokens, inOwnContext, onJobDue, services } = options;
+  const { now, newIds, principalsOf, report, tokens, inOwnContext, requestNumber, onJobDue, services } = options;
   const show = errorShower({ ...app.app, names: namesInModel(app.model) });
   const made = makeRunner({
     ...{
@@ -125,6 +146,7 @@ function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]
     ...(now && { now }),
     ...(newIds && { newIds }),
     ...(inOwnContext && { inOwnContext }),
+    ...(requestNumber && { requestNumber }),
     ...(onJobDue && { onJobDue }),
   });
   if (!made.ok) {

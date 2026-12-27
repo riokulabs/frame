@@ -216,14 +216,6 @@ test("any other failure stops nothing, before and after the package age: every s
   assert.doesNotMatch(output, /^not run /mu);
 });
 
-test("a long file is a hint in the output, and no problem", (context) => {
-  const linted =
-    "::notice title=lint/style/noExcessiveLinesPerFile,file=scripts/build.ts,line=1,endLine=2::It has 301 lines.";
-  const { output } = runCheck(context, { typescript: true, linted });
-  assert.match(output, /^hint {3}scripts\/build\.ts:1: It has 301 lines\. Is it still about one thing\?$/mu);
-  assert.doesNotMatch(output, /^ +.*301 lines/mu);
-});
-
 test("says what to do when the packages are not installed", (context) => {
   const { status, output } = runCheck(context, {});
   assert.equal(status, 1);

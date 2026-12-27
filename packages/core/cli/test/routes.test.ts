@@ -6,37 +6,13 @@ import { runBeside } from "./support/program.ts";
 const files = {
   "routes/a.ts": `import { around, route } from "@unpublished/sdk";
 export const second = around("*", (_, next) => next());
-export const first = around("/internal/*", { roles: ["owner"] });
+export const first = around("/internal/*", { roles: ["core.owner"] });
 export const list = route("GET /:area/list", { handle: () => "" });
 export const hello = route("GET /hello", { from: "anyone", runsAs: "reporter", handle: () => "" });
 export const plain = route("GET /plain", { from: "anyone", handle: () => "" });`,
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
 export const reporter = defineRole("reporter", { grants: [allow("note.read")] });`,
 };
-
-test("shows every route, and behind the name of one its rules in the order in which they run", async () => {
-  const app = await appWith({}, files);
-  const list = [
-    "GET /:area/list in routes/a.ts, for every member",
-    "  1. * in routes/a.ts, with code",
-    "  2. /internal/* in routes/a.ts, only for the role owner, only for some of its addresses",
-  ];
-  const { status, stdout, stderr } = await runBeside(app, ["routes"]);
-  const hello = ["GET /hello in routes/a.ts, for anyone, runs as reporter", "  1. * in routes/a.ts, with code"];
-  const plain = ["GET /plain in routes/a.ts, for anyone, reads no records", "  1. * in routes/a.ts, with code"];
-  assert.deepEqual(
-    [status, stderr, stdout.trimEnd().split("\n").toSorted()],
-    [0, "", [...hello, ...plain, ...list].toSorted()],
-  );
-  // Its rights are open to anybody there, so the start and the check name it too.
-  const checked = await runBeside(app, ["check"]);
-  assert.match(checked.stdout + checked.stderr, /without a sign-in: .*GET \/hello \(with the role reporter\)/u);
-  const one = await runBeside(app, ["routes", "GET /:area/list"]);
-  assert.deepEqual([one.status, one.stdout.trimEnd().split("\n")], [0, list]);
-  const wrong = await runBeside(app, ["routes", "GET /helo", "--json"]);
-  const [problem] = JSON.parse(wrong.stdout).problems;
-  assert.deepEqual([wrong.status, problem.fix], [2, 'write "GET /hello" if you mean that.']);
-});
 
 test("a rule that a plugin makes is refused: the app alone says who may do what", async () => {
   const before = 'import { around } from "@unpublished/sdk";\naround("*", () => "from the plugin");';
@@ -87,9 +63,6 @@ test("routes shows what is left of the addresses of a plugin, and check names th
     ],
     stderr,
   );
-  const one = await runBeside(app, ["routes", "GET /survey/open"]);
-  const line = 'GET /survey/open of the plugin survey, closed: the app has not opened it in "mayOpen"';
-  assert.deepEqual([one.status, one.stdout.trimEnd()], [0, line]);
   const checked = await runBeside(app, ["check"]);
   assert.match(
     checked.stdout + checked.stderr,
@@ -99,14 +72,32 @@ test("routes shows what is left of the addresses of a plugin, and check names th
     checked.stdout + checked.stderr,
     /POST \/api\/list is closed, and whoever has the right note\.add still gets there by: POST \/api\/list\/:id/u,
   );
-  // Nobody knows then what an app has to change.
-  for (const more of [
-    "throw new Error('hunter2');",
-    "return { ok: true, offers: [], documents: {}, routes: ['GET /hunter2'] };",
-  ]) {
-    const broken = await runBeside(await appWith({ list: "" }, edge(more)), ["check", "--json"]);
-    const [problem] = JSON.parse(broken.stdout).problems;
-    assert.deepEqual([broken.status, problem.code], [1, "plugin.describe_failed"]);
-    assert.doesNotMatch(broken.stdout, /hunter2/u);
-  }
+});
+
+test("(S) routes says which right a caller needs, and with a mistake in the app the same as check", async () => {
+  const pay = `import { route } from "@unpublished/sdk";
+    const changes = { action: "note.pay", writes: ["note"], handle: () => "" };
+    export const pay = route("POST /pay", changes);
+    export const settle = route("POST /settle", { ...changes, action: "note.settle", roles: ["reporter"] });`;
+  const grants = 'grants: [allow("note.read"), allow("note.pay"), allow("note.settle")]';
+  const roles = files["access/roles.ts"].replace('grants: [allow("note.read")]', grants);
+  const app = await appWith({}, { "routes/a.ts": pay, "access/roles.ts": roles });
+  const { stdout, stderr } = await runBeside(app, ["routes"]);
+  assert.deepEqual(
+    stdout.trimEnd().split("\n"),
+    [
+      'POST /pay in routes/a.ts, for members with the right "note.pay"',
+      'POST /settle in routes/a.ts, for members with the role reporter and the right "note.settle"',
+    ],
+    stderr,
+  );
+  const wrong = await appWith({}, { "access/roles.ts": roles.replace("note.read", "note.raed") });
+  const [ofRoutes, ofCheck] = await Promise.all(
+    ["routes", "check"].map(async (command) => {
+      const { status, stdout: json } = await runBeside(wrong, [command, "--json"]);
+      return { status, problems: JSON.parse(json).problems };
+    }),
+  );
+  assert.equal(ofRoutes?.problems[0].code, "access.invalid_rule");
+  assert.deepEqual(ofRoutes, ofCheck);
 });

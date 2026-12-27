@@ -6,7 +6,9 @@ import { type Database, startNightlyWork, stored } from "@unpublished/database";
 import { actingFor } from "../delete/support/acting.ts";
 import { link, modelOf, text } from "../delete/support/models.ts";
 import { acme, idOf, member } from "../save/support/desk.ts";
-import { engine } from "../support/database.ts";
+import { engine, onceOf } from "../support/database.ts";
+
+const once = onceOf(test);
 
 /** A task goes along with its ticket, and a note loses its link. */
 const model = modelOf({
@@ -89,37 +91,49 @@ test(`${engine}: (S) while somebody restores, nothing of the deletion goes, and 
   assert.deepEqual([left["sys_trash"], left["sys_trash_link"]], [undefined, undefined]);
 });
 
-test(`${engine}: (S) a deletion that was restored in part goes without that part, and leaves no link behind`, async (t) => {
-  const { restore, others, rows, idsIn } = await deleted(t);
-  await restore(all, "task", first);
-  await night(others);
-  const left = await rows(acme);
-  assert.deepEqual([await idsIn("ticket"), await idsIn("task"), left["task"]?.[0]?.["ticket_id"]], [[], [first], null]);
-  assert.deepEqual([left["sys_trash"], left["sys_trash_link"]], [undefined, undefined]);
-  const states = (left["sys_record"] ?? []).map((row) => [row["id"], row["state"]]);
-  assert.deepEqual(states, [
-    ...[
-      [ticket, "gone"],
-      [first, "live"],
-    ],
-    ...[
-      [second, "gone"],
-      [note, "live"],
-    ],
-  ]);
-});
+once(
+  `${engine}: (S) a deletion that was restored in part goes without that part, and leaves no link behind`,
+  async (t) => {
+    const { restore, others, rows, idsIn } = await deleted(t);
+    await restore(all, "task", first);
+    await night(others);
+    const left = await rows(acme);
+    assert.deepEqual(
+      [await idsIn("ticket"), await idsIn("task"), left["task"]?.[0]?.["ticket_id"]],
+      [[], [first], null],
+    );
+    assert.deepEqual([left["sys_trash"], left["sys_trash_link"]], [undefined, undefined]);
+    const states = (left["sys_record"] ?? []).map((row) => [row["id"], row["state"], row["ended_at"]]);
+    assert.deepEqual(states, [
+      ...[
+        [ticket, "gone", "2026-12-24T08:00:00.000Z"],
+        [first, "live", null],
+      ],
+      ...[
+        [second, "gone", "2026-12-24T08:00:00.000Z"],
+        [note, "live", null],
+      ],
+    ]);
+  },
+);
 
-test(`${engine}: (S) what is gone cannot be restored, keeps its ID, and shows its past only to who may read all`, async (t) => {
-  const { restore, look, act, others, rows, idsIn } = await deleted(t);
-  await night(others);
-  const after = await rows(acme);
-  assert.deepEqual([after["sys_trash"], after["sys_trash_link"], await idsIn("note")], [undefined, undefined, [note]]);
-  await assert.rejects(restore(all, "ticket", ticket), notFound);
-  await assert.rejects(
-    act(all, "ticket.create", (data) => data("ticket").create({ id: ticket, title: "again" })),
-    (error: { readonly code?: string }) => error.code !== undefined,
-  );
-  assert.deepEqual(await idsIn("ticket"), []);
-  assert.equal((await look(all, "ticket", ticket)).entries[0]?.kind, "delete");
-  await assert.rejects(look([member("of-a")], "ticket", ticket), notFound);
-});
+once(
+  `${engine}: (S) what is gone cannot be restored, keeps its ID, and shows its past only to who may read all`,
+  async (t) => {
+    const { restore, look, act, others, rows, idsIn } = await deleted(t);
+    await night(others);
+    const after = await rows(acme);
+    assert.deepEqual(
+      [after["sys_trash"], after["sys_trash_link"], await idsIn("note")],
+      [undefined, undefined, [note]],
+    );
+    await assert.rejects(restore(all, "ticket", ticket), notFound);
+    await assert.rejects(
+      act(all, "ticket.create", (data) => data("ticket").create({ id: ticket, title: "again" })),
+      (error: { readonly code?: string }) => error.code !== undefined,
+    );
+    assert.deepEqual(await idsIn("ticket"), []);
+    assert.equal((await look(all, "ticket", ticket)).entries[0]?.kind, "delete");
+    await assert.rejects(look([member("of-a")], "ticket", ticket), notFound);
+  },
+);

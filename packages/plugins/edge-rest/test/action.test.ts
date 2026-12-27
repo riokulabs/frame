@@ -21,7 +21,7 @@ const described = {
   actions: [
     ...["ticket", "csat.answer"].map((name) => action(`${name}.create`)),
     action("ticket.update", onRecord),
-    action("ticket.delete", { ...onRecord, output: { id: ofType("id") } }),
+    action("ticket.delete", { ...onRecord, source: "collection", output: { id: ofType("id") } }),
     action("ticket.close", { target: "ticket", takesVersion: true }),
     action("ticket.import", { output: { count: ofType("integer") } }),
     action("core.note.create"),
@@ -213,6 +213,14 @@ test("RFC 37 rule 16: a failure of the action goes on as it came", async () => {
   for (const [name, value] of Object.entries(failure).filter(([entry]) => entry !== "ok")) {
     assert.deepEqual(body[name], value, name);
   }
+});
+
+test("a change without its version is told the header, but not where code of the app forgot the version", async () => {
+  const gives = { ok: false, code: "data.version_required", message: "It needs a version." } as const;
+  const ofModel = await send(`DELETE /tickets/${id}`, { gives });
+  assert.equal(ofModel.body.message, 'It needs a version. Send it in the header If-Match, such as "7".');
+  const ofCode = await send(`POST /tickets/${id}/close`, { gives });
+  assert.equal(ofCode.body.message, "It needs a version.");
 });
 
 test("RFC 36 rule 30: an error that nobody expected is left to the server", async () => {

@@ -1,5 +1,6 @@
 // How an app developer writes something that is made once for the whole app, such as a client for another program. Nothing
 // here checks anything or throws: every mistake is reported at once when the app is prepared.
+import type { Log } from "../app-log.ts";
 import { noteDefinition } from "../noted.ts";
 import type { Secret, Settings } from "../settings.ts";
 
@@ -10,6 +11,8 @@ type References = Readonly<Record<string, SecretReference>>;
 interface OfPlugin {
   /** Those of the plugin, for a singleton that a plugin brings. One of the app has none, and asking for them throws. */
   readonly settings: Settings;
+  /** What it writes outside of a request has no number. */
+  readonly log: Log;
 }
 
 export interface SingletonCode<Named extends References, Given extends object> {

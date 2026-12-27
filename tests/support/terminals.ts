@@ -9,7 +9,7 @@ import { type Block, runIn } from "./guide.ts";
 
 /** The first terminal: `window` is what stands there. The app also stops when this test is gone, because its input ends. */
 class Terminal {
-  window = "";
+  #shown = "";
   readonly #child;
   readonly #ended;
   #isOver = false;
@@ -23,12 +23,17 @@ class Terminal {
     const args = ["-c", command, process.execPath, `data:text/javascript,${encodeURIComponent(listener)}`];
     this.#child = spawn("sh", args, { cwd: app, timeout: 60_000 });
     this.#child.stdout.setEncoding("utf8").on("data", (text: string) => {
-      this.window += text;
+      this.#shown += text;
     });
     this.#ended = once(this.#child, "close").then(([code]) => {
       this.#isOver = true;
       return code;
     });
+  }
+
+  /** Without the lines of the requests: each comes when its answer is over, and the pages do not show them. */
+  get window(): string {
+    return this.#shown.replaceAll(/^\d\d:\d\d:\d\d {2}[A-Z]+ {2}.*\n/gmu, "");
   }
 
   /** After a test that failed. */
@@ -44,12 +49,13 @@ class Terminal {
     return this.window.slice(from);
   }
 
-  /** What Ctrl+C does. Nothing more may stand in the window after it. */
+  /** What Ctrl+C does. Nothing more may stand in the window after it than that the app stops. */
   async stop(): Promise<void> {
     const before = this.window;
     this.#child.stdin.on("error", () => {}).end();
     const code = await this.#ended;
-    assert.deepEqual([code, this.window], [endsWithOne(before, [isRunning, isWaiting, mailEnd]) ? 0 : 1, before]);
+    assert.equal(code, endsWithOne(before, [isRunning, isWaiting, mailEnd]) ? 0 : 1, this.window);
+    assert.match(this.window.slice(before.length), /^(?:\S+ stops\n)?(?:\S+ has stopped\n)?$/u);
   }
 }
 const isRunning = " seconds\n";
@@ -67,6 +73,7 @@ const plain = (text = "") =>
     .replaceAll(/(?<=\/\.try\/|Your code: )[\w-]{43}/gu, "<secret>")
     .replaceAll(/(?<="request":")[0-9a-f]{32}/gu, "<number>")
     .replaceAll(/\b\d{14}(?=-)/gu, "<time>")
+    .replaceAll(/(?<=^Database: ).*$/gmu, "<database>") // The name is shown only at a terminal.
     .replaceAll(/(?<=localhost:)\d+/gu, "<port>")
     .replaceAll(/(?<=, after )\d+\.\d(?= seconds$)/gmu, "<seconds>")
     .replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/gu, "<moment>")

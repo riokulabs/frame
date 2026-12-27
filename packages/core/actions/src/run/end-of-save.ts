@@ -1,6 +1,6 @@
 // What the caller hears if the changes of an action cannot be saved at its end. Its code is over by then, so none can catch it.
 import type { CatalogAction } from "@unpublished/contracts";
-import { DataError, TakenError } from "@unpublished/data";
+import { DataError, RaisedDataError, TakenError } from "@unpublished/data";
 import { isPlain } from "../plain-object.ts";
 import { type ActionFailure, failureOfData, refused } from "./answer.ts";
 import { reportTooMany } from "./chain.ts";
@@ -31,5 +31,5 @@ function takenIn(action: CatalogAction, input: Readonly<Record<string, unknown>>
   const isRestore = action.source !== "code" && action.restores.length > 0;
   const own = isRestore ? records.get(String(target)) : [...records.values()].flat();
   const fields = [...new Set(own)].filter((name) => isRestore || Object.hasOwn(input, name));
-  return failureOfData(new DataError(code, message, fields), action);
+  return failureOfData(new RaisedDataError(code, message, fields), action);
 }

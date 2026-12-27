@@ -2,7 +2,7 @@
 // decides about signals, about the end of the process, and about what is written.
 import { hostname } from "node:os";
 import { setTimeout as pause } from "node:timers/promises";
-import { type AppRun, type RunProblem, safeValue } from "@unpublished/contracts";
+import { type AppMode, type AppRun, type RunProblem, safeValue } from "@unpublished/contracts";
 import type { RenamedControl } from "@unpublished/database";
 import type { HttpServer, ListenProblem, RequestFrom } from "@unpublished/http";
 import { endedProcess, startApp } from "@unpublished/kernel";
@@ -97,6 +97,9 @@ export class AppLife {
   /** The app began a stop, and nobody else asked for one yet. */
   #stopsByItself = false;
   #usesDatabase = false;
+  #hasRun = false;
+  #mode: AppMode | undefined;
+  #hasWaited = false;
   #reporter: Reporter | undefined;
   #database: OpenedDatabase | undefined;
   #server: AppServer | undefined;
@@ -127,6 +130,7 @@ export class AppLife {
   async #startAll(): Promise<StartOutcome> {
     const prepared = await loadInTurn(this.#folder);
     const warnings = await writeTypesAtStart(this.#folder, prepared.ok ? prepared.value.app.mode : prepared.mode);
+    this.#mode = (prepared.ok ? prepared.value.app.mode : prepared.mode)?.mode;
     if (!prepared.ok) {
       return failed(prepared.problems, [...(prepared.warnings ?? []), ...warnings]);
     }
@@ -187,8 +191,9 @@ export class AppLife {
     });
     const { follows } = this.#options;
     const { signal } = this.#noStart;
-    const say = (problem: Parameters<Reporter["waiting"]>[0]) => {
-      reporter.waiting(problem);
+    const say = (problem: Parameters<Reporter["waiting"]>[0], seconds: number) => {
+      this.#hasWaited = true;
+      reporter.waiting(problem, seconds);
       follows?.waits();
     };
     const pauseShortly = (milliseconds: number) =>
@@ -199,7 +204,7 @@ export class AppLife {
   }
 
   async #serve(prepared: PreparedApp, reporter: Reporter): Promise<ListenProblem | undefined> {
-    await reporter.openLog();
+    await reporter.openLog(this.#database?.database);
     const { whoAsks, follows } = this.#options;
     this.#server = serve(prepared, this.#database, reporter, {
       jobs: reporter,
@@ -227,6 +232,7 @@ export class AppLife {
         await this.#telling; // Whoever reads that the app runs can ask for its state.
       }
       reporter.running(server);
+      this.#hasRun = true;
       return { state: "running" };
     }
     this.#stopTime.begin();
@@ -306,6 +312,9 @@ export class AppLife {
    */
   stop(): boolean {
     if (this.#run !== undefined) {
+      if (this.#hasRun && !this.#isStopping) {
+        this.#reporter?.stopping(this.#server?.server.requests ?? 0);
+      }
       this.#isStopping = true;
       if (this.#stopsByItself) {
         this.#stopsByItself = false; // The first who asks does not hurry a stop that runs already.
@@ -328,6 +337,16 @@ export class AppLife {
       this.#stopTime.fail();
     }
     return this.#run !== undefined;
+  }
+
+  /** Whether somebody heard that it runs or waits, so that its end is news too. */
+  get wasSeen(): boolean {
+    return this.#hasRun || this.#hasWaited;
+  }
+
+  /** Undefined if the settings of the app could not be read. */
+  get mode(): AppMode | undefined {
+    return this.#mode;
   }
 
   /** What to say when something else ended the process. */

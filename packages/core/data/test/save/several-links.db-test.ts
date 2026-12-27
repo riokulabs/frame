@@ -2,9 +2,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DataError } from "../../src/save/save.ts";
-import { engine } from "../support/database.ts";
+import { engine, onceOf } from "../support/database.ts";
 import { acme } from "./support/desk.ts";
 import { by, idOf, type Role, service, serviceDesk } from "./support/several-links.ts";
+
+const once = onceOf(test);
 
 const ids = (...numbers: number[]) => numbers.map(idOf);
 /** All that somebody hears of a refusal. */
@@ -35,102 +37,113 @@ test(`${engine}: (S) of two who each add a device at the same moment, nobody los
   );
 });
 
-test(`${engine}: (S) a whole list needs the version, replaces what each of them may see, and gives no sign of the others`, async (t) => {
-  const answers = [];
-  for (const hidden of [[11], [11, 12, 13]]) {
-    const { make, change, now, entries, database } = await serviceDesk(t);
-    await make({ devices: ids(1, 2, ...hidden) });
-    const list = { devices: ids(2, 3) };
-    answers.push([
-      await heard(change(list, undefined, "of-red")),
-      await heard(change(list, { expectedEditVersion: 1 }, "of-red")),
-      await heard(change(list, { version: 2 }, "of-red")),
-      await change(list, { version: 1 }, "of-red"),
-      await change(list, { version: 2 }, "of-red"),
-    ]);
-    assert.deepEqual(await now(), { links: [2, 3, ...hidden], version: 2, edit: 2 });
-    assert.deepEqual((await entries()).slice(1), [{ version: 2, gone: [1], come: [3], whole: true }]);
-    // An agent acts for a member: only what both of them see is replaced.
-    await database.transaction(acme, ({ build, run }) =>
-      run(build.updateTable("device").set({ team: "high" }).where("workspace_id", "=", acme).where("id", "=", idOf(3))),
-    );
-    await change({ devices: [] }, { version: 2 }, "editor", "of-the-flat");
-    assert.deepEqual((await now()).links, [3]);
-  }
-  assert.deepEqual(answers[0], answers[1]);
-  const [codes = []] = answers.map((all) => all.map((one) => ("code" in one ? one.code : one.version)));
-  assert.deepEqual(codes, [...Array(2).fill("data.version_required"), "data.version_conflict", 2, 2]);
-});
-
-test(`${engine}: (S) a target that is hidden, gone, of another company or unknown is never there, linked or not`, async (t) => {
-  const { make, change, now, inAction } = await serviceDesk(t);
-  await make({ devices: ids(1, 11) });
-  await inAction({ action: "device.delete" }, (data) => data("device").delete(idOf(13), { version: 1 }));
-  const before = await now();
-  const answers = [];
-  // 11 is linked and hidden, 12 only hidden, 13 deleted, 99 of the other company, and nobody has 77.
-  for (const number of [11, 12, 13, 99, 77]) {
-    for (const devices of [
-      { add: ids(number) },
-      { remove: ids(number) },
-      { add: ids(2), remove: ids(number) },
-      ids(1, number),
-    ]) {
-      answers.push(await heard(change({ devices }, { version: 1 }, "of-red")));
+once(
+  `${engine}: (S) a whole list needs the version, replaces what each of them may see, and gives no sign of the others`,
+  async (t) => {
+    const answers = [];
+    for (const hidden of [[11], [11, 12, 13]]) {
+      const { make, change, now, entries, database } = await serviceDesk(t);
+      await make({ devices: ids(1, 2, ...hidden) });
+      const list = { devices: ids(2, 3) };
+      answers.push([
+        await heard(change(list, undefined, "of-red")),
+        await heard(change(list, { expectedEditVersion: 1 }, "of-red")),
+        await heard(change(list, { version: 2 }, "of-red")),
+        await change(list, { version: 1 }, "of-red"),
+        await change(list, { version: 2 }, "of-red"),
+      ]);
+      assert.deepEqual(await now(), { links: [2, 3, ...hidden], version: 2, edit: 2 });
+      assert.deepEqual((await entries()).slice(1), [{ version: 2, gone: [1], come: [3], whole: true }]);
+      // An agent acts for a member: only what both of them see is replaced.
+      await database.transaction(acme, ({ build, run }) =>
+        run(
+          build.updateTable("device").set({ team: "high" }).where("workspace_id", "=", acme).where("id", "=", idOf(3)),
+        ),
+      );
+      await change({ devices: [] }, { version: 2 }, "editor", "of-the-flat");
+      assert.deepEqual((await now()).links, [3]);
     }
-    const id = idOf(501);
-    const making = { action: "service.create", bearers: by("of-red") };
-    answers.push(await heard(inAction(making, (data) => data("service").create({ id, devices: ids(number) }))));
-  }
-  const expected = {
-    code: "data.not_found",
-    message: "There is no such record.",
-    fields: ["devices"],
-    current: undefined,
-  };
-  assert.deepEqual(answers, Array(25).fill(expected));
-  assert.deepEqual(await now(), before);
-});
+    assert.deepEqual(answers[0], answers[1]);
+    const [codes = []] = answers.map((all) => all.map((one) => ("code" in one ? one.code : one.version)));
+    assert.deepEqual(codes, [...Array(2).fill("data.version_required"), "data.version_conflict", 2, 2]);
+  },
+);
 
-test(`${engine}: (S) whoever may not change or not read the field hears it before any link is looked at, also at the limit`, async (t) => {
-  const { make, change, now, entries, addDevices, link, inAction } = await serviceDesk(t);
-  await make({ name: "shut", devices: ids(1) });
-  const denied = ["access.field_denied", "devices"];
-  const unlinked = { devices: { add: ids(2) } };
-  const linked = { devices: { add: ids(1) } };
-  for (const devices of [unlinked, linked, { devices: { remove: ids(1) } }, { devices: ids(1) }]) {
-    assert.deepEqual(await named(change(devices, { version: 1 }, "namer")), denied);
-  }
-  const blindly = async (...some: Role[]) => [
-    await heard(change(unlinked, undefined, ...some)),
-    await heard(change(linked, undefined, ...some)),
-    await heard(change({ devices: { remove: ids(1) } }, undefined, ...some)),
-    await heard(change({ devices: { remove: ids(77) } }, undefined, ...some)),
-    await heard(
-      inAction({ bearers: by(...some), action: "service.sweep" }, (data) => data("service").update(service, linked)),
-    ),
-  ];
-  const few = await blindly("blind");
-  assert.deepEqual(new Set(few.map(({ code, fields }) => [code, ...fields].join(" "))), new Set([denied.join(" ")]));
-  assert.equal(new Set(few.map((one) => JSON.stringify(one))).size, 1);
-  // The right counts on the record before the change, also if the change would give it.
-  assert.deepEqual(await blindly("blind-when-shut"), few);
-  assert.deepEqual(await named(change({ ...linked, name: "open" }, { version: 1 }, "blind-when-shut")), denied);
+once(
+  `${engine}: (S) a target that is hidden, gone, of another company or unknown is never there, linked or not`,
+  async (t) => {
+    const { make, change, now, inAction } = await serviceDesk(t);
+    await make({ devices: ids(1, 11) });
+    await inAction({ action: "device.delete" }, (data) => data("device").delete(idOf(13), { version: 1 }));
+    const before = await now();
+    const answers = [];
+    // 11 is linked and hidden, 12 only hidden, 13 deleted, 99 of the other company, and nobody has 77.
+    for (const number of [11, 12, 13, 99, 77]) {
+      for (const devices of [
+        { add: ids(number) },
+        { remove: ids(number) },
+        { add: ids(2), remove: ids(number) },
+        ids(1, number),
+      ]) {
+        answers.push(await heard(change({ devices }, { version: 1 }, "of-red")));
+      }
+      const id = idOf(501);
+      const making = { action: "service.create", bearers: by("of-red") };
+      answers.push(await heard(inAction(making, (data) => data("service").create({ id, devices: ids(number) }))));
+    }
+    const expected = {
+      code: "data.not_found",
+      message: "There is no such record, or you may not see it.",
+      fields: ["devices"],
+      current: undefined,
+    };
+    assert.deepEqual(answers, Array(25).fill(expected));
+    assert.deepEqual(await now(), before);
+  },
+);
 
-  await addDevices(acme, range(2001, 1001), () => "red");
-  await link(range(2001, 998));
-  assert.deepEqual(await blindly("blind"), few);
-  await link([2999]);
-  assert.equal((await now()).links.length, 1000);
-  assert.deepEqual(await blindly("blind"), few);
+once(
+  `${engine}: (S) whoever may not change or not read the field hears it before any link is looked at, also at the limit`,
+  async (t) => {
+    const { make, change, now, entries, addDevices, link, inAction } = await serviceDesk(t);
+    await make({ name: "shut", devices: ids(1) });
+    const denied = ["access.field_denied", "devices"];
+    const unlinked = { devices: { add: ids(2) } };
+    const linked = { devices: { add: ids(1) } };
+    for (const devices of [unlinked, linked, { devices: { remove: ids(1) } }, { devices: ids(1) }]) {
+      assert.deepEqual(await named(change(devices, { version: 1 }, "namer")), denied);
+    }
+    const blindly = async (...some: Role[]) => [
+      await heard(change(unlinked, undefined, ...some)),
+      await heard(change(linked, undefined, ...some)),
+      await heard(change({ devices: { remove: ids(1) } }, undefined, ...some)),
+      await heard(change({ devices: { remove: ids(77) } }, undefined, ...some)),
+      await heard(
+        inAction({ bearers: by(...some), action: "service.sweep" }, (data) => data("service").update(service, linked)),
+      ),
+    ];
+    const few = await blindly("blind");
+    assert.deepEqual(new Set(few.map(({ code, fields }) => [code, ...fields].join(" "))), new Set([denied.join(" ")]));
+    assert.equal(new Set(few.map((one) => JSON.stringify(one))).size, 1);
+    // The right counts on the record before the change, also if the change would give it.
+    assert.deepEqual(await blindly("blind-when-shut"), few);
+    assert.deepEqual(await named(change({ ...linked, name: "open" }, { version: 1 }, "blind-when-shut")), denied);
 
-  // A list counts as a change also if it is the same, and nothing tells whether something in it was linked.
-  const list = (last: number) => ({ devices: ids(1, ...range(2001, 998), last) });
-  assert.deepEqual(await change(list(2999), { version: 1 }, "blind"), { version: 2 });
-  assert.deepEqual((await entries()).at(-1), { version: 2, gone: [], come: [], whole: true });
-  assert.deepEqual(await change(list(3000), { version: 2 }, "blind"), { version: 3 });
-  assert.deepEqual((await entries()).at(-1), { version: 3, gone: [2999], come: [3000], whole: true });
-});
+    await addDevices(acme, range(2001, 1001), () => "red");
+    await link(range(2001, 998));
+    assert.deepEqual(await blindly("blind"), few);
+    await link([2999]);
+    assert.equal((await now()).links.length, 1000);
+    assert.deepEqual(await blindly("blind"), few);
+
+    // A list counts as a change also if it is the same, and nothing tells whether something in it was linked.
+    const list = (last: number) => ({ devices: ids(1, ...range(2001, 998), last) });
+    assert.deepEqual(await change(list(2999), { version: 1 }, "blind"), { version: 2 });
+    assert.deepEqual((await entries()).at(-1), { version: 2, gone: [], come: [], whole: true });
+    assert.deepEqual(await change(list(3000), { version: 2 }, "blind"), { version: 3 });
+    assert.deepEqual((await entries()).at(-1), { version: 3, gone: [2999], come: [3000], whole: true });
+  },
+);
 
 test(`${engine}: (S) of a link and the deletion of its target, the first one counts, and no link leads to nobody`, async (t) => {
   const { make, inAction, now, elsewhere } = await serviceDesk(t);

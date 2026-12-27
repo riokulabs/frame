@@ -9,18 +9,20 @@ import type { Worker, WorkerOptions } from "@unpublished/jobs";
 import { routeKind } from "@unpublished/routes";
 import { makeLiveUpdates } from "../live/live.ts";
 import { errorShower, namesInModel, type ShownError } from "../observe/observe.ts";
-import { type OpenOptions, type RunningServices, servicesOf } from "../open/open.ts";
+import { type OpenOptions, type RunningServices, type ServicesOptions, servicesOf } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { signingInOf } from "./accounts.ts";
 import { addToAnswers } from "./added-answers.ts";
 import { edgesOf } from "./edge-context.ts";
 import { countRequests } from "./in-progress.ts";
+import { loggedCaller } from "./logged-caller.ts";
 import { lookAtAll, togetherNow } from "./look.ts";
 import type { ServedDatabase } from "./open.ts";
 import { asStranger, type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
 import type { FailedCode, KnownCause, Reporter } from "./reporter.ts";
 import {
   inRequest,
+  momentForLog,
   type NotAwaited,
   namesIfUntold,
   noteTold,
@@ -112,6 +114,8 @@ export interface AppServer {
 /** What a server says while it answers. */
 export type ServerReporter = Pick<
   Reporter,
+  | "appLogged"
+  | "endedRequest"
   | "failure"
   | "refused"
   | "lookFailed"
@@ -121,6 +125,7 @@ export type ServerReporter = Pick<
   | "runsOn"
   | "unknownProxy"
   | "unknownSender"
+  | "unreadable"
   | "warnings"
 >;
 /** For whoever is no running app. `runApp` and `createApp` give nothing of it, and no setting leads here. */
@@ -178,8 +183,22 @@ export function serve(
       reporter.refused(code, { ...names, request: number });
     }
   };
+  const tellEnd = async (of: RequestOfServer) => {
+    const began = performance.now();
+    await of.closed;
+    const ended = of.ended();
+    if (ended !== undefined) {
+      const { user, asker, ...rest } = ended;
+      const { failure: code } = of;
+      const milliseconds = Math.round(performance.now() - began);
+      const caller = loggedCaller(asker as Asker | undefined, user);
+      reporter.endedRequest({ ...rest, ...(code !== undefined && { code }), request: of.number, caller, milliseconds });
+    }
+  };
   const failed = (singleton: string, error: ShownError) => failure({ singleton }, error);
-  const services = given ?? servicesOf(prepared, { outsideRequests, failed });
+  const logged: ServicesOptions["logged"] = (entry, { leftOut, ...whose }) =>
+    reporter.appLogged(entry, { ...momentForLog(), ...whose }, leftOut);
+  const services = given ?? servicesOf(prepared, { outsideRequests, failed, logged });
   const { ways, runner, reading } = edgesOf(
     prepared,
     open,
@@ -213,6 +232,7 @@ export function serve(
   const server = makeServer<Asker>({
     core: settings,
     ...{ inDevelopment, link },
+    ...(inDevelopment && { onUnreadable: (entry) => reporter.unreadable(entry) }),
     onClosed() {
       live?.end(); // Otherwise the pages that are open would hold up the stop.
       onClosed?.();
@@ -240,9 +260,14 @@ export function serve(
       inRequest(request, notAwaited, () => {
         closeWith(request.closed);
         void request.closed.then(() => tellRefused(request));
+        if (inDevelopment) {
+          void tellEnd(request);
+        }
         const ready = open?.clock.ready();
         // Without an answer, `mayBegin` refuses it.
-        return ready === undefined ? asStranger(run) : ready.catch(() => {}).then(() => asStranger(run));
+        return ready === undefined
+          ? asStranger(run, request)
+          : ready.catch(() => {}).then(() => asStranger(run, request));
       }),
     ...ways,
     findRoute: findRouteIn(prepared, open, {

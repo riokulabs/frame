@@ -53,12 +53,17 @@ npx fw-dev dev
 `resolve` writes down which plugins the app uses, and `migrate expand` makes the tables. Then the app runs:
 
 ```text
+my-app 0.1.0, framework 0.0.0, in development
+Database: PostgreSQL 16.15, my_app@localhost:5432
+Plugin: auth-better 0.0.0
+Plugin: rest 0.0.0
+Everybody who reaches this app can sign up: core.signUp
 This app runs in development. It answers only this computer, and only through this link:
   http://localhost:3000/.try/your-link-has-other-letters
 my-app is running at http://localhost:3000, after 1.1 seconds
 ```
 
-**Open the link once.** It lets your browser in. Leave the app running: `dev` starts it again whenever you save a file. Use a second terminal, in the folder `my-app`, for everything else.
+**Open the link once.** It lets your browser in. Leave the app running: it shows a line for each request, and `dev` starts it again whenever you save a file. Use a second terminal, in the folder `my-app`, for everything else.
 
 ## Your first route
 
@@ -136,7 +141,7 @@ export const accountant = defineRole("accountant", {
 });
 ```
 
-One role is built in: `owner` gives and takes the roles of others. It opens no record, so whoever is only `owner` sees no invoice. The name is taken, so give the boss of a company another role, such as `manager`.
+One role is built in: `core.owner` gives and takes the roles of others. It opens no record, so whoever has only this one sees no invoice. For the boss of a company, make a role of your own beside it. It may be called `owner`.
 
 ## A route that reads data
 
@@ -198,35 +203,9 @@ npm test
 
 The test runs on the real database, in one of its own that is removed at the end. Each `workspace()` is a new company, so no test sees the records of another.
 
-## Sign in and call it
+## Call it as Ana
 
-The app has a sign-in, but no pages yet, so this uses curl. Take the link that `dev` shows:
-
-```sh
-LINK=http://localhost:3000/.try/your-link-has-other-letters
-APP=http://localhost:3000
-curl --silent --output /dev/null --cookie-jar .env.cookies "$LINK"
-curl --silent --cookie .env.cookies "$APP/.auth/sign-up" --json '{ "address": "ana@example.com" }'
-```
-
-In development no mail is sent. The code stands where the app runs. Choose a password with it, and give yourself the role:
-
-```sh
-CODE=the-code-that-the-app-shows
-curl --silent --cookie .env.cookies --cookie-jar .env.cookies "$APP/.auth/finish" --json "{ \"link\": \"$CODE\", \"password\": \"choose-your-own-password\" }"
-npx fw-dev member add --address=ana@example.com --roles=accountant
-```
-
-Now add an invoice, and ask your route:
-
-```sh
-curl --silent --cookie .env.cookies --header "Origin: $APP" "$APP/api/v1/invoices" --json '{ "customer": "Harbor", "email": "harbor@example.com", "total": { "amount": "120.00", "currency": "EUR" }, "due": "2026-02-01" }'
-curl --silent --cookie .env.cookies "$APP/invoices/unpaid"
-```
-
-```json
-{ "count": 1, "total": { "amount": "120.0000", "currency": "EUR" } }
-```
+The test has called your route as an accountant. To do the same by hand, somebody has to sign up, get the role and sign in: [Sign in with curl](./sign-in-with-curl.md) shows it in five commands.
 
 ## Without the example
 
@@ -247,14 +226,11 @@ docker compose down --volumes
 
 ## If something goes wrong
 
-| You see                         | What to do                                                                        |
-| ------------------------------- | --------------------------------------------------------------------------------- |
-| `ready` in place of the answer  | Open the link that `dev` shows, in the same browser                               |
-| `error migration.missing`       | The schema has changed. Run the three `migrate` commands                          |
-| `waiting migration.not_applied` | Run `npx fw-dev migrate expand`. The app goes on by itself                        |
-| `401 auth.required`             | Sign in, or send the cookies: `--cookie .env.cookies`                             |
-| `403 auth.cross_site`           | A request that changes something needs the header `Origin`, as a browser sends it |
-| `403 access.denied`             | Your member has no role that allows it: `npx fw-dev member add …`                 |
+| You see                         | What to do                                                 |
+| ------------------------------- | ---------------------------------------------------------- |
+| `ready` in place of the answer  | Open the link that `dev` shows, in the same browser        |
+| `error migration.missing`       | The schema has changed. Run the three `migrate` commands   |
+| `waiting migration.not_applied` | Run `npx fw-dev migrate expand`. The app goes on by itself |
 
 Every message of the framework names what is wrong, where, and what to do.
 
@@ -262,3 +238,4 @@ Every message of the framework names what is wrong, where, and what to do.
 
 - [Routes](./core/routes.md): input, answers, rights and errors
 - [Jobs](./core/jobs.md): send a mail after an invoice is paid
+- To look things up: [Commands](./reference/cli/all.md) · [Types of fields](./reference/field-types.md) · [Settings](./reference/settings.md)

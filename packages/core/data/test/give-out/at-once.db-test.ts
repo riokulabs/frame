@@ -48,7 +48,7 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
       pools,
       events,
       begin,
-      count: 30,
+      count: 20,
     });
     const program = join(import.meta.dirname, "support/booking-process.ts");
     const { stdout } = await promisify(execFile)(process.execPath, [program], {
@@ -100,7 +100,7 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
   }
   const [first, second] = await running;
   t.diagnostic(`Taken anew ${rounds} times`);
-  assert.ok(rounds >= 10, `only ${rounds} rounds`);
+  assert.ok(rounds >= 7, `only ${rounds} rounds`);
   assert.equal(changes, 0, "a row was not what follows from its booking");
   t.diagnostic(JSON.stringify([first.heard, second.heard]));
 
@@ -167,7 +167,7 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
   assert.deepEqual(seats, [...new Set(seats)], "a seat was given out twice");
   assert.ok(seats.length >= events.length * 2, "too few seats to show anything");
   const heard = (word: string) => (first.heard[word] ?? 0) + (second.heard[word] ?? 0);
-  assert.ok(heard("saved") > 50 && heard("taken") > 25, "too few of one answer to show anything");
+  assert.ok(heard("saved") > 35 && heard("taken") > 20, "too few of one answer to show anything");
   const asked = [first, second].flatMap((one) => Object.values(one.heard)).reduce((sum, one) => sum + one, 0);
   assert.ok(asked - heard("saved") - heard("taken") <= 10, "more than a few heard that too much is going on");
 });

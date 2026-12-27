@@ -24,17 +24,21 @@ function appWith(t: TestContext, plugins: Readonly<Record<string, string | undef
   return app;
 }
 
-const run = (app: string) =>
+const run = (app: string, environment = "development") =>
   spawnSync(process.execPath, ["--input-type=module", "--eval", script, app], {
-    env: { ...process.env, APP__CORE__ENVIRONMENT: "development" },
+    env: { ...process.env, APP__CORE__ENVIRONMENT: environment },
     ...{ cwd: import.meta.dirname, encoding: "utf8", timeout: 10_000 }, // From here, the name of the package is found.
   });
 
 // The other tests of `runApp` send signals, so they run in a container.
 test("RFC 11 rule 35: an app that cannot be loaded ends the process with its problems", (t) => {
-  const { status, stdout, stderr } = run(appWith(t, { survey: undefined }));
+  const app = appWith(t, { survey: undefined });
+  const { status, stdout, stderr } = run(app);
   assert.deepEqual([status, stdout], [1, ""]);
   assert.match(stderr, /^error \w+\.\w+\n {2}[^\n]*survey[\s\S]*\n {2}Fix: [^\n]+\n$/u);
+  // In production, whoever reads only the log hears of it too.
+  const { event, error } = JSON.parse(run(app, "production").stdout);
+  assert.deepEqual([event, error.code], ["run.problem", "plugin.not_installed"]);
 });
 
 for (const [name, failure] of [

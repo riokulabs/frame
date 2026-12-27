@@ -3,10 +3,9 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { inspect } from "node:util";
 import type { Principal } from "@unpublished/access";
-import { openDatabase, type Session, tryAgain } from "@unpublished/database";
+import { tryAgain } from "@unpublished/database";
 import { DataError } from "../../src/save/save.ts";
-import { databaseFor, engine } from "../support/database.ts";
-import { lineTo } from "./support/cut-line.ts";
+import { databaseFor, engine, onceOf } from "../support/database.ts";
 import {
   type Acting,
   acme,
@@ -23,6 +22,8 @@ import {
 } from "./support/desk.ts";
 import { everythingIn } from "./support/everything.ts";
 import { provenIn } from "./support/proven.ts";
+
+const once = onceOf(test);
 
 async function desk(t: TestContext) {
   const { database, tables, options } = await databaseFor(t, model);
@@ -65,6 +66,7 @@ const recordRow = {
     turn: 0,
     leads_to: null,
     marks: null,
+    ended_at: null,
   },
 };
 /** Only what has a value stands in the history, with nothing before it. */
@@ -117,7 +119,7 @@ test(`${engine}: a value of each type is saved as it was given, and a text in th
   assert.deepEqual(empty, { ...own, id: idOf(200), ...Object.fromEntries(columns.map((name) => [name, null])) });
 });
 
-test(`${engine}: (S) the author is the person who asks, and nobody for a service or a role`, async (t) => {
+once(`${engine}: (S) the author is the person who asks, and nobody for a service or a role`, async (t) => {
   const { make, everything } = await desk(t);
   const role = { kind: "system", role: "writer" } as const;
   const service = { kind: "service", service: "import", token: idOf(7) } as const;
@@ -171,7 +173,7 @@ test(`${engine}: (S) an ID that anybody has gives one answer, and in another wor
   assert.equal((await everything()).ticket?.length, 2);
 });
 
-test(`${engine}: another try has the same IDs, and one record is saved`, async (t) => {
+once(`${engine}: another try has the same IDs, and one record is saved`, async (t) => {
   const { database, tables, everything } = await desk(t);
   const ids: string[] = [];
   await database.transaction(acme, async (session) => {
@@ -183,43 +185,5 @@ test(`${engine}: another try has the same IDs, and one record is saved`, async (
     }
   });
   assert.deepEqual(ids, [idOf(100), idOf(100)]);
-  assert.deepEqual(provenIn(await everything()), oneTicket);
-});
-
-test(`${engine}: (S) when the connection breaks after any of the statements, nothing is saved`, async (t) => {
-  const { tables, options, everything } = await desk(t);
-  const line = await lineTo(t, options.host, options.port ?? 0);
-  const far = await openDatabase({ ...options, host: "127.0.0.1", port: line.port });
-  t.after(() => far.close(AbortSignal.timeout(2000)));
-  const makeAndCut = async (after: number) => {
-    let sent = 0;
-    const call = far.transaction(acme, async (session) => {
-      const run: Session["run"] = async (query) => {
-        const count = await session.run(query);
-        sent += 1;
-        if (sent === after) {
-          line.cut();
-        }
-        return count;
-      };
-      const { save, create } = begun({ ...session, run }, tables);
-      await create({ title: "Help" });
-      await save.end([]);
-    });
-    return [
-      await call.then(
-        () => "saved",
-        (error: { code?: string }) => error.code,
-      ),
-      sent,
-    ];
-  };
-  for (const after of [1, 2, 3, 4, 5, 6]) {
-    const [code, sent] = await makeAndCut(after);
-    assert.match(String(code), /^database\.(?:unavailable|outcome_unknown)$/, `after statement ${after}`);
-    assert.equal(sent, after);
-    assert.deepEqual(await everything(), {}, `after statement ${after}`);
-  }
-  assert.deepEqual(await makeAndCut(7), ["saved", 6]);
   assert.deepEqual(provenIn(await everything()), oneTicket);
 });

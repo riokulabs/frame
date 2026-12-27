@@ -56,18 +56,19 @@ import {
 } from "@unpublished/routes";
 import { type LiveUpdates, type MayHear, streamHeaders } from "../live/live.ts";
 import type { ShownError } from "../observe/observe.ts";
-import { pastFor, tablesFor } from "../open/open.ts";
+import { pastOf, tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { Companies } from "./companies.ts";
 import { countedAs } from "./counted-caller.ts";
 import { failureOf } from "./edge-context.ts";
+import { loggedCaller } from "./logged-caller.ts";
 import { loggedRoute, shownRoute } from "./logged-route.ts";
 import { togetherNow } from "./look.ts";
 import type { ServedDatabase } from "./open.ts";
 import { asCompany } from "./queues.ts";
 import { reached } from "./reached.ts";
 import type { KnownCause } from "./reporter.ts";
-import { nameRequest, perRequest } from "./request-context.ts";
+import { nameCaller, nameRequest, perRequest } from "./request-context.ts";
 import { databaseForRequest, type RequestDatabase } from "./request-database.ts";
 import { duringRequest, holdForGood, type RunsOn } from "./request-place.ts";
 
@@ -114,7 +115,9 @@ export function findRouteIn(
     if (found === undefined || "allowed" in found) {
       return found;
     }
+    const nameInLog = loggedRoute(found.route, app.app);
     return {
+      name: nameInLog,
       isOpen: found.route.isOpen,
       asksWho: found.route.asksWho,
       begin: () =>
@@ -130,7 +133,7 @@ export function findRouteIn(
           keepingIgnored,
           ruleInLog: (rule) => loggedRoute(rule, app.app),
           counts,
-          nameInLog: loggedRoute(found.route, app.app),
+          nameInLog,
           nameForCaller: shownRoute(found.route, app.app),
           key: keys.get(found.route),
           records: recordsFor?.(),
@@ -202,7 +205,7 @@ export function recordsOn(app: PreparedApp, { database, clock, markKeys }: Serve
     tables: tablesFor(app, database.engine),
     access: app,
     catalog: actions.catalog,
-    past: pastFor(app, database.engine),
+    ...pastOf(app, database.engine),
     markKeys,
     now: () => clock.now(),
   };
@@ -270,6 +273,9 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
     memberOf: async (user, workspaceId) => records?.memberOf(user, workspaceId),
     async answer(request, member): Promise<RouteOutcome> {
       nameRequest({ route: nameInLog });
+      if (member !== undefined) {
+        nameCaller(member.workspaceId, loggedCaller(member.asker));
+      }
       // `http` begins no action any more for whoever has left, and never answers this.
       const runUntilLeft: RouteRequest["run"] = (action, begin) => {
         if (ended === "left") {

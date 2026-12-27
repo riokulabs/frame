@@ -3,7 +3,7 @@ import type { Access, Asker, Principal } from "@unpublished/access";
 import type { Json, Page, Ref } from "@unpublished/contracts";
 import { type Database, DatabaseError, type Session, type Table } from "@unpublished/database";
 import { collectionIn, entriesOf, type Model } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { type DataError, RaisedDataError } from "../error.ts";
 import { isOfRecords, markTooMany } from "./answer-size.ts";
 import { certainOf } from "./certain.ts";
 import { countOf } from "./count.ts";
@@ -77,6 +77,8 @@ interface Prepared extends Pick<Asking, "now" | "zone"> {
   readonly certain?: boolean;
   /** Only for code: what a field with several links gives, as for `listOf`. */
   readonly several?: "ids" | "rights";
+  /** Only for code: the question is for the next page of this loop. */
+  readonly loop?: object;
   /** Only for code: the name of a field that it adds up. */
   readonly sum?: string;
   /** A list without a limit has every record, or is refused if these are too many for one answer. */
@@ -89,7 +91,7 @@ interface Prepared extends Pick<Asking, "now" | "zone"> {
 export function prepare(
   { model, tables, access }: Place,
   question: unknown,
-  { bearers, now, zone, certain = false, several, sum, isComplete = false, ms = mostMs.usual }: Prepared,
+  { bearers, now, zone, certain = false, several, loop, sum, isComplete = false, ms = mostMs.usual }: Prepared,
 ) {
   const read = readQuestion(
     model,
@@ -100,7 +102,7 @@ export function prepare(
   const collection = read.collection && collectionIn(model, read.collection);
   const rule = collection && access.ruleOf(bearers, `${collection.name}.read`);
   if (rule?.never ?? isText(question)) {
-    throw new DataError("access.denied", "There is no such collection, or you may not read it.");
+    throw new RaisedDataError("access.denied", "There is no such collection, or you may not read it.");
   }
   if (!read.ok) {
     const error = faultsOf(read);
@@ -114,7 +116,7 @@ export function prepare(
   const unreadable = [...new Set([...(added ?? []), ...unreadableOf(readers, asked).map(({ name }) => name)])];
   if (unreadable.length > 0) {
     const message = `You may not read this on every record, so a question cannot use it: ${unreadable.join(", ")}.`;
-    throw new DataError("access.field_not_readable", message, unreadable);
+    throw new RaisedDataError("access.field_not_readable", message, unreadable);
   }
   const place = { model, tables, access, bearers, readable: readableBy({ model, access }, bearers) };
   return {
@@ -122,7 +124,7 @@ export function prepare(
     /** With `ids`, only what fits among these records. */
     async list(whole: Session, mark?: LastRecord, ids?: readonly string[]) {
       const session = whole.within(ms);
-      const found = await listOf(session, place, { ...asked, several, ...(mark && { mark }) }, ids);
+      const found = await listOf(session, place, { ...asked, several, loop, ...(mark && { mark }) }, ids);
       const count = asked.count && (await countOf(session, listedOf(place, asked), asked.count));
       return { ...found, ...(count && { count }) };
     },
@@ -154,7 +156,7 @@ const isText = (question: unknown) => typeof entriesOf(question)?.get("from") ==
 /** All faults at once. None of them shows a value. */
 function faultsOf({ code, faults }: Extract<QuestionRead, { ok: false }>): DataError {
   const message = faults.map(({ field, message: text }) => (field ? `${field}: ${text}` : text)).join(" ");
-  return new DataError(code, message, [...new Set(faults.flatMap(({ field }) => field || []))]);
+  return new RaisedDataError(code, message, [...new Set(faults.flatMap(({ field }) => field || []))]);
 }
 
 /** Leaving one out without a word would answer another question. */
@@ -191,7 +193,7 @@ async function inSession<T>(
     const code = error instanceof DatabaseError ? error.code : "";
     if (Object.hasOwn(failures, code)) {
       const [known, message] = failures[code as keyof typeof failures];
-      throw new DataError(known, message);
+      throw new RaisedDataError(known, message);
     }
     throw error;
   }

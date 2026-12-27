@@ -31,6 +31,7 @@ This app runs in development. It answers only this computer, and only through th
 Next: make the first member, with "member add --roles owner"
 help-desk is running at http://localhost:3000, after 1.4 seconds
 
+09:12:41  GET  /tickets/:ticket/page  member:0192…  200  31 ms  1b2c7e90…
 09:12:44  POST  ticket.create  member:0192…  201  12 ms  0af76519…
 09:12:51  action.failed in ticket.close, at actions/close.ts:14:9  4bf92f35…
   the error says: Cannot read properties of undefined (reading 'id')
@@ -75,30 +76,30 @@ His assistant starts it with `start --json`. In place of the line about the data
 
 15. These are the events. Those marked with P are entries in production too. `events.ts` (RFC 30 rule 10) has them all, with the type of each value.
 
-    | Event               | P   | When                                    | `values`                                                                             |
-    | ------------------- | --- | --------------------------------------- | ------------------------------------------------------------------------------------ |
-    | `start.app`         | P   | Rule 18                                 | `app`, `version`, `framework`, `mode`                                                |
-    | `start.database`    | P   | Rule 18, if the app has one             | `engine`, `version`, and in development `targetLeftOut`                              |
-    | `start.plugin`      | P   | Rule 18, for each plugin                | `version`. The entry has `plugin`                                                    |
-    | `start.sign_up_off` | P   | Rule 18, if `core.signUp` is `false`    | `setting`: `core.signUp`                                                             |
-    | `start.hook_rests`  | P   | Rule 18, for each hook that rests       | `hook`, `on`                                                                         |
-    | `security.allowed`  | P   | Rule 18, for each risk (RFC 31 rule 25) | `setting`, `entries`: how many                                                       |
-    | `window.link`       |     | Rule 18                                 | `link`                                                                               |
-    | `start.next`        |     | Rules 21 to 23                          | `do`, `command`, `needs`                                                             |
-    | `app.running`       | P   | Rule 18                                 | `milliseconds`, and in development `address`                                         |
-    | `start.again`       |     | Rule 20                                 | `milliseconds`                                                                       |
-    | `run.problem`       | P   | Each problem of the report              | `where`, `message`, `fix`. The code is in `error`                                    |
-    | `run.warning`       | P   | Each warning                            | The same                                                                             |
-    | `database.waiting`  | P   | Rules 24 and 25                         | `serverCode`, `seconds`, and in development `message`, `fix`. The code is in `error` |
-    | `database.lost`     | P   | RFC 30 rule 9                           | The code is in `error`                                                               |
-    | `database.back`     | P   | RFC 30 rule 9                           | `seconds`: how long it was away                                                      |
-    | `stop.begun`        | P   | Rule 26                                 | `requests`: how many still run                                                       |
-    | `stop.done`         | P   | Rule 26                                 | None                                                                                 |
-    | `request.ended`     |     | Rules 27 to 36                          | `method`, `kind`, `name`, `status`, `code`, `milliseconds`, `brokenOff`, `stranger`  |
-    | `job.ended`         |     | Rule 37                                 | `result`, `milliseconds`                                                             |
-    | `window.error`      |     | RFC 11 rule 46                          | `messages`: that of the error and of up to 3 causes                                  |
-    | `window.mail`       |     | RFC 51 rule 4                           | `to`, `subject`, `text`                                                              |
-    | `window.printed`    |     | Rule 12                                 | `output`, `text`                                                                     |
+    | Event               | P   | When                                    | `values`                                                                                      |
+    | ------------------- | --- | --------------------------------------- | --------------------------------------------------------------------------------------------- |
+    | `start.app`         | P   | Rule 18                                 | `app`, `version`, `framework`, `mode`                                                         |
+    | `start.database`    | P   | Rule 18, if the app has one             | `engine`, `version`, and in development `targetLeftOut`                                       |
+    | `start.plugin`      | P   | Rule 18, for each plugin                | `version`. The entry has `plugin`                                                             |
+    | `start.sign_up_off` | P   | Rule 18, if `core.signUp` is `false`    | `setting`: `core.signUp`                                                                      |
+    | `start.hook_rests`  | P   | Rule 18, for each hook that rests       | `hook`, `on` if a plugin of the app would have to bring it                                    |
+    | `security.allowed`  | P   | Rule 18, for each risk (RFC 31 rule 25) | `setting`, for a list `entries`: how many                                                     |
+    | `window.link`       |     | Rule 18                                 | `link`                                                                                        |
+    | `start.next`        |     | Rules 21 to 23                          | `do`, `command`, `needs`                                                                      |
+    | `app.running`       | P   | Rule 18                                 | `milliseconds`, and in development `address`                                                  |
+    | `start.again`       |     | Rule 20                                 | `milliseconds`                                                                                |
+    | `run.problem`       | P   | Each problem of the report              | `where`, `message`, `fix`. The code is in `error`                                             |
+    | `run.warning`       | P   | Each warning                            | The same                                                                                      |
+    | `database.waiting`  | P   | Rules 24 and 25                         | `serverCode`, `seconds`, and in development `where`, `message`, `fix`. The code is in `error` |
+    | `database.lost`     | P   | RFC 30 rule 9                           | The code is in `error`                                                                        |
+    | `database.back`     | P   | RFC 30 rule 9                           | `seconds`: how long it was away                                                               |
+    | `stop.begun`        | P   | Rule 26                                 | `requests`: how many still run                                                                |
+    | `stop.done`         | P   | Rule 26                                 | None                                                                                          |
+    | `request.ended`     |     | Rules 27 to 36                          | `method`, `kind`, `name`, `status`, `code`, `milliseconds`, `brokenOff`, `stranger`           |
+    | `job.ended`         |     | Rule 37                                 | `result`, `milliseconds`                                                                      |
+    | `window.error`      |     | RFC 11 rule 46                          | `messages`: that of the error and of up to 3 causes                                           |
+    | `window.mail`       |     | RFC 51 rule 4                           | `to`, `subject`, `text`                                                                       |
+    | `window.printed`    |     | Rule 12                                 | `output`, `text`                                                                              |
 
 16. In production, `run.problem` and `run.warning` have no `values`. What RFC 11 and 20 write to standard error stays there beside the entries.
 17. RFC 30 rule 14 gets two more types that only the framework has. `version` is 1 to 64 of the characters `A-Za-z0-9.+-`, and a version that is absent or has another form is `none`. `server_code` is 1 to 64 of the characters `A-Z0-9_`, and comes only from `database`, which knows the form of its servers. `app`, `hook` and `on` are names from a list that is fixed at the start.
@@ -111,12 +112,12 @@ His assistant starts it with `start --json`. In place of the line about the data
 21. `start.next` comes only if no workspace has an active member, and the app has a database. If the question for it fails, there is none.
 22. The first line that fits counts. `command` begins with the name of the program:
 
-    | When                                           | `do`             | `command`                                     | `needs`     | Words                                                             |
-    | ---------------------------------------------- | ---------------- | --------------------------------------------- | ----------- | ----------------------------------------------------------------- |
-    | `core.workspaces` is `many`, and there is none | `make_workspace` | Absent, until there is a command for it       | Empty       | Make the first workspace                                          |
-    | Somebody has an account                        | `add_member`     | `["fw", "member", "add", "--roles", "owner"]` | `--address` | Make yourself a member, with the address with which you signed up |
-    | `core.signUp` is `true`                        | `sign_up`        | Absent                                        | Empty       | Open the link, and sign up                                        |
-    | Otherwise                                      | `add_member`     | `["fw", "member", "add", "--roles", "owner"]` | Empty       | Make the first member                                             |
+    | When                                           | `do`             | `command`                                          | `needs`     | Words                                                             |
+    | ---------------------------------------------- | ---------------- | -------------------------------------------------- | ----------- | ----------------------------------------------------------------- |
+    | `core.workspaces` is `many`, and there is none | `make_workspace` | Absent, until there is a command for it            | Empty       | Make the first workspace                                          |
+    | Somebody has an account                        | `add_member`     | `["fw", "member", "add", "--roles", "core.owner"]` | `--address` | Make yourself a member, with the address with which you signed up |
+    | `core.signUp` is `true`                        | `sign_up`        | Absent                                             | Empty       | Open the link, and sign up                                        |
+    | Otherwise                                      | `add_member`     | `["fw", "member", "add", "--roles", "core.owner"]` | Empty       | Make the first member                                             |
 
 23. `needs` names each option whose value only the person knows. With `many`, `add_member` also needs `--workspace`. The address of an account is in no event.
 24. `database.waiting` comes at each change of the reason (RFC 20 rule 40), and again whenever 60 seconds have passed since the last one.
@@ -129,19 +130,20 @@ His assistant starts it with `start --json`. In place of the line about the data
 28. `request` in the event is the number of RFC 30 rule 1, so the one in the answer of a failed request.
 29. `kind` and `name` say what was asked for. The first line that fits counts:
 
-    | What happened                                                                      | `kind`       | `name`                |
-    | ---------------------------------------------------------------------------------- | ------------ | --------------------- |
-    | An edge began an action of the catalog                                             | `action`     | That of the first one |
-    | An edge asked for records of a collection, where only one with a given ID can come | `record`     | The collection        |
-    | An edge asked for records of a collection                                          | `list`       | The collection        |
-    | An edge has the address                                                            | `plugin`     | Its key               |
-    | The address belongs to the framework                                               | `framework`  | A word of rule 30     |
-    | Node.js could not read it                                                          | `unreadable` | Absent                |
-    | Anything else                                                                      | `no_address` | Absent                |
+    | What happened                                                                      | `kind`       | `name`                                                                                |
+    | ---------------------------------------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------- |
+    | A route of the app or of a plugin has the address, with this method                | `route`      | Its method and address as its author wrote them, or its file if a secret stands in it |
+    | An edge began an action of the catalog                                             | `action`     | That of the first one                                                                 |
+    | An edge asked for records of a collection, where only one with a given ID can come | `record`     | The collection                                                                        |
+    | An edge asked for records of a collection                                          | `list`       | The collection                                                                        |
+    | An edge has the address                                                            | `plugin`     | Its key                                                                               |
+    | The address belongs to the framework                                               | `framework`  | A word of rule 30                                                                     |
+    | Node.js could not read it                                                          | `unreadable` | Absent                                                                                |
+    | Anything else                                                                      | `no_address` | Absent                                                                                |
 
-30. The words are `start_page` for `/`, `link` for every address below `/.try`, `sign_up`, `new_password`, `sign_up_link`, `finish`, `sign_in` and `sign_out` for those of RFC 45, `description` for a document of RFC 37 rule 28, and `browser_check` for the question of RFC 36 rule 21.
+30. The words are `start_page` for `/`, `link` for every address below `/.try`, `sign_up`, `new_password`, `sign_up_link`, `finish`, `sign_in` and `sign_out` for those of RFC 45, and `browser_check` for the question of RFC 36 rule 21. That question counts before the address of an edge, because no edge hears of it.
 31. The address is looked up for the event also if the request was refused before step 4 of RFC 36 rule 12. The answer does not change by that.
-32. `caller` is that of RFC 30 rule 7, `user:<ID>` for somebody who is signed in and in no workspace of the request, and `nobody` if nobody was found out.
+32. `caller` is that of RFC 30 rule 7, `user:<ID>` for somebody who is signed in and in no workspace of the request, and `nobody` if nobody was found out. At an open route nobody is asked for their workspace, so there it is `user:<ID>` too, or `nobody` if nobody had to find out.
 33. `status` is that of the answer. `code` is that of its failure, by RFC 30 rule 8: one that is not in the list of codes is `code.unknown`.
 34. `brokenOff` is `true` if the connection was closed before the whole answer was sent, or RFC 36 rule 38 broke the request off. `status` is absent if nothing was sent.
 35. `stranger` is `true` if the answer was that of RFC 31 rule 15. The words then say that the link was not used. Otherwise its 200 would look like a success.
@@ -172,7 +174,7 @@ export interface RequestEnded<Asker> {
   readonly event: "request.ended";
   readonly request: string;
   readonly method?: string;
-  readonly kind: "action" | "record" | "list" | "plugin" | "framework" | "no_address" | "unreadable";
+  readonly kind: "route" | "action" | "record" | "list" | "plugin" | "framework" | "no_address" | "unreadable";
   readonly name?: string;
   readonly who?: Asker | { readonly user: string }; // absent: nobody
   readonly status?: number;
@@ -190,8 +192,9 @@ export function whoIsThere(database: Database): Promise<"nobody" | "account" | "
 
 ```
 packages/core/cli/src/window/          window.ts  words.ts  printed.ts
-packages/core/runtime/src/observe/     events.ts  log.ts  start-events.ts
-packages/core/http/src/server/         request-ended.ts
+packages/core/runtime/src/observe/     events.ts  log.ts
+packages/core/runtime/src/run/         start-events.ts
+packages/core/http/src/server/         asked-for.ts    
 packages/core/control-plane/src/       who-is-there.ts
 ```
 

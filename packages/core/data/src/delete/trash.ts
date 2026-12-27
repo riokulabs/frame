@@ -2,7 +2,7 @@
 import type { Forms, Json } from "@unpublished/contracts";
 import { DatabaseError, type Session, stored, type Table, tryAgain } from "@unpublished/database";
 import { type Collection, type Field, type Model, pointsToSeveral } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import { columnsOf, valueFrom } from "../find/find.ts";
 import { linksOfAll, removeLinks, tableIn } from "../save/save.ts";
 import { inGroups } from "../statement-size.ts";
@@ -95,10 +95,12 @@ export async function moveToTrash(session: Session, deletion: Deletion, order: O
   await removeRows(session, deletion, order);
   const all = order.steps.flat();
   const { build, workspaceId } = session;
-  const entries = build.updateTable("sys_record").set({ state: "deleted" }).where("workspace_id", "=", workspaceId);
+  const at = stored("datetime", deletion.at);
+  const ended = { state: "deleted", ended_at: at };
+  const entries = build.updateTable("sys_record").set(ended).where("workspace_id", "=", workspaceId);
   const ids = all.map(({ id }) => id);
   checkCount(await session.run(entries.where("id", "in", ids)), ids);
-  const always = { workspace_id: workspaceId, deletion: deletion.id, at: stored("datetime", deletion.at), form };
+  const always = { workspace_id: workspaceId, deletion: deletion.id, at, form };
   for (const group of inGroups(all.map(trashOf), ({ values, columns }) => [values, columns])) {
     const rows = group.map(({ values, columns, ...row }) => ({
       ...{ ...always, ...row, values: stored("json", values), columns: columns && stored("json", columns) },
@@ -172,5 +174,5 @@ function refusedBy({ collections }: Model, error: unknown): unknown {
   const { collection: from } = error;
   return collections.some(({ owner, id }) => owner === from?.owner && id === from.id)
     ? tryAgain()
-    : new DataError("migration.release_too_old", "Only a server of the newer release can delete this record.");
+    : new RaisedDataError("migration.release_too_old", "Only a server of the newer release can delete this record.");
 }

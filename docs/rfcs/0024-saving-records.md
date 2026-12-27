@@ -177,9 +177,11 @@ CREATE TABLE "sys_record" (
   "state"        varchar(16)  COLLATE "C"  NOT NULL, -- 'live', 'deleted', 'merged' or 'gone'
   "leads_to"     uuid,                               -- after a merge (S-068)
   "turn"         bigint                    NOT NULL DEFAULT 0, -- RFC 40 rule 17
+  "ended_at"     timestamptz(3),                     -- when it was deleted (RFC 63)
   PRIMARY KEY ("workspace_id", "id")
 );
 CREATE INDEX ON "sys_record" ("workspace_id", "leads_to" NULLS FIRST, "id");
+CREATE INDEX ON "sys_record" ("workspace_id", "ended_at" NULLS FIRST, "id"); -- for those whose history is gone (RFC 63)
 
 CREATE TABLE "sys_counter" (
   "workspace_id" uuid                      NOT NULL,

@@ -1,9 +1,11 @@
 // What the code of an action gets as `ctx` (RFC 23).
 import type { RoundingCode } from "./amounts/amounts.ts";
+import type { Log } from "./app-log.ts";
 import type { PluginContext } from "./capabilities.ts";
 import type { Data } from "./data-access.ts";
 import type { Returned, Shapes } from "./define-action.ts";
-import type { Duration, JobDefinition } from "./jobs/jobs.ts";
+import type { Duration } from "./duration.ts";
+import type { JobDefinition } from "./jobs/jobs.ts";
 import type { UseService } from "./services/services.ts";
 import type { Settings } from "./settings.ts";
 
@@ -16,6 +18,8 @@ export interface ActionContext<Names extends string = never> extends RoundingCod
   readonly data: Data;
   /** Gives a service with the rights and inside the transaction of this action, or by its name what a plugin offers. */
   readonly use: PluginContext["use"] & UseService;
+  /** Each entry has the number of the request by itself. It is there also if nothing is saved in the end, and for each try. */
+  readonly log: Log;
   /** A new ID of version 7. Each try gets the same ones in the same order. */
   newId(): string;
   run(action: string, input: unknown): Promise<Readonly<Record<string, unknown>>>;

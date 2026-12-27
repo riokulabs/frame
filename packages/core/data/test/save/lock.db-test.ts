@@ -4,8 +4,10 @@ import { type TestContext, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { openDatabase, type Session } from "@unpublished/database";
 import { DataError } from "../../src/save/save.ts";
-import { databaseFor, engine } from "../support/database.ts";
+import { databaseFor, engine, onceOf } from "../support/database.ts";
 import { type Acting, acme, begun, birch, idOf, member, model, system } from "./support/desk.ts";
+
+const once = onceOf(test);
 
 const [first, second, kim] = [idOf(1), idOf(2), idOf(3)];
 const worker = [member("worker")];
@@ -57,7 +59,7 @@ const refusedWith =
     assert.deepEqual([error.code, error.message, error.fields], [code, message, fields]);
     return true;
   };
-const notFound = refusedWith("data.not_found", "There is no such record.");
+const notFound = refusedWith("data.not_found", "There is no such record, or you may not see it.");
 const denied = refusedWith("access.denied", "You may not do this.");
 
 test(`${engine}: rule 2: two actions that name the same records in opposite order do not collide`, async (t) => {
@@ -116,7 +118,7 @@ test(`${engine}: rules 3 and 4: what somebody saved while this waited counts, an
   await assert.rejects(gone, notFound);
 });
 
-test(`${engine}: \`get\` with \`lock\` keeps others out until the action ends`, async (t) => {
+once(`${engine}: \`get\` with \`lock\` keeps others out until the action ends`, async (t) => {
   const { act, change } = await desk(t);
   const { other } = await act(does("ticket.watch"), async ({ data }) => {
     await data("ticket").get(second, { lock: true });
@@ -127,7 +129,7 @@ test(`${engine}: \`get\` with \`lock\` keeps others out until the action ends`, 
   assert.equal(await other, 1);
 });
 
-test(`${engine}: (S) the target has to meet the conditions of the right, after the right to read it`, async (t) => {
+once(`${engine}: (S) the target has to meet the conditions of the right, after the right to read it`, async (t) => {
   const { load, change } = await desk(t);
   const [ofSupport, forKim] = [[member("closer-of-support")], [member("closer-for-kim")]];
   await load(target(ofSupport));
@@ -145,15 +147,18 @@ test(`${engine}: (S) the target has to meet the conditions of the right, after t
   await assert.rejects(load([ticket(second), ticket(first, [member("reader-of-support")])]), notFound);
 });
 
-test(`${engine}: (S) a restriction on the action holds for everybody, and a role that it runs as opens nothing`, async (t) => {
-  const { load, change } = await desk(t);
-  const ofRole = does("ticket.close", [system("worker")]);
-  const ofSupport = [member("closer-of-support")];
-  await load(target(ofSupport), ofRole);
-  await change(first, { title: "locked" });
-  const restricted = refusedWith("access.restricted", "A ticket that is called locked stays open.");
-  await assert.rejects(load(target()), restricted);
-  await assert.rejects(load(target(), ofRole), restricted);
-  await change(first, { team: "sales" });
-  await assert.rejects(load(target(ofSupport, { readers: [system("worker")] }), ofRole), denied);
-});
+once(
+  `${engine}: (S) a restriction on the action holds for everybody, and a role that it runs as opens nothing`,
+  async (t) => {
+    const { load, change } = await desk(t);
+    const ofRole = does("ticket.close", [system("worker")]);
+    const ofSupport = [member("closer-of-support")];
+    await load(target(ofSupport), ofRole);
+    await change(first, { title: "locked" });
+    const restricted = refusedWith("access.restricted", "A ticket that is called locked stays open.");
+    await assert.rejects(load(target()), restricted);
+    await assert.rejects(load(target(), ofRole), restricted);
+    await change(first, { team: "sales" });
+    await assert.rejects(load(target(ofSupport, { readers: [system("worker")] }), ofRole), denied);
+  },
+);

@@ -1,7 +1,15 @@
 // Calls the actions and the addresses of an app, and reads its records, as somebody in one workspace (RFC 33 rules 14 to 16).
-import type { ActionAnswer, ActionFailure, Asker, FoundRecord, Page, Question } from "@unpublished/contracts";
+import {
+  type ActionAnswer,
+  type ActionFailure,
+  type Asker,
+  type FoundRecord,
+  ownerRole,
+  type Page,
+  type Question,
+} from "@unpublished/contracts";
 import { MemberError } from "@unpublished/control-plane";
-import { DataError } from "@unpublished/data";
+import { DataError, RaisedDataError } from "@unpublished/data";
 import type { OpenApp } from "@unpublished/runtime";
 import { callerFor, isAddress, type Reached, type SignedOptions, type TestCaller } from "./caller.ts";
 import { hearIn, type Seen } from "./heard.ts";
@@ -10,7 +18,7 @@ export interface TestWorkspace {
   readonly id: string;
   /** It may do everything that a role can allow. Each restriction holds for it. */
   readonly system: TestClient;
-  /** A new member with these roles of the app, or with `owner`. They may do what these allow, and nothing more. */
+  /** A new member with these roles of the app, or with `core.owner`. They may do what these allow, and nothing more. */
   member(options: { readonly roles: readonly string[]; readonly name?: string }): Promise<TestMember>;
   /** Somebody who is not signed in, or another program that signs what it sends. */
   readonly stranger: TestCaller<SignedOptions>;
@@ -78,7 +86,10 @@ export function workspaceIn(
         const where = { field: "id", op: "eq", value: record };
         const { records } = await ask({ from, where, limit: 1, ...(select && { select }) });
         // The same for one that is hidden, one of another workspace and one that nobody has.
-        return records[0] ?? refuseQuestion(new DataError("data.not_found", "There is no such record."));
+        return (
+          records[0] ??
+          refuseQuestion(new RaisedDataError("data.not_found", "There is no such record, or you may not see it."))
+        );
       },
       async run(action, input) {
         const answer = await tryRun(action, input);
@@ -116,7 +127,8 @@ function refuseQuestion(error: unknown): never {
 
 function refuse(error: unknown): never {
   if (error instanceof MemberError && error.role !== undefined) {
-    throw Object.assign(new Error(`${error.message} Name one of its roles.`), { code: "test.unknown_role" });
+    const fix = error.role === "owner" ? `Did you mean "${ownerRole}"?` : "Name one of its roles.";
+    throw Object.assign(new Error(`${error.message} ${fix}`), { code: "test.unknown_role" });
   }
   throw error;
 }

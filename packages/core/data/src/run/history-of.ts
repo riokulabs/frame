@@ -2,7 +2,7 @@
 import type { Access, Principal } from "@unpublished/access";
 import type { HistoryOptions, Json, Ref } from "@unpublished/contracts";
 import { collectionIn } from "@unpublished/schema";
-import { DataError, notFound } from "../error.ts";
+import { notFound, RaisedDataError } from "../error.ts";
 import { pageOf, readableBy, readRows, withIds } from "../find/find.ts";
 import {
   keptValues,
@@ -13,6 +13,7 @@ import {
   shownEntry,
   type Target,
   targetsIn,
+  usuallyKept,
   visibleIn,
   withinPage,
 } from "../history/history.ts";
@@ -29,7 +30,8 @@ export const historyOf: ReadPast = async (place, asking, options = {}) => {
   const before = numberIn(options, "before", Number.MAX_SAFE_INTEGER);
   const limit = numberIn(options, "limit", mostEntries) ?? mostEntries;
   const { reader, whenMade } = await openRecord(place, asking);
-  const asked = { id, collection: `${collection.owner}.${collection.id}`, now, before, limit };
+  const { keptFor = usuallyKept } = place;
+  const asked = { id, collection: `${collection.owner}.${collection.id}`, now, before, limit, keptFor };
   const looked = await lookThrough(place.session, asked, (entry) => visibleIn(reader, entry));
   const isText = (key: string) => reader.fields.get(key)?.field?.type === "text";
   // An append-only record has its values itself.
@@ -58,7 +60,7 @@ function numberIn(options: HistoryOptions, name: "before" | "limit", most: numbe
   const given = options[name];
   if (given !== undefined && !(Number.isSafeInteger(given) && given >= 1 && given <= most)) {
     const upTo = name === "limit" ? ` to ${most}` : " on";
-    throw new DataError("input.invalid", `${name}: expected a whole number from 1${upTo}.`, [name]);
+    throw new RaisedDataError("input.invalid", `${name}: expected a whole number from 1${upTo}.`, [name]);
   }
   return given;
 }
@@ -103,7 +105,7 @@ async function openRecord(place: PastPlace, asking: AskingPast): Promise<Opened>
     throw notFound();
   }
   if (past === "only as it is now") {
-    throw new DataError("access.denied", "You may read this record as it is now, and not what it was before.");
+    throw new RaisedDataError("access.denied", "You may read this record as it is now, and not what it was before.");
   }
   return openedOf(asking, past);
 }

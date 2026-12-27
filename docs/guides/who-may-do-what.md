@@ -2,6 +2,8 @@
 
 # Say who may do what
 
+> **There is a newer page about this:** [Who may call a route](../../site/core/routes.md#who-may-call-it).
+
 You give the help desk two roles. An agent, a person at the help desk, works on every ticket. A customer sees only the tickets that they wrote themselves. Then you add a limit that holds for everybody.
 
 A test follows this page from top to bottom, so it stays true.
@@ -220,7 +222,7 @@ The `name` is `null` for somebody who has not given one. A member whom the calle
 
 Nobody else is told that something is missing. The right to read the member comes first: `allow("core.member.read", { where: ({ record, principal }) => record.id.eq(principal.member) })` alone opens nobody's history, not even one's own. That needs `history: true` too.
 
-The old and new values can be read for 90 days, and who changed what for 400.
+The old and new values can be read for 90 days, and who changed what for 400. The settings `core.keepValues` and `core.keepHistory` say another number.
 
 ## 4. See what a mistake looks like
 

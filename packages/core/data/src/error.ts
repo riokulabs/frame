@@ -1,17 +1,16 @@
-import type { ActionFailure } from "@unpublished/contracts";
+import { type ActionFailure, DataError, type DataErrorCode, madeByFramework } from "@unpublished/contracts";
+
+export { DataError };
 
 /** An error for whoever asked. `message` and `fields` hold nothing that they may not know. */
-export class DataError extends Error {
-  readonly code: string;
-  readonly fields: readonly string[];
-  /** With `data.version_conflict` (rule 13). */
-  readonly current: ActionFailure["current"];
-
-  constructor(code: string, message: string, fields: readonly string[] = [], current?: ActionFailure["current"]) {
-    super(message);
-    this.code = code;
-    this.fields = fields;
-    this.current = current;
+export class RaisedDataError extends DataError {
+  constructor(
+    code: DataErrorCode,
+    message: string,
+    fields: readonly string[] = [],
+    current?: ActionFailure["current"],
+  ) {
+    super(madeByFramework, code, message, fields, current);
   }
 }
 
@@ -40,9 +39,13 @@ export function noteCall(): (error: unknown) => unknown {
 
 /** The same for a hidden record, a deleted one, and an ID that nobody has. `fields` are the relations that point to it. */
 export const notFound = (fields?: readonly string[]) =>
-  new DataError("data.not_found", "There is no such record.", fields);
+  new RaisedDataError("data.not_found", "There is no such record, or you may not see it.", fields);
 
 /** Leaving something out without a word would do something else than was asked. */
 export function notYet(what: string): never {
   throw new Error(`The framework cannot do this yet: ${what}.`);
 }
+
+/** The long texts of others fill the memory. Waiting for room would hold a connection. */
+export const tooBusy = () => new RaisedDataError("system.busy", "Too much is going on at once. Try again.");
+export const isTooBusy = (error: unknown): boolean => error instanceof DataError && error.code === "system.busy";

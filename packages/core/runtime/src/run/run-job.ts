@@ -1,5 +1,5 @@
 // Runs the jobs of a started app: for whom, with which records, and what the code of a job gets.
-import { randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { Asker } from "@unpublished/access";
 import {
   HiddenFromJob,
@@ -27,9 +27,10 @@ import type { ShownError } from "../observe/observe.ts";
 import { contextsOf } from "../open/open.ts";
 import type { AppJob, PreparedApp } from "../prepare/prepare.ts";
 import { runChangeOfJob } from "./change-of-job.ts";
+import { loggedCaller } from "./logged-caller.ts";
 import { namingWrites } from "./only-reads.ts";
 import type { ServedDatabase } from "./open.ts";
-import { inRequest, type NotAwaited, nameRequest } from "./request-context.ts";
+import { inRequest, type NotAwaited, nameCaller, nameRequest } from "./request-context.ts";
 import { type RequestRecords, readingAs, recordsOn } from "./routes.ts";
 import { scheduleWork } from "./schedules.ts";
 
@@ -37,7 +38,7 @@ import { scheduleWork } from "./schedules.ts";
 export interface JobReporter {
   failedTry(failed: Omit<FailedTry, "error"> & { readonly error?: ShownError }): void;
   /** Each try, for the window of a developer. `run` is its own number. */
-  endedTry(ended: EndedTry & { readonly run: string }): void;
+  endedTry(ended: Omit<EndedTry, "id" | "token"> & { readonly run: string }): void;
   /** Jobs with this name wait in the table, and this release has none. Called once for each name. */
   unknownJob(name: string): void;
   /** So many jobs of this name still ran when the time of a stop was over. */
@@ -55,6 +56,13 @@ export interface JobOptions {
   readonly links: LinkSettings;
 }
 
+/**
+ * The number of one run, the same in all entries of it. Not made of the number of the try: a job that is put back when a server
+ * stops has the same one again. The token itself stays out of the log.
+ */
+const runOf = ({ id, token }: Pick<TakenJob, "id" | "token">): string =>
+  createHash("sha256").update(`${id} ${token}`).digest("hex").slice(0, 32);
+
 /** Runs a job in its line and with its own end, wherever it was taken. */
 export function jobRunnerOf(
   app: PreparedApp,
@@ -65,16 +73,20 @@ export function jobRunnerOf(
   return async (job, signal, begins) => {
     const running = {
       number: job.request,
+      run: runOf(job),
       signal,
       onLeft: (listener: () => void) => signal.addEventListener("abort", listener, { once: true }),
     };
-    const inItsLine = <T>(work: () => Promise<T>) =>
-      inRequest(running, notAwaited, () =>
+    const inItsLine = <T>(work: () => Promise<T>) => {
+      const over = Promise.withResolvers<void>();
+      running.onLeft(over.resolve); // The try is over, whatever its code still does.
+      return inRequest(running, notAwaited, () =>
         withPlace(() => {
           standIn(job.workspaceId, { asJob: true });
-          return work();
-        }),
+          return work().finally(over.resolve);
+        }, over.promise),
       );
+    };
     const save = await inItsLine(() => run(job, signal, begins));
     // What it started is saved after its code, by whoever ends the job, and perhaps several times.
     return (
@@ -102,7 +114,7 @@ export function workerOf(
     run,
     onFailedTry: ({ error, ...failed }) =>
       reporter.failedTry({ ...failed, ...(error !== undefined && { error: show(error) }) }),
-    onEndedTry: (ended) => reporter.endedTry({ ...ended, run: randomBytes(16).toString("hex") }),
+    onEndedTry: ({ id, token, ...ended }) => reporter.endedTry({ ...ended, run: runOf({ id, token }) }),
     onUnknown: (name) => reporter.unknownJob(name),
     onBrokenOff: (name, count) => reporter.jobsBrokenOff(name, count),
     onTrouble: (error) => reporter.jobsNotTaken(show(error)),
@@ -137,6 +149,7 @@ function runJobWith(
     const role = roleOf(known);
     const own = records();
     const asker = role === undefined ? personIn(taken) : undefined;
+    nameCaller(workspaceId, asker === undefined ? "system" : loggedCaller(asker));
     const bearers = asker === undefined ? ofRole(role) : ofAsker(own.bearersOf, asker, taken.secret);
     // Before any code of the job runs. Without a connection, this is no try yet.
     await own.database.read(workspaceId, bearers);
@@ -163,8 +176,8 @@ function runJobWith(
         runner,
         { taken: { ...taken, input: saved }, running, asker: by, before, begins },
         (ctx, input) => {
-          const { data, use, run, emit, later, newId, settings, now, round, divide } = ctx;
-          const own = { data, use, run, emit, later, newId, settings, now, round, divide };
+          const { data, use, log, run, emit, later, newId, settings, now, round, divide } = ctx;
+          const own = { data, use, log, run, emit, later, newId, settings, now, round, divide };
           return known.run(Object.freeze({ ...about, ...givenWith(input), ...own }) as never);
         },
       ),
@@ -251,10 +264,11 @@ function readingJobs(app: PreparedApp, services: AppServices) {
       // Nobody waits for an answer here, so the code and the row get the code of the database.
       const reading = readingAs(reader, records, (work) => work);
       const own = owner === "app" ? services : services.of(owner);
-      const { data, use } = readingWith(reading, { collections, life, services: own });
+      const { data, use, log } = readingWith(reading, { collections, life, services: own });
       const all = {
         data: namingWrites(name, data),
         use,
+        log,
         ...roundingBy(name, rounds as Rounds),
         settings: contextOf(owner).settings,
         ...given,

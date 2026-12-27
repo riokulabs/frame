@@ -1,6 +1,7 @@
 // Gives a test a database with the tables of its model, on the server that test:db started. It runs each file once for
-// each server.
+// each server, and one that ends in `.both.db-test.ts` only once: there, nothing depends on the server.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import type { TestContext } from "node:test";
 import {
   type DatabaseOptions,
@@ -12,13 +13,20 @@ import {
 } from "@unpublished/database";
 import type { Model } from "@unpublished/schema";
 
-const { TEST_DATABASE: text } = process.env;
-if (text === undefined) {
-  throw new Error("TEST_DATABASE is missing. Run these tests with: node --run test:db");
-}
-const server: { engine: Engine; host: string; port: number; user: string; password: string } = JSON.parse(text);
+const { TEST_DATABASE: one, APP_TEST_SETUPS_FILE: list } = process.env;
+/** A test that runs once gets a list of both servers, and takes the first one. */
+const [server = assert.fail("Run this test with: node --run test:db")]: readonly {
+  readonly engine: Engine;
+  readonly host: string;
+  readonly port: number;
+  readonly user: string;
+  readonly password: string;
+}[] = one !== undefined ? [JSON.parse(one)] : list !== undefined ? JSON.parse(readFileSync(list, "utf8")) : [];
 
 export const { engine } = server;
+/** `test` for one in which nothing depends on the server, in a file whose other tests run on both. */
+export const onceOf = (test: (title: string, run: (t: TestContext) => Promise<void>) => unknown) =>
+  engine === "postgres" ? test : () => {};
 
 /** Closed and removed after the test. Without foreign keys, a record can also point to one that is gone. */
 export async function databaseFor(t: TestContext, model: Model, { foreignKeys = true } = {}) {

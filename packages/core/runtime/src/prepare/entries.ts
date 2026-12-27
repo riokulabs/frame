@@ -6,6 +6,7 @@ import {
   type EntryProblem,
   type FoundSecret,
   type LoadedApp,
+  ownerRole,
   pluginKinds,
   type RegistryEntry,
   type RouteDefinition,
@@ -73,8 +74,6 @@ type Service = RegistryEntry<ServiceDefinition>;
 /** What the plugins bring. A problem names the plugin and the place in its list. */
 const broughtIn = ({ plugins }: LoadedApp): readonly RegistryEntry[] =>
   plugins.flatMap(({ name, entries }) => entries.map((entry) => ({ ...entry, file: `${name}: ${entry.file}` })));
-
-const ownerRole = "owner"; // Every app has it, and no file of the app says so.
 
 export function entriesOf(options: EntryOptions): EntriesResult {
   const { model, own, app, catalog, mode, ruleOf, secrets, schemaFiles } = options;

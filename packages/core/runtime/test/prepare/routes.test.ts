@@ -107,10 +107,10 @@ test("(S) a rule with roles whose address has a slip stops the start, and one wi
     prepared({
       "routes/internal.ts": `import { around } from "@unpublished/sdk";
         export const guard = around("/internl/*", ${options});
-        export const right = around("/internal/*", { roles: ["owner"] });
+        export const right = around("/internal/*", { roles: ["core.owner"] });
         export const stats = route("GET /internal/stats", { handle: () => "" });`,
     });
-  const refused = await withRule('{ roles: ["owner"] }');
+  const refused = await withRule('{ roles: ["core.owner"] }');
   assert.ok(!refused.ok);
   const code = "around.fits_nothing";
   assert.deepEqual(shown(refused.problems), [

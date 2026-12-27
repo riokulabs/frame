@@ -2,6 +2,8 @@
 
 # Call your app over REST
 
+> **There is a newer page about this:** [REST](../../site/programs/rest.md).
+
 Another program can use your app over HTTP: a website, a script, or the software of a partner. You write no route for that. Each action has its address already, and it follows from your schema files.
 
 This page is for whoever writes that other program. It uses `curl`, which sends one request from the terminal. Any language can do the same. A test sends each request on this page and compares the answers, so it stays true.

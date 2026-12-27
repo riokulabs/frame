@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { type ActionContext, allow, defineAction, id, refuse, string } from "@unpublished/contracts";
-import { DataError } from "@unpublished/data";
+import { RaisedDataError } from "@unpublished/data";
 import type { MemoryOptions } from "../support/memory-data.ts";
 import { type AppOptions, appOf } from "../support/runner.ts";
 
@@ -109,7 +109,7 @@ test("S-051.1: the error of the other one fails the whole, also when the caller 
     ],
   ];
   const refuse: AppOptions["refuse"] = (_, { title }) =>
-    title === "bad" ? new DataError("access.field_denied", "Not bad.", ["billing"]) : undefined;
+    title === "bad" ? new RaisedDataError("access.field_denied", "Not bad.", ["billing"]) : undefined;
   for (const [run, expected, reported] of cases) {
     const { app, answer, texts } = await answerOf([hiding, actionOf("note.inner", run)], { refuse });
     assert.partialDeepStrictEqual(answer, { ...nothingSaved, ...expected });
@@ -167,7 +167,7 @@ test("(S) a hidden record is refused before the other one runs, and the field is
     outer(async (ctx) => void (await ctx.run("note.inner", { a, b })), more);
   const { answer, app } = await answerOf([calling(open, hidden), inner], onlyOpen);
   assert.deepEqual(answer, {
-    ...{ ok: false, code: "data.not_found", message: "There is no such record." },
+    ...{ ok: false, code: "data.not_found", message: "There is no such record, or you may not see it." },
     ...{ fields: ["b"], action: "note.inner" },
   });
   assert.deepEqual([runs.sum, app.reports], [0, []]);
@@ -202,7 +202,7 @@ test("(S) the output is cut for the code that called", async () => {
 });
 
 test("(S) of an action with a role, whoever asked hears only the code and the name", async () => {
-  const refuse: AppOptions["refuse"] = () => new DataError("access.field_denied", "secret", ["billing"]);
+  const refuse: AppOptions["refuse"] = () => new RaisedDataError("access.field_denied", "secret", ["billing"]);
   const create: Code = async (ctx) => void (await ctx.run("note.create", { title: "a" }));
   // The role of the caller counts for what it calls.
   const definitions = [outer(create, { calls: ["note.create"], runsAs: "robot" })];
@@ -218,7 +218,7 @@ test("(S) of an action with a role, whoever asked hears only the code and the na
   assert.deepEqual(other.answer, {
     ...{ ok: false, code: "data.not_found", message: "A part of the action was refused.", action: "note.inner" },
   });
-  assert.deepEqual(other.texts, [["note.inner", "data.not_found: There is no such record. a"]]);
+  assert.deepEqual(other.texts, [["note.inner", "data.not_found: There is no such record, or you may not see it. a"]]);
 });
 
 test("a wrong input is a fault of the code, and only the report says what is wrong (rule 34)", async () => {

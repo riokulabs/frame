@@ -13,7 +13,7 @@ Decisions used: AUT-01, CON-01, CON-16, SHR-01
 ```ts
 // routes/around.ts
 export const internal = around("/internal/*", {
-  roles: ["owner"],
+  roles: ["core.owner"],
   limit: "60 per minute",
 });
 ```
@@ -107,7 +107,7 @@ export const perInvoice = around("/invoices/:invoice/*", { limit: "60 per hour",
 
 - **Companies never share a count.** The company is part of every key, whatever `by` gives, but for the one count of an open route below. If `by` gives nothing, the request counts for its caller, as without `by`. With `by: "company"` on an open route, a member whom the route knows by `who: "optional"` counts for their company, and everybody else for their sender: all strangers together are no company.
 - **All routes of a rule share its count.** A route can have a `limit` of its own beside it, and both hold.
-- **An open route has 60 per minute for each sender,** each route by itself, unless the route has a `limit` of its own. This count has no company in its key, also if it is a `limit` of the route: it is looked at before the company is looked up, so a sender has it once for all companies of an app. A limit in a rule comes on top and never takes its place. This one is looked at before all rules, so one stranger cannot use up what a rule gives to a whole company. Its place is never given back. Otherwise, a stranger who is over the limit of a rule could go on without end, and each time the code of the outer rules would run. A signed route has none, but messages with a wrong signature count, 60 per minute for each sender and route.
+- **An open route has 60 per minute for each sender,** each route by itself, unless the route has a `limit` of its own. One with `writes` has to have it ([RFC 58](./0058-routes.md)). This count has no company in its key, also if it is a `limit` of the route: it is looked at before the company is looked up, so a sender has it once for all companies of an app. A limit in a rule comes on top and never takes its place. This one is looked at before all rules, so one stranger cannot use up what a rule gives to a whole company. Its place is never given back. Otherwise, a stranger who is over the limit of a rule could go on without end, and each time the code of the outer rules would run. A signed route has none, but messages with a wrong signature count, 60 per minute for each sender and route.
 - **Over the limit:** `limit.exceeded` with 429, and `Retry-After` says when the next request can succeed.
 - **A limit lets a repeat of what is saved pass.** Somebody who is signed in sends a request with a repeat key to a route with `writes`, and a limit would refuse it. Then the app looks at the key first, with the wait of RFC 23 rule 40. Before that, it looks at the right of the caller, as before a count that `by` shares, and checks the input.
   - **The same request is saved already, or is being saved, so that its key is taken:** this limit lets it pass without a place, and so does every limit further in. From there, all is as at every repeat. The code of this rule and all rules further in run, so they can still take something out of the answer, or refuse. At the end, the route gives what was found: the saved answer, `request.in_progress` or `request.replay_unavailable`. The code of the route never runs for such a request, also if the key has ended in the meantime.

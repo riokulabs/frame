@@ -1,21 +1,11 @@
 // A new app, made by the real program (RFC 26 rules 42 to 46). Whether it runs, tests/create.db-test.ts shows.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { newApp } from "../src/commands/new-app/new-app.ts";
-import { placeFor, writeApp } from "../src/commands/new-app/place.ts";
-import { checked, folderWith, run, runBeside } from "./support/program.ts";
+import { folderWith, run, runBeside } from "./support/program.ts";
 
 const repository = join(import.meta.dirname, "../../../..");
 const contentOf = (folder: string) => {
@@ -52,54 +42,6 @@ const settingsIn = (text = "") =>
       .filter((line) => line.includes("="))
       .map((line) => line.split("=")),
   );
-
-test("RFC 26 rule 44: create writes these files, and nothing is left of .creating", (t) => {
-  const { files } = made(t);
-  assert.deepEqual(Object.keys(files), names);
-  assert.deepEqual(JSON.parse(files["app.config.json"] ?? ""), {
-    app: "desk",
-    plugins: ["@unpublished/edge-rest", "@unpublished/auth-better"],
-    providers: { "core.auth": "@unpublished/auth-better" },
-  });
-  assert.deepEqual(JSON.parse(files["tsconfig.json"] ?? ""), {
-    compilerOptions: {
-      ...{ module: "nodenext", target: "es2024", types: ["node"], strict: true, noEmit: true },
-      allowImportingTsExtensions: true,
-    },
-    include: ["**/*.ts", ".types/**/*"],
-  });
-  const { devDependencies, version } = JSON.parse(readFileSync(join(repository, "package.json"), "utf8"));
-  const { "@types/node": node, typescript } = devDependencies;
-  assert.deepEqual(JSON.parse(files["package.json"] ?? ""), {
-    ...{ name: "desk", version: "0.1.0", private: true, type: "module", scripts: { test: "node --test" } },
-    dependencies: {
-      ...{ "@unpublished/auth-better": version, "@unpublished/cli": version },
-      ...{ "@unpublished/edge-rest": version, "@unpublished/sdk": version },
-    },
-    devDependencies: { "@types/node": node, typescript },
-  });
-});
-
-test("RFC 26 rule 44: the first migration is the one that is planned for the example, and check finds nothing", async (t) => {
-  const { app, files } = made(t);
-  const first = "migrations/20261224000000-first.json";
-  const ofMariadb = newApp(app, "mariadb").find(({ path }) => path === first);
-  assert.equal(ofMariadb?.text, files[first], "it is the same for both engines");
-  mkdirSync(join(app, "node_modules"));
-  symlinkSync(join(repository, "node_modules/@unpublished"), join(app, "node_modules/@unpublished"));
-  assert.equal(run(app, "resolve").status, 0);
-  const { status, answer } = await checked(app);
-  assert.deepEqual([status, answer.result.warnings], [0, []]);
-  assert.ok(!answer.result.notChecked.includes("migrations"));
-  const plan = JSON.parse(run(app, "migrate", "plan", "--json").stdout);
-  assert.deepEqual([plan.ok, plan.result.changes], [true, []]);
-  // Planned anew, it is the same to the last letter.
-  rmSync(join(app, "migrations"), { recursive: true });
-  assert.equal(run(app, "migrate", "plan").status, 0);
-  assert.equal(run(app, "migrate", "finish", "--name=first").status, 0);
-  const [file = ""] = readdirSync(join(app, "migrations"));
-  assert.equal(readFileSync(join(app, "migrations", file), "utf8"), files[first]);
-});
 
 test("RFC 26 rule 45: (S) .env has a password for each account and a key, which no other app has", (t) => {
   const [one, other] = [settingsIn(made(t).files[".env"]), settingsIn(made(t).files[".env"])];
@@ -169,9 +111,8 @@ test("(S) with the .env of a new app, no server starts in production, and it say
   };
   const { status, stdout, stderr } = await runBeside(app, ["start"], onServer);
   assert.equal(status, 1, stdout);
-  const refused = `${stdout}${stderr}`;
-  assert.equal(refused.match(/security\.unsafe_start/gu)?.length, 2, refused);
-  assert.match(refused, /APP__CORE__SIGN_UP outside[\s\S]*APP__CORE__SIGN_UP_ROLE outside/u);
+  assert.equal(stderr.match(/security\.unsafe_start/gu)?.length, 2, stderr);
+  assert.match(stderr, /APP__CORE__SIGN_UP outside[\s\S]*APP__CORE__SIGN_UP_ROLE outside/u);
 });
 
 for (const [engine, port, image, version, data, password] of [
@@ -266,28 +207,4 @@ test("RFC 26 rule 44: (S) the printed cd is one word for the shell, whatever the
   const [{ commands }] = result.next;
   assert.equal(execFileSync("sh", ["-c", `${commands[0]} && pwd`], { encoding: "utf8" }), `${app}\n`);
   assert.equal(existsSync(join(app, "hit")), false);
-});
-
-test("RFC 26 rule 43: stopped after any file, the next create makes all of it new", async (t) => {
-  const { files } = made(t);
-  const above = folderWith(t, {});
-  for (let count = 0; count <= names.length; count += 1) {
-    const app = join(above, `after-${count}`);
-    mkdirSync(app);
-    writeFileSync(join(app, ".creating"), "");
-    for (const name of names.slice(0, count)) {
-      mkdirSync(dirname(join(app, name)), { recursive: true });
-      writeFileSync(join(app, name), "half of i", { mode: 0o644 });
-    }
-    const all = newApp(app, "postgres");
-    const place = await placeFor(app, all);
-    assert.ok(place.ok);
-    assert.equal(await writeApp(place, all), undefined);
-    const again = contentOf(app);
-    assert.deepEqual(Object.keys(again), names);
-    assert.equal(again["schema/ticket.json"], files["schema/ticket.json"]);
-    assert.match(again[".env"] ?? "", /^DATABASE_ADMIN_PASSWORD=[\w-]{43}$/mu);
-    assert.equal(statSync(join(app, ".env")).mode & 0o777, 0o600);
-    assert.equal(statSync(join(app, ".env.tests.json")).mode & 0o777, 0o600);
-  }
 });

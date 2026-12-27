@@ -114,8 +114,8 @@ export const slow = route("GET /slow", { ...open, async handle({ use }) {
   // Nobody waited for this one. The app goes on, and says it once.
   assert.deepEqual(left, [200, "nothing there"]);
   assert.equal(stderr.match(/The singleton away had an error that nobody caught/gu)?.length, 1);
-  assert.deepEqual(events, ['made with {"url":"[secret]"}', "asked", "answered", "closed 19"]);
-  assert.match(stdout, /\{ url: \[secret\] \}/u);
+  assert.deepEqual(events, ['made with {"url":"[secret]","log":{}}', "asked", "answered", "closed 19"]);
+  assert.match(stdout, /url: \[secret\],/u);
   assert.doesNotMatch([stdout, stderr, failed[1]].join(), /hunter2/u);
 });
 

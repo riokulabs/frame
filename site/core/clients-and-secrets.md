@@ -135,12 +135,12 @@ Every test that opens the app needs the fake, also one that never asks for a lin
 | Option    | Type                               | Default | What it does                                                                                   |
 | --------- | ---------------------------------- | ------- | ---------------------------------------------------------------------------------------------- |
 | `create`  | function                           | needed  | Makes it. Gets each secret by its name in `secrets`, and returns an object or a promise of one |
-| `secrets` | names with `"env:…"` or `"file:…"` | none    | Where each secret is. No secret can have the name `settings`                                   |
+| `secrets` | names with `"env:…"` or `"file:…"` | none    | Where each secret is. No secret can have the name `settings` or `log`                          |
 | `close`   | function                           | none    | Runs when the app stops, and gets the thing itself, never a promise                            |
 
 The name in front has letters, digits and `-`, 64 at most, and begins with a small letter. No service can have the same one.
 
-In a plugin, `create` gets `settings`, the settings of the plugin, and no `secrets`.
+`create` also gets `log`, which writes to the [log](../online/logs.md#your-own-lines). In a plugin, it gets `settings`, the settings of the plugin, and no `secrets`.
 
 ## Errors
 
@@ -168,3 +168,4 @@ In a plugin, `create` gets `settings`, the settings of the plugin, and no `secre
 
 - [Services](./services.md): code that works with records
 - [Jobs](./jobs.md): the place for calls to other servers that must not get lost
+- Reference: [`fw-dev check`](../reference/cli/check.md)

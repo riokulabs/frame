@@ -2,13 +2,14 @@
 // here checks anything, so that `makeJobs` can report every mistake of all definitions at once.
 import type { ActionContext } from "../action-context.ts";
 import type { NoRounds, RoundingCode, Rounds } from "../amounts/amounts.ts";
+import type { Log } from "../app-log.ts";
 import type { Data } from "../data-access.ts";
 import { copyWith, type Shapes, type Values } from "../define-action.ts";
+import type { Duration } from "../duration.ts";
 import { noteDefinition } from "../noted.ts";
 import type { RouteData } from "../routes/routes.ts";
 import type { UseService } from "../services/services.ts";
 import type { Settings } from "../settings.ts";
-import type { Duration } from "./duration.ts";
 
 /** Which job this is, and how far it is. */
 export interface JobTry {
@@ -43,6 +44,8 @@ export interface JobInput<I extends Shapes = Shapes, R extends Rounds = NoRounds
   readonly later: ActionContext["later"];
   /** Gives a service that has the same `data` as this job. */
   readonly use: UseService;
+  /** Each entry has the number of the request that caused this job. */
+  readonly log: Log;
   /** When this try began, such as "2026-12-25T09:00:00.000Z". */
   readonly now: string;
   /** In the job of a plugin: the settings of this plugin. The app has none of its own. */

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defineAction } from "@unpublished/contracts";
-import { DataError } from "@unpublished/data";
+import { DataError, RaisedDataError } from "@unpublished/data";
 import { type AppOptions, appOf } from "../support/runner.ts";
 
 const id = "0197f0c2-0000-7000-8000-000000000001";
@@ -71,7 +71,12 @@ test("(S) whoever may not read the record any more in the last try hears nothing
   };
   const { run } = overtaken(hide, { shows: () => isShown });
   assert.deepEqual(await run("note.update", { id, version: 9, title: "Mine" }), {
-    ...{ ok: false, code: "data.not_found", message: "There is no such record: id.", fields: ["id"] },
+    ...{
+      ok: false,
+      code: "data.not_found",
+      message: "There is no such record, or you may not see it: id.",
+      fields: ["id"],
+    },
   });
 });
 
@@ -104,7 +109,7 @@ test("no other failure has a version", async () => {
   const unseen = await run("note.update", { id, title: "Mine" });
   assert.deepEqual(unseen, { ok: false, code: "data.version_required", message: "Say which version you saw." });
 
-  const refuse = () => new DataError("data.locked", "It is locked.", [], { version: 9, changed: ["billing"] });
+  const refuse = () => new RaisedDataError("data.locked", "It is locked.", [], { version: 9, changed: ["billing"] });
   const locked = await editor({ refuse }).run("note.update", { id, version: 9, title: "Mine" });
   assert.deepEqual(locked, { ok: false, code: "data.locked", message: "It is locked." });
 });

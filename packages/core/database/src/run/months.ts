@@ -2,10 +2,9 @@
 // a table, so a procedure that runs with the rights of the account for migrations makes the months, and nothing else.
 import type { Engine } from "../connect/connect.ts";
 import type { MigrationProblem } from "../plan/plan.ts";
-import { literal, splitComment, splitTables, type Table } from "../tables/tables.ts";
-import { DatabaseError } from "../transaction/transaction.ts";
+import { accessForm, splitComment, splitTables, type Table } from "../tables/tables.ts";
 import type { Query } from "./journal.ts";
-import { RunStopped } from "./lease.ts";
+import { heads, type Procedure } from "./procedures.ts";
 
 /** Besides the one of now. So an app goes on for half a year if making them fails. */
 export const monthsAhead = 6;
@@ -15,19 +14,8 @@ export const addMonth = "sys_add_month";
 const years = { back: 10, ahead: 1 };
 const names = splitTables.map(({ name }) => name);
 
-/** With what the procedure runs. */
-const heads: Readonly<Record<Engine, string>> = {
-  postgres:
-    "LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET timezone = 'UTC' " +
-    "SET datestyle = 'ISO' SET lock_timeout = '1s'",
-  mariadb: "MODIFIES SQL DATA SQL SECURITY DEFINER",
-};
-/**
- * What stands between AS and the end. It gives up after a second, because everybody else who comes to the table waits
- * behind it. Two at once make a month only once: the second one waits, and then finds it.
- */
-const bodies: Readonly<Record<Engine, string>> = {
-  // The head stands in it too: whether a database has this procedure is seen by the body alone.
+/** Two at once make a month only once: the second one waits, and then finds it. */
+const bodies: Procedure["bodies"] = {
   postgres: `
 -- ${heads.postgres}
 DECLARE
@@ -101,19 +89,7 @@ END`,
 END`,
 };
 
-const making: Readonly<Record<Engine, string>> = {
-  postgres:
-    `CREATE OR REPLACE PROCEDURE ${addMonth}(of_table text, of_day date) ${heads.postgres} ` +
-    `AS ${literal("postgres", bodies.postgres)}`,
-  mariadb:
-    `CREATE OR REPLACE PROCEDURE ${addMonth}(of_table varchar(64), of_day date) ${heads.mariadb} ` + bodies.mariadb,
-};
-const present: Readonly<Record<Engine, string>> = {
-  postgres: `SELECT p.prosrc AS body FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = current_schema() AND p.proname = '${addMonth}'`,
-  mariadb: `SELECT routine_definition AS body FROM information_schema.routines
-    WHERE routine_schema = DATABASE() AND routine_name = '${addMonth}'`,
-};
+export const addingMonth: Procedure = { name: addMonth, bodies };
 
 const isSplit: Readonly<Record<Engine, string>> = {
   postgres: `SELECT c.relkind = 'p' AS split FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -127,6 +103,8 @@ const grown: Readonly<Record<string, string>> = {
   sys_process: "plan",
   sys_directory: "placement",
   sys_token_key: "made_at",
+  sys_record: "ended_at",
+  sys_access: "form",
 };
 const schemas: Readonly<Record<Engine, string>> = { postgres: "current_schema()", mariadb: "DATABASE()" };
 // Each table by its fixed name. MariaDB took many times as long when one question compared the names of tables and columns with each
@@ -140,59 +118,51 @@ const columnsOf = (engine: Engine): string =>
     .join(" UNION ALL ");
 
 /** The first of these tables that is there without its column. */
-async function withoutColumn(query: Query, engine: Engine): Promise<string | undefined> {
+async function withoutColumn(
+  query: Query,
+  engine: Engine,
+): Promise<{ readonly table?: string | undefined; readonly hasRoles: boolean }> {
   const { rows } = await query(columnsOf(engine), []);
-  return Object.entries(grown).find(([table, column]) => {
+  const table = Object.entries(grown).find(([table, column]) => {
     const columns = rows.filter(({ name }) => name === table).map(({ col }) => col);
     return columns.length > 0 && !columns.includes(column);
   })?.[0];
+  return { table, hasRoles: rows.some(({ name }) => name === "sys_access") };
+}
+
+/** Roles that this release does not know under these names. Nobody may get a role of the app through an old meaning of a name. */
+async function otherAccess(query: Query, isThere: boolean): Promise<MigrationProblem | undefined> {
+  if (!isThere) {
+    return undefined;
+  }
+  const { rows } = await query(`SELECT form FROM sys_access WHERE form <> ${accessForm} LIMIT 1`, []);
+  return rows.length === 0
+    ? undefined
+    : {
+        code: "migration.release_too_old",
+        message: "The roles of the members in this database were written by another release, and mean something else.",
+        where: [{ place: "table sys_access" }],
+        fix: "Start a newer release, or go back to a backup.",
+      };
 }
 
 /**
  * What is wrong with a database from before the first release: its history was made in one piece, or a table of the
- * framework has not all columns. No migration changes these tables yet, and each change would fail in it.
+ * framework has not all columns. No migration changes these tables yet, and each change would fail in it. Or its roles were
+ * written by a release that calls them something else.
  */
 export async function madeBefore(query: Query, engine: Engine): Promise<MigrationProblem | undefined> {
   const [history] = (await query(isSplit[engine], [])).rows;
   const other = await withoutColumn(query, engine);
-  const table = history === undefined || history.split ? other : "sys_commit";
+  const table = history === undefined || history.split ? other.table : "sys_commit";
   return table === undefined
-    ? undefined
+    ? otherAccess(query, other.hasRoles)
     : {
         code: "migration.unknown_version",
         message: `This database was made before the first release, and its table ${table} has another form now.`,
         where: [{ place: `table ${table}` }],
         fix: 'Make an empty database, name it in the settings, and run "migrate expand". Nothing is moved over.',
       };
-}
-
-/** Makes the procedure, or brings it to this release. `to` is the account of the app, as it stands in a statement. */
-export async function makeProcedure(query: Query, engine: Engine, to: string | undefined): Promise<void> {
-  const name = engine === "postgres" ? `${addMonth}(text, date)` : addMonth;
-  try {
-    const { rows } = await query(present[engine], []);
-    // MariaDB takes the right to call it away from everybody when it is replaced.
-    if (rows.length !== 1 || rows[0]?.body !== bodies[engine]) {
-      await query(making[engine], []);
-    }
-    if (engine === "postgres") {
-      // Everybody may call a new one. Also after a run that was killed right behind the statement above.
-      await query(`REVOKE ALL ON PROCEDURE ${name} FROM PUBLIC`, []);
-    }
-    if (to !== undefined) {
-      await query(`GRANT EXECUTE ON PROCEDURE ${name} TO ${to}`, []);
-    }
-  } catch (error) {
-    if (error instanceof DatabaseError && error.code === "database.failed") {
-      throw new RunStopped({
-        code: "migration.not_allowed",
-        message: `This account may not make the procedure ${addMonth}, or not let the account of the app call it.`,
-        where: [{ place: `procedure ${addMonth}` }],
-        fix: 'Give the account for migrations all rights in this database "WITH GRANT OPTION".',
-      });
-    }
-    throw error;
-  }
 }
 
 /** The month of now and those ahead, by the clock of the database. A month that is there stays as it is. */

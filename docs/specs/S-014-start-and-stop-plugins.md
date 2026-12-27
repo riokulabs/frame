@@ -91,7 +91,7 @@ Acceptance criteria:
 
 ## Limits
 
-- **The steps before an app runs,** in this order: read the configuration, resolve, check the keys of the plugins (S-011), compare with the
+- **The steps before an app runs,** in this order: read the configuration, look for which framework each plugin is made (S-011), resolve, check the keys of the plugins (S-011), compare with the
   lock file (S-013), check the settings (S-012), merge the schema (S-021), load the code (S-011), make the catalog (S-022), check the roles
   (S-025), look at the database (S-027), start the plugins. A step reports all that it found. If that holds a problem, no later step runs. A
   warning is no problem.

@@ -1,7 +1,7 @@
 // Changes one record in memory as RFC 24 says: the rights, the version, the lock and the state. For trying and for tests only.
 import { type Access, decide, type Principal } from "@unpublished/access";
 import type { RecordValues, Seen } from "@unpublished/contracts";
-import { DataError } from "@unpublished/data";
+import { RaisedDataError } from "@unpublished/data";
 import type { Collection, Field, Model } from "@unpublished/schema";
 import type { Kept } from "./help-desk.ts";
 import { loadedIn } from "./loaded.ts";
@@ -44,14 +44,14 @@ export const readableIn = (rules: Rules, readers: readonly Principal[], record: 
 export function changed(rules: Rules, bearers: readonly Principal[], versions: readonly Kept[], wanted: Wanted): Kept {
   const now = versions.at(-1);
   if (now === undefined || !mayRead(rules, bearers, now)) {
-    throw new DataError("data.not_found", "There is no such record.");
+    throw new RaisedDataError("data.not_found", "There is no such record, or you may not see it.");
   }
   const { transition, values, seen } = wanted;
   const collection = collectionIn(rules.model, now.collection);
   const move = transition === undefined ? undefined : moveOf(collection, transition);
   const after: Kept = { ...now, ...values, ...(move && { [move.field.name]: move.to }) };
   if (seen === undefined) {
-    throw new DataError("data.version_required", "Say which version of the record you saw.");
+    throw new RaisedDataError("data.version_required", "Say which version of the record you saw.");
   }
   // A grant for a transition names no fields: it covers what the transition asks for (RFC 22 rule 6).
   checkRight(rules, bearers, {
@@ -64,7 +64,7 @@ export function changed(rules: Rules, bearers: readonly Principal[], versions: r
   checkLock(collection, now, move);
   checkVersion(rules, bearers, versions, seen);
   if (move && !move.from.includes(String(now[move.field.name]))) {
-    throw new DataError("state.not_allowed", `This is possible only in the state ${move.from.join(" or ")}.`);
+    throw new RaisedDataError("state.not_allowed", `This is possible only in the state ${move.from.join(" or ")}.`);
   }
   checkRequired(collection, after, Object.keys(values), move?.require ?? []);
   // In this app, whoever may change a field may also read it. So a version that stays tells nobody a hidden value.
@@ -112,7 +112,7 @@ function checkRight({ ruleOf }: Rules, bearers: readonly Principal[], { collecti
     const refused = fields.filter(({ owner, id }) =>
       decision.fields?.some((field) => field.owner === owner && field.id === id),
     );
-    throw new DataError(
+    throw new RaisedDataError(
       decision.code,
       decision.message ?? "You may not do this.",
       refused.map(({ name }) => name),
@@ -129,7 +129,7 @@ function checkLock({ fields, name }: Collection, now: Kept, move: Move | undefin
   );
   const leaves = (field: Field) => move?.field === field && move.from.includes(String(now[field.name]));
   if (!locking.every(leaves)) {
-    throw new DataError("data.locked", `Its state locks this ${name}.`);
+    throw new RaisedDataError("data.locked", `Its state locks this ${name}.`);
   }
 }
 
@@ -145,7 +145,7 @@ function checkVersion(rules: Rules, bearers: readonly Principal[], versions: rea
     const before = versions[index - 1];
     return before === undefined || versionOf(version) <= sent ? [] : differing(collection, before, version);
   });
-  throw new DataError("data.version_conflict", "The record changed after you read it.", [], {
+  throw new RaisedDataError("data.version_conflict", "The record changed after you read it.", [], {
     version: versionOf(now),
     changed: readableIn(rules, bearers, now).flatMap(({ name }) => (names.includes(name) ? [name] : [])),
   });
@@ -160,6 +160,6 @@ function checkRequired({ fields }: Collection, after: Kept, given: readonly stri
     .map(({ name }) => name)
     .filter((name) => (after[name] ?? null) === null);
   if (missing.length > 0) {
-    throw new DataError("input.invalid", `These fields need a value: ${missing.join(", ")}.`, missing);
+    throw new RaisedDataError("input.invalid", `These fields need a value: ${missing.join(", ")}.`, missing);
   }
 }

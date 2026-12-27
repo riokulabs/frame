@@ -25,11 +25,15 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
     let stdout = "";
     child.stdout.setEncoding("utf8").on("data", (text: string) => {
       stdout += text;
-      if (stdout.endsWith("helpdesk is running\n")) {
+      if (/"event":"app\.running".*\n$/u.test(stdout)) {
         child.kill(signal);
       }
     });
     assert.deepEqual(await once(child, "close"), [0, null]);
-    assert.match(stdout, /^\{.*"event":"server\.listening".*\}\nhelpdesk is running\n$/);
+    const told = stdout.trimEnd().split("\n");
+    assert.deepEqual(
+      told.map((line) => JSON.parse(line).event),
+      [...["server.listening", "start.app", "start.sign_up_off", "app.running"], ...["stop.begun", "stop.done"]],
+    );
   });
 }

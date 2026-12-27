@@ -23,7 +23,7 @@ import {
   type AppReport,
   type OpenOptions,
   partsOn,
-  pastFor,
+  pastOf,
   type RunningServices,
   servicesOf,
   tablesFor,
@@ -79,7 +79,7 @@ export interface OpenApp {
 /** Throws a `DatabaseError` when the database cannot be used. Then nothing stays open. */
 export async function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp> {
   const tables = tablesFor(app, options.database.engine);
-  const past = pastFor(app, options.database.engine);
+  const past = pastOf(app, options.database.engine);
   const database = await openDatabase({
     ...options.database,
     keyOf: keyOf(tables),
@@ -87,7 +87,11 @@ export async function openApp(app: PreparedApp, options: OpenOptions): Promise<O
   });
   try {
     const failed = (name: string, error: ShownError) => options.report({ action: `The singleton ${name}`, error });
-    const services = servicesOf(app, { outsideRequests, failed }, options.fakes);
+    const services = servicesOf(
+      app,
+      { outsideRequests, failed, logged: (entry) => options.logged?.(entry) },
+      options.fakes,
+    );
     // Nothing renews the keys beside the requests, so they are read again by themselves when they are old.
     const tokenKeys = new TokenKeyRing(
       (isFirst) => tokenKeysOf(database, isFirst),
@@ -95,7 +99,7 @@ export async function openApp(app: PreparedApp, options: OpenOptions): Promise<O
     );
     const tokens = makeTokenStore(database, tokenKeys);
     const parts = partsOn(database, app, tables, {
-      ...{ ...options, services, past, tokens },
+      ...{ ...options, services, tokens, ...past },
       ...(options.now && { jobsNow: options.now }),
     });
     return closing({ ...parts, services, tokens, tokenKeys }, database, app, options);
@@ -330,6 +334,9 @@ function reporterFor({ report }: OpenOptions): ServerReporter {
     lookFailed: (error) => report({ action: "The look for changes", error }),
     ...{
       refused() {},
+      appLogged() {},
+      endedRequest() {},
+      unreadable() {},
       requestsBrokenOff() {},
       runsOn() {},
       mail() {},

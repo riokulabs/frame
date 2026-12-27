@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { makeAccess, type Principal } from "@unpublished/access";
 import { type ActionRequest, makeCatalog, makeRunner, type RunnerOptions } from "@unpublished/actions";
 import { allow, defineRole } from "@unpublished/contracts";
-import { DataError } from "@unpublished/data";
+import { RaisedDataError } from "@unpublished/data";
 import { model } from "../fixtures/helpdesk-model.ts";
 import { type MemoryOptions, memoryData, principalsIn } from "../support/memory-data.ts";
 import { ana, checkingFix, codeOf, settings, tom } from "../support/runner.ts";
@@ -77,7 +77,12 @@ type App = ReturnType<typeof appOf>;
 const good = { id: open, version: 3, subject: "Now" };
 const partOf = (name: string) => ({ name, by: ana, asked: true });
 const notFound = (...fields: string[]) => ({
-  ...{ ok: false, code: "data.not_found", message: `There is no such record: ${fields.join(", ")}.`, fields },
+  ...{
+    ok: false,
+    code: "data.not_found",
+    message: `There is no such record, or you may not see it: ${fields.join(", ")}.`,
+    fields,
+  },
 });
 const done = (output: object) => ({ ok: true, output, hidden: false, repeated: false });
 const nothingAsked = ({ data }: App) => assert.deepEqual([data.asked, data.saved], [[], []]);
@@ -163,7 +168,7 @@ test("what data refuses reaches the caller as it is, and nothing is saved", asyn
       current: { version: 3, changed: [] },
     },
   );
-  const refuse = () => new DataError("access.denied", "You may not change this.", ["resolution"]);
+  const refuse = () => new RaisedDataError("access.denied", "You may not change this.", ["resolution"]);
   const denied = { code: "access.denied", message: "You may not change this.", fields: ["resolution"] };
   await refused({ version: 3 }, denied, { refuse });
 });

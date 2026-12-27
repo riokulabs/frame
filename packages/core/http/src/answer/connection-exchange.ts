@@ -43,7 +43,10 @@ export class ConnectionExchange implements Exchange {
   /** All of a large answer was handed over, and goes out part by part. */
   #isGiven = false;
   #isClosed = false;
+  /** Of the answer that had begun when the connection was closed. */
+  #lastStatus: number | undefined;
   readonly #gone = new CallerGone();
+  #hearWhole: (bytes: number) => void = () => {};
 
   /**
    * In milliseconds, `closing`: how long a connection stays half open if its body was not read to the end. `taking`: after
@@ -63,6 +66,7 @@ export class ConnectionExchange implements Exchange {
     this.#taking = taking;
     this.closed = new Promise((resolve) => {
       response.once("close", () => {
+        this.#lastStatus = this.status;
         this.#isClosed = true;
         if (!response.writableFinished) {
           this.#gone.leave();
@@ -91,6 +95,13 @@ export class ConnectionExchange implements Exchange {
 
   get hasBegun(): boolean {
     return this.#response.headersSent;
+  }
+
+  get status(): number | undefined {
+    if (this.#isClosed) {
+      return this.#lastStatus; // An answer can still be given then, but nobody gets it.
+    }
+    return this.hasBegun ? this.#response.statusCode : undefined;
   }
 
   get isAnswered(): boolean {
@@ -131,6 +142,7 @@ export class ConnectionExchange implements Exchange {
       this.#watch();
     }
     if (isWhole(body)) {
+      this.#hearWhole(isEmpty ? 0 : Buffer.byteLength(body));
       begin(lengthOf(status, body));
     } else if (isEmpty) {
       begin({});
@@ -190,6 +202,10 @@ export class ConnectionExchange implements Exchange {
       }
     }, eachMs).unref();
     response.once("close", () => clearInterval(timer));
+  }
+
+  onWhole(listener: (bytes: number) => void): void {
+    this.#hearWhole = listener;
   }
 
   abort(): void {

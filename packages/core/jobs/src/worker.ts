@@ -22,6 +22,9 @@ export interface FailedTry {
 
 /** How one try of a job ended, for the window of a developer. */
 export interface EndedTry {
+  readonly id: string;
+  /** Another one each time that the job is taken, also if it was put back before. */
+  readonly token: string;
   readonly name: string;
   /** The number of the request that promised the job. */
   readonly request: string;
@@ -406,8 +409,8 @@ export class Worker {
     }
     const tookMs = now() - began;
     const tell = (result: EndedTry["result"]) => {
-      const { name, request } = job;
-      this.#options.onEndedTry?.({ name, request, result, milliseconds: Math.round(tookMs) });
+      const { id, token, name, request } = job;
+      this.#options.onEndedTry?.({ id, token, name, request, result, milliseconds: Math.round(tookMs) });
     };
     if (how !== "left" && how.how === "lost") {
       await this.#lose(job, tell);

@@ -15,6 +15,7 @@ await answerWith((prepared) => {
     file: route.file,
     isOpen: route.isOpen,
     roles: [...(route.roles ?? [])],
+    right: route.isOpen ? null : (route.action ?? null),
     plugin: route.plugin ?? null,
     runsAs: route.runsAs ?? null,
     rules: around(route).map(({ name, file, address, roles = [], code }) => ({

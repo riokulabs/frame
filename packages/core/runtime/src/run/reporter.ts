@@ -1,16 +1,19 @@
 // Who hears what goes wrong in an app, and what it does: the terminal of the command `start`, or the program that opened
 // the app inside itself.
 import { type LoadedApp, safeText } from "@unpublished/contracts";
-import type { ConnectionsFound, NightProblem } from "@unpublished/database";
-import type { HttpServer } from "@unpublished/http";
+import type { ConnectionsFound, Database, NightProblem } from "@unpublished/database";
+import type { EndedRequest, HttpServer } from "@unpublished/http";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import {
+  type About,
+  type AppEntry,
   type ErrorText,
   failedEvent,
   type Log,
   type LogOptions,
   makeLog,
   makeWindowLog,
+  type OnlyForWindow,
   type Output,
   openErrorText,
   type ShownError,
@@ -21,20 +24,25 @@ import {
 import type { AppReport } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { loggedRoute } from "./logged-route.ts";
+import type { OpenProblem } from "./open.ts";
 import { releaseOf } from "./release.ts";
 import {
   type FixOf,
   type LifeProblem,
+  mailInWords,
+  problemEntry,
   reportInWords,
   restingInWords,
   runningInWords,
+  type ShownMail,
   type Warning,
   whyItWaits,
 } from "./report.ts";
 import type { RunsOn } from "./request-place.ts";
 import type { JobReporter } from "./run-job.ts";
+import { addStart, readStart, tellStart } from "./start-events.ts";
 
-type WaitingProblem = Parameters<typeof whyItWaits>[0];
+type WaitingProblem = Parameters<typeof whyItWaits>[0] & Pick<OpenProblem, "serverCode">;
 
 /** Whose code threw what nobody caught. Without both, it is the server itself. */
 export interface FailedCode {
@@ -61,6 +69,39 @@ export interface RequestsBrokenOff {
   readonly actions: Readonly<Record<string, number>>;
 }
 
+/** For the window: a request that is over. */
+export interface ToldRequest extends Omit<EndedRequest, "user" | "asker"> {
+  readonly request: string;
+  /** Such as `member:<ID>`, or `nobody`. */
+  readonly caller: string;
+  readonly code?: string;
+  readonly milliseconds: number;
+}
+
+/** The request in which something was written, and whose code wrote it. */
+export type LoggedWhere = Omit<About, "values" | "error">;
+
+/** One line, and below it where an error came from. */
+function appEntryInWords(
+  { level, text, at, values = {}, leftOut, error }: AppEntry,
+  { plugin, request }: LoggedWhere,
+  inProduction?: OnlyForWindow,
+): string {
+  const notNamed = (leftOut ?? 0) - (inProduction?.values.length ?? 0);
+  const parts = [
+    ...(plugin === undefined ? [level] : [level, plugin]),
+    text ??
+      `${inProduction?.text ?? ""} (not in production, because this text is not written out in the code of the app: ${at})`.trimStart(),
+    ...Object.entries(values).map(([name, value]) => `${name}=${typeof value === "string" ? value : String(value)}`),
+    ...(inProduction?.values ?? []).map(({ name, value }) => `${name}=${value} (not in production)`),
+    ...(notNamed > 0 ? [`(${notNamed} left out)`] : []),
+    ...(request === undefined ? [] : [request]),
+  ];
+  const place =
+    error === undefined ? "" : `  ${error.code ?? "an error"} at ${[error.at].flat().map(String).join(", ")}\n`;
+  return `${parts.map(safeText).join("  ")}\n${place && `${safeText(place.trimEnd())}\n`}${error === undefined ? "" : saidInWords(error)}`;
+}
+
 /** What the framework itself knows of an error. */
 export interface KnownCause {
   /** Follows the name of whose code it is, such as "asked for records". */
@@ -85,9 +126,10 @@ const stopEvent = (code: string) =>
 
 export interface Reporter extends JobReporter {
   /** Called once, before the first entry of the log. */
-  openLog(): Promise<void>;
+  openLog(database?: Database): Promise<void>;
   warnings(warnings: readonly Warning[]): void;
-  waiting(problem: WaitingProblem): void;
+  /** `seconds` counts from the first try. */
+  waiting(problem: WaitingProblem, seconds: number): void;
   restingHooks(hooks: PreparedApp["resting"]): void;
   /** Called once for each outage, with the code of its first error. */
   signFailure(code: string): void;
@@ -109,18 +151,26 @@ export interface Reporter extends JobReporter {
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void;
   /** A request was answered with this code, and nothing was thrown. In production alone. */
   refused(code: string, whose: FailedCode): void;
+  /** Each request, for the window of a developer. */
+  endedRequest(ended: ToldRequest): void;
+  /** What the code of the app or of a plugin wrote to its log. */
+  appLogged(entry: AppEntry, about: LoggedWhere, leftOut?: OnlyForWindow): void;
+  /** Something that is no HTTP came over a connection. `number` is its own. */
+  unreadable(entry: { readonly number: string; readonly status: number }): void;
   /** Nobody waited for a promise in a request, and it was rejected. */
   notAwaited(entry: NotAwaitedEntry): void;
   /** Code that still runs 30 seconds after the end of its answer. */
   runsOn(whose: RunsOn): void;
   /** In development no mail is sent. It lets somebody in, so it stands in no log. */
-  mail(text: string): void;
+  mail(mail: ShownMail): void;
   unknownProxy(): void;
   unknownSender(): void;
   /** Requests that got no answer of their own: they took too long, or a stop had no more time for them. */
   requestsBrokenOff(entry: RequestsBrokenOff): void;
   /** Nobody hears of changes while this lasts. */
   lookFailed(error: ShownError): void;
+  /** Somebody asked the running app to stop, while so many requests still ran. */
+  stopping(requests: number): void;
   listening(server: HttpServer): void;
   running(server: HttpServer): void;
   /** Somebody may ask now. Called for each request that a program hands in. */
@@ -382,6 +432,7 @@ async function logOptionsFor({
   app,
   actions,
   hooks,
+  resting,
   jobs,
   entries,
   roles,
@@ -393,6 +444,7 @@ async function logOptionsFor({
     job: new Set(jobs.keys()),
     field: new Set([...jobs.values()].flatMap(({ input }) => Object.keys(input))),
     role: new Set(roles),
+    name: new Set([app.config.app, ...resting.flatMap(({ id, on }) => (on === undefined ? [id] : [id, on]))]),
     plugin: new Set(app.plugins.map(({ key }) => key)),
     route: new Set(
       entries.entries.flatMap(({ kind, name, file }) => (kind === "route" ? [loggedRoute({ name, file }, app)] : [])),
@@ -400,6 +452,22 @@ async function logOptionsFor({
   };
   return { options: { release, names }, warnings: warning === undefined ? [] : [warning] };
 }
+
+/** In production, the text stands on standard error alone. */
+export function addCodes(
+  log: Log | undefined,
+  event: "run.problem" | "run.warning",
+  all: readonly { readonly code: string }[],
+): void {
+  for (const { code } of all) {
+    log?.add(event, { error: { code, at: "not known" } });
+  }
+}
+
+const waitingEntry = ({ code, serverCode }: WaitingProblem, seconds: number) => ({
+  error: { code, at: "not known" as const },
+  values: { seconds, ...(serverCode !== undefined && { serverCode }) },
+});
 
 const isDevelopment = ({ mode }: LoadedApp): boolean => mode.mode === "development";
 
@@ -436,6 +504,7 @@ export class TerminalReporter implements Reporter {
   #ended: Promise<unknown> | undefined;
   #log: Log | undefined;
   #window: WindowLog | undefined;
+  #started: Awaited<ReturnType<typeof readStart>> = [];
   readonly #is = { listening: false, running: false };
 
   constructor(prepared: PreparedApp, options: TerminalOptions) {
@@ -443,31 +512,61 @@ export class TerminalReporter implements Reporter {
     this.#options = options;
   }
 
-  async openLog(): Promise<void> {
+  /** Call it once, before anything else: an app that still waits is news too. */
+  async open(): Promise<this> {
     const { events } = this.#options;
-    if (isDevelopment(this.#prepared.app) && events === undefined) {
-      return;
-    }
     const { options, warnings } = await logOptionsFor(this.#prepared);
-    this.warnings(warnings);
     if (!isDevelopment(this.#prepared.app)) {
       this.#log = makeLog(options);
-      addAllowed(this.#log, this.#prepared.app);
     } else if (events !== undefined) {
       this.#window = makeWindowLog({ ...options, output: events });
+    }
+    this.warnings(warnings);
+    return this;
+  }
+
+  async openLog(database?: Database): Promise<void> {
+    this.#started = await readStart(this.#prepared, database);
+    if (this.#log !== undefined) {
+      addAllowed(this.#log, this.#prepared.app);
     }
   }
 
   warnings(warnings: readonly Warning[]): void {
-    this.#errors.write(reportInWords([], warnings));
+    if (this.#window === undefined) {
+      this.#errors.write(reportInWords([], warnings));
+      addCodes(this.#log, "run.warning", warnings);
+      return;
+    }
+    for (const warning of warnings) {
+      const { values, about } = problemEntry(warning);
+      this.#window.tell("run.warning", values, about);
+    }
   }
 
-  waiting(problem: WaitingProblem): void {
-    this.#errors.write(whyItWaits(problem, this.#options.fixOf));
+  waiting(problem: WaitingProblem, seconds: number): void {
+    if (this.#window === undefined) {
+      this.#errors.write(whyItWaits(problem, this.#options.fixOf));
+      this.#log?.add("database.waiting", waitingEntry(problem, seconds));
+      return;
+    }
+    const { serverCode } = problem;
+    const { values, about } = problemEntry(problem, this.#options.fixOf);
+    this.#window.tell(
+      "database.waiting",
+      { ...values, seconds, ...(serverCode !== undefined && { serverCode }) },
+      about,
+    );
+  }
+
+  stopping(requests: number): void {
+    (this.#window ?? this.#log)?.add("stop.begun", { values: { requests } });
   }
 
   restingHooks(hooks: PreparedApp["resting"]): void {
-    this.#errors.write(restingInWords(hooks));
+    if (this.#window === undefined) {
+      this.#errors.write(restingInWords(hooks)); // A window hears of them once the app is running.
+    }
   }
 
   signFailure(code: string): void {
@@ -531,6 +630,14 @@ export class TerminalReporter implements Reporter {
     this.#log?.add(stopEvent(code));
   }
 
+  appLogged(entry: AppEntry, about: LoggedWhere, leftOut?: OnlyForWindow): void {
+    if (this.#log === undefined) {
+      this.#errors.write(appEntryInWords(entry, about, leftOut));
+    } else {
+      this.#log.addOfApp(entry, about);
+    }
+  }
+
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void {
     if (this.#log === undefined) {
       this.#errors.write(failureInWords(code, error, known));
@@ -574,6 +681,23 @@ export class TerminalReporter implements Reporter {
     } else {
       this.#log.add(failed.isLast ? "job.failed" : "job.failed_try", failedTryEntry(failed));
     }
+  }
+
+  endedRequest(ended: ToldRequest): void {
+    const { request, caller, isBrokenOff, isStranger, code, kind, name, method, status, milliseconds } = ended;
+    const values = {
+      ...(isBrokenOff && { brokenOff: true }),
+      ...(isStranger && { stranger: true }),
+      ...(code !== undefined && { code: failedEvent(code).name }),
+      ...(name !== undefined && { name }),
+      ...(method !== undefined && { method }),
+      ...(status !== undefined && { status }),
+    };
+    this.#window?.tell("request.ended", { ...values, kind, milliseconds }, { request, caller });
+  }
+
+  unreadable({ number, status }: { readonly number: string; readonly status: number }): void {
+    this.#window?.tell("request.ended", { kind: "unreadable", status }, { request: number });
   }
 
   /** Only the window shows it. In production, nothing does. */
@@ -641,15 +765,20 @@ export class TerminalReporter implements Reporter {
       return;
     }
     const { app } = this.#prepared.app.config;
+    const milliseconds = Math.round(performance.now());
     if (window === undefined) {
-      sayStart(runningInWords(app));
+      if (this.#log !== undefined) {
+        addStart(this.#log, this.#started);
+        this.#log.add("app.running", { values: { milliseconds } });
+      }
       return;
     }
     const link = linkIn(window);
-    const start = { milliseconds: Math.round(performance.now()), address: new URL(link).origin };
+    const start = { milliseconds, address: new URL(link).origin };
     if (this.#window === undefined) {
       sayStart(runningInWords(app, start));
     } else {
+      tellStart(this.#window, this.#started);
       this.#window.tell("window.link", { link });
       this.#window.tell("app.running", start);
     }
@@ -670,8 +799,12 @@ export class TerminalReporter implements Reporter {
     }
   }
 
-  mail(text: string): void {
-    this.#errors.write(text);
+  mail(mail: ShownMail): void {
+    if (this.#window === undefined) {
+      this.#errors.write(mailInWords(mail));
+    } else {
+      this.#window.tell("window.mail", { ...mail });
+    }
   }
 
   async end(): Promise<void> {
@@ -732,10 +865,16 @@ export class ProgramReporter implements Reporter {
   /** Whether somebody reads standard error to see what is wrong. */
   readonly #writesText: boolean;
   #hasLink = false;
+  #prepared: PreparedApp | undefined;
+  #started: Awaited<ReturnType<typeof readStart>> = [];
+  /** The program itself may run for hours already. */
+  readonly #began = performance.now();
+  #wasSeen = false;
 
   static async for(prepared: PreparedApp, target: LogTarget | undefined): Promise<ProgramReporter> {
     const { options, warnings } = await logOptionsFor(prepared);
     const reporter = new ProgramReporter(prepared.app, options, target);
+    reporter.#prepared = prepared;
     reporter.warnings(warnings);
     return reporter;
   }
@@ -747,25 +886,27 @@ export class ProgramReporter implements Reporter {
     this.#writesText = target === undefined || isDevelopment(app);
   }
 
-  async openLog(): Promise<void> {
+  async openLog(database?: Database): Promise<void> {
     addAllowed(this.#log, this.#app);
+    this.#started = this.#prepared === undefined ? [] : await readStart(this.#prepared, database);
   }
 
   warnings(warnings: readonly Warning[]): void {
     if (this.#writesText) {
       this.#errors.write(reportInWords([], warnings));
     }
-    for (const { code } of this.#hasTarget ? warnings : []) {
-      this.#log.add("run.warning", { error: { code, at: "not known" } });
+    if (this.#hasTarget) {
+      addCodes(this.#log, "run.warning", warnings);
     }
   }
 
-  waiting(problem: WaitingProblem): void {
+  waiting(problem: WaitingProblem, seconds: number): void {
     if (this.#writesText) {
       this.#errors.write(whyItWaits(problem));
     }
+    this.#wasSeen = true;
     if (this.#hasTarget) {
-      this.#log.add("database.waiting", { error: { code: problem.code, at: "not known" } });
+      this.#log.add("database.waiting", waitingEntry(problem, seconds));
     }
   }
 
@@ -844,6 +985,15 @@ export class ProgramReporter implements Reporter {
     }
   }
 
+  appLogged(entry: AppEntry, about: LoggedWhere, leftOut?: OnlyForWindow): void {
+    if (this.#writesText) {
+      this.#errors.write(appEntryInWords(entry, about, leftOut));
+    }
+    if (this.#hasTarget) {
+      this.#log.addOfApp(entry, about);
+    }
+  }
+
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void {
     if (this.#writesText) {
       this.#errors.write(failureInWords(code, error, known));
@@ -895,6 +1045,11 @@ export class ProgramReporter implements Reporter {
       this.#log.add(failed.isLast ? "job.failed" : "job.failed_try", failedTryEntry(failed));
     }
   }
+
+  /** A program that opened the app has no window. */
+  endedRequest(): void {}
+
+  unreadable(): void {}
 
   /** A program that opened the app has no window. */
   endedTry(): void {}
@@ -960,10 +1115,22 @@ export class ProgramReporter implements Reporter {
     }
   }
 
-  running(): void {}
+  running(): void {
+    this.#wasSeen = true;
+    if (this.#hasTarget) {
+      addStart(this.#log, this.#started);
+      this.#log.add("app.running", { values: { milliseconds: Math.round(performance.now() - this.#began) } });
+    }
+  }
 
-  mail(text: string): void {
-    this.#errors.write(text);
+  mail(mail: ShownMail): void {
+    this.#errors.write(mailInWords(mail));
+  }
+
+  stopping(requests: number): void {
+    if (this.#hasTarget) {
+      this.#log.add("stop.begun", { values: { requests } });
+    }
   }
 
   logState(): ReturnType<Log["state"]> {
@@ -974,6 +1141,9 @@ export class ProgramReporter implements Reporter {
   noStateSocket(): void {}
 
   async end(): Promise<void> {
+    if (this.#hasTarget && this.#wasSeen && this.#ended === undefined) {
+      this.#log.add("stop.done");
+    }
     this.#ended ??= Promise.all([this.#log.end(), this.#errors.end()]);
     await this.#ended;
   }

@@ -8,8 +8,10 @@ import { roleStore } from "../../src/roles/roles.ts";
 import { makeRecordStore } from "../../src/run/run.ts";
 import type { At, Attempt } from "../../src/save/save.ts";
 import { accessFor, acme, birch, idOf, model, reads } from "../find/support/desk.ts";
-import { databaseFor, engine } from "../support/database.ts";
+import { databaseFor, engine, onceOf } from "../support/database.ts";
 import { breakable } from "../support/line.ts";
+
+const once = onceOf(test);
 
 const [ana, ben, anaInBirch, user, otherUser] = [idOf(1), idOf(2), idOf(3), idOf(11), idOf(12)];
 const moment = stored("datetime", "2026-12-23T10:00:00Z");
@@ -72,7 +74,7 @@ async function open(t: TestContext) {
   };
 }
 
-test(`${engine}: RFC 38 rules 5 and 8: an active member is one principal with exactly their roles`, async (t) => {
+once(`${engine}: RFC 38 rules 5 and 8: an active member is one principal with exactly their roles`, async (t) => {
   const { database, roles, member } = await open(t);
   await database.transaction(acme, async (session) => {
     await addMember(session, ana, { user }, "lead", "agent");
@@ -85,41 +87,44 @@ test(`${engine}: RFC 38 rules 5 and 8: an active member is one principal with ex
   assert.deepEqual([await member(user), await member(otherUser)], [ana, undefined]);
 });
 
-test(`${engine}: (S) RFC 38 rules 5 and 8: a role counts only in the workspace where it was given`, async (t) => {
+once(`${engine}: (S) RFC 38 rules 5 and 8: a role counts only in the workspace where it was given`, async (t) => {
   const { database, roles, member } = await open(t);
   await database.transaction(acme, (session) => addMember(session, ana, { user }, "agent"));
   await database.transaction(birch, async (session) => {
-    await addMember(session, anaInBirch, { user }, "owner");
+    await addMember(session, anaInBirch, { user }, "core.owner");
     // The same ID as in Acme, which nothing forbids.
     await addMember(session, ana, { user: otherUser }, "lead");
   });
   assert.deepEqual([await roles(ana), await roles(ana, birch)], [has(ana, "agent"), has(ana, "lead")]);
-  assert.deepEqual([await roles(anaInBirch), await roles(anaInBirch, birch)], [[], has(anaInBirch, "owner")]);
+  assert.deepEqual([await roles(anaInBirch), await roles(anaInBirch, birch)], [[], has(anaInBirch, "core.owner")]);
   assert.deepEqual([await member(user), await member(user, birch)], [ana, anaInBirch]);
   assert.deepEqual([await member(otherUser), await member(otherUser, birch)], [undefined, ana]);
 });
 
-test(`${engine}: (S) RFC 38 rule 5: a role that was taken away is gone for the next request and the next try`, async (t) => {
-  const { database, roles, places, another } = await open(t);
-  await database.transaction(acme, (session) => addMember(session, ana, {}, "agent", "lead"));
-  assert.deepEqual(await roles(ana), has(ana, "agent", "lead"));
-  await database.transaction(acme, (session) => take(session, ana, "lead"));
-  assert.deepEqual(await roles(ana), has(ana, "agent"));
+once(
+  `${engine}: (S) RFC 38 rule 5: a role that was taken away is gone for the next request and the next try`,
+  async (t) => {
+    const { database, roles, places, another } = await open(t);
+    await database.transaction(acme, (session) => addMember(session, ana, {}, "agent", "lead"));
+    assert.deepEqual(await roles(ana), has(ana, "agent", "lead"));
+    await database.transaction(acme, (session) => take(session, ana, "lead"));
+    assert.deepEqual(await roles(ana), has(ana, "agent"));
 
-  const other = await another();
-  const seen: unknown[] = [];
-  const work = async ({ at }: Attempt) => {
-    seen.push(await rolesIn(at, ana));
-    if (seen.length === 1) {
-      await other.transaction(acme, (session) => take(session, ana, "agent"));
-      throw tryAgain();
-    }
-  };
-  await places.attempt(acme, work, never);
-  assert.deepEqual(seen, [has(ana, "agent"), has(ana)]);
-});
+    const other = await another();
+    const seen: unknown[] = [];
+    const work = async ({ at }: Attempt) => {
+      seen.push(await rolesIn(at, ana));
+      if (seen.length === 1) {
+        await other.transaction(acme, (session) => take(session, ana, "agent"));
+        throw tryAgain();
+      }
+    };
+    await places.attempt(acme, work, never);
+    assert.deepEqual(seen, [has(ana, "agent"), has(ana)]);
+  },
+);
 
-test(`${engine}: (S) RFC 38 rules 6 and 8: only the state "active" gives something`, async (t) => {
+once(`${engine}: (S) RFC 38 rules 6 and 8: only the state "active" gives something`, async (t) => {
   const { database, roles, member } = await open(t);
   const states = ["invited", "suspended", "removed", "inactive", "Active", "active ", ""];
   for (const [index, state] of states.entries()) {
@@ -140,23 +145,26 @@ test(`${engine}: RFC 38 rule 3: names of roles are compared exactly, and one tha
   assert.deepEqual([isDenied({ lead: [reads(["title"])] }), isDenied({ agent: [reads(["title"])] })], [true, false]);
 });
 
-test(`${engine}: RFC 38 rule 7: a system role is alone, and agents, services and a token that is not there get nothing`, async (t) => {
-  const { database, asked } = await open(t);
-  await database.transaction(acme, (session) => addMember(session, ana, {}, "agent"));
-  assert.deepEqual(await asked({ kind: "system", role: "sla.system" }), [{ kind: "system", roles: ["sla.system"] }]);
-  for (const asker of [
-    { kind: "token", token: ana, member: ana, scope: "everything" },
-    { kind: "agent", agents: [ana], member: ana },
-    { kind: "service", service: ana, token: ana },
-  ] as const) {
-    assert.deepEqual(await asked(asker), [], asker.kind);
-  }
-  // It may not pass for its member, and nobody could tell whether it was stopped.
-  const withoutId = { kind: "token", member: ana, scope: "everything" } as unknown as Asker;
-  await assert.rejects(asked(withoutId), { name: "TypeError", message: /has no ID of a token/ });
-});
+once(
+  `${engine}: RFC 38 rule 7: a system role is alone, and agents, services and a token that is not there get nothing`,
+  async (t) => {
+    const { database, asked } = await open(t);
+    await database.transaction(acme, (session) => addMember(session, ana, {}, "agent"));
+    assert.deepEqual(await asked({ kind: "system", role: "sla.system" }), [{ kind: "system", roles: ["sla.system"] }]);
+    for (const asker of [
+      { kind: "token", token: ana, member: ana, scope: "everything" },
+      { kind: "agent", agents: [ana], member: ana },
+      { kind: "service", service: ana, token: ana },
+    ] as const) {
+      assert.deepEqual(await asked(asker), [], asker.kind);
+    }
+    // It may not pass for its member, and nobody could tell whether it was stopped.
+    const withoutId = { kind: "token", member: ana, scope: "everything" } as unknown as Asker;
+    await assert.rejects(asked(withoutId), { name: "TypeError", message: /has no ID of a token/ });
+  },
+);
 
-test(`${engine}: (S) S-052.2: a server that is gone is an error, and never an empty answer`, async (t) => {
+once(`${engine}: (S) S-052.2: a server that is gone is an error, and never an empty answer`, async (t) => {
   const { database, options, placesOf } = await open(t);
   await database.transaction(acme, (session) => addMember(session, ana, { user }, "agent"));
   const questions: readonly [ask: (at: At) => Promise<unknown>, answer: unknown][] = [
@@ -189,7 +197,7 @@ function isSilent(error: Error & { code?: string }): true {
   return true;
 }
 
-test(`${engine}: (S) of 60 who are looked up at once, only those who lost something have nothing`, async (t) => {
+once(`${engine}: (S) of 60 who are looked up at once, only those who lost something have nothing`, async (t) => {
   const { database, places, asked } = await open(t);
   const members = Array.from({ length: 50 }, (_, index) => idOf(100 + index));
   const tokenOf = (index: number) => idOf(300 + index);

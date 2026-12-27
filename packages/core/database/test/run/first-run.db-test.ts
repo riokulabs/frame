@@ -4,9 +4,11 @@ import type { Field, Ref } from "@unpublished/schema";
 import { expand } from "../../src/run/run.ts";
 import { app, csat } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
-import { emptyDatabase, engines } from "../support/empty-database.ts";
+import { emptyDatabase, engines, onceOf } from "../support/empty-database.ts";
 import { expected, historyOf, journalOn as lines, namesOf, outcomeOf, type Plan } from "../support/history.ts";
 import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
+
+const once = onceOf(test);
 
 const text = (ref: Ref, name: string, rest = {}): Field => ({
   ...{ ...ref, name, type: "string", max: 200, required: false, unique: false },
@@ -59,7 +61,7 @@ for (const engine of engines) {
     assert.deepEqual(await lines(database), before);
   });
 
-  test(`${engine}: RFC 19 rule 27: the database of another app stays as it is`, async (t) => {
+  once(`${engine}: RFC 19 rule 27: the database of another app stays as it is`, async (t) => {
     const database = await emptyDatabase(t, engine);
     const other = await historyOf(t, [[team], {}]);
     assert.deepEqual(await outcomeOf(expand({ database, history: other })), namesOf(other));

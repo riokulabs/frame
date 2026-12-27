@@ -70,6 +70,8 @@ test(
     assert.equal(await dev.get(), "save 9");
     assert.equal(dev.text.slice(from).match(/running again/gu)?.length, 1);
     assert.equal(dev.text.match(/\/\.try\//gu)?.length, 1);
+    // What has started is said again only if it is not the same any more.
+    assert.equal(dev.text.match(/, in development$/gmu)?.length, 1);
     await dev.so("the old app has gone", () => dev.living().length === 1);
   },
 );
@@ -139,5 +141,33 @@ test(
     assert.equal(await dev.ended(), 1);
     assert.match(dev.text, /error cli\.production_target\n/u);
     assert.deepEqual([dev.living(), dev.sockets()], [[], []]);
+  },
+);
+
+test(
+  "a debugger finds the app at its port after a file was saved too, and the old app again after a mistake",
+  inTime,
+  async (t) => {
+    const dev = await Dev.started(t, { nodeOptions: ["--inspect=127.0.0.1:9230"] });
+    /** The app that the debugger finds. Each process has a name of its own. */
+    const found = async (): Promise<string | undefined> => {
+      const answer = await fetch("http://127.0.0.1:9230/json/list").catch(() => undefined);
+      return answer === undefined ? undefined : ((await answer.json()) as { id: string }[])[0]?.id;
+    };
+    await dev.runs();
+    const first = await found();
+    await dev.saves(hello, routes("two"));
+    const second = await found();
+    assert.ok(first !== undefined && second !== undefined && first !== second, dev.text);
+
+    await dev.saves(hello, "export const = 1;", /The app answers as before\./u);
+    // The window says so before the old app has its port again.
+    let again = await found();
+    for (const limit = performance.now() + 10_000; again === undefined && performance.now() < limit; ) {
+      await pause(5);
+      again = await found();
+    }
+    assert.notEqual(again, undefined, dev.text);
+    assert.equal(await dev.get(), "two");
   },
 );

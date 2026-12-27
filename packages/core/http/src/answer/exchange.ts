@@ -21,6 +21,8 @@ export interface Exchange extends RawRequest {
   readonly closed: Promise<void>;
   /** From then on, no other answer can be given. */
   readonly hasBegun: boolean;
+  /** Of the answer, once it has begun. If nobody was there any more to get one, it stays undefined. */
+  readonly status: number | undefined;
   /** All of the answer was handed over. */
   readonly isAnswered: boolean;
   /** Nobody can be answered any more. */
@@ -35,6 +37,8 @@ export interface Exchange extends RawRequest {
    * answer can still be sent. After it, `cut` shows the other side that something is missing.
    */
   send(answer: Answer): Promise<void>;
+  /** Hears how many bytes an answer has that is sent as a whole, right before that. */
+  onWhole(listener: (bytes: number) => void): void;
   /** Ends the work behind it. An answer can still be given. */
   abort(): void;
   cut(): void;

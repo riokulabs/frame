@@ -2,6 +2,8 @@
 
 # Give something out once
 
+> **There is a newer page about this:** [Booking something once](../../site/data/booking.md).
+
 Two people see that the last tent is free, and both say yes to a customer. This page shows how your app never does that, with one line in a schema file: `takes`. You rent out tents and chairs in an example that is ready. Then you add the line to records that are there already.
 
 A test follows this page from top to bottom on PostgreSQL and on MariaDB, so it stays true.
@@ -77,6 +79,11 @@ npx fw-dev start
 ```
 
 ```text
+tent-rental 0.1.0, framework 0.0.0, in development
+Database: PostgreSQL 16.15, tent_rental@localhost:5432
+Plugin: auth-better 0.0.0
+Plugin: rest 0.0.0
+Everybody who reaches this app can sign up: core.signUp
 This app runs in development. It answers only this computer, and only through this link:
   http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
 tent-rental is running at http://localhost:3000, after 1.0 seconds
@@ -96,7 +103,7 @@ curl --silent --cookie .env.ana "$APP/.auth/sign-up" --json '{ "address": "ana@e
 { "data": { "sent": true } }
 ```
 
-No mail is sent in development. The code stands where the app runs:
+No mail is sent in development. The code stands where the app runs, below the lines for your requests:
 
 ```text
 Mail to ana@example.com: Sign up for tent-rental
@@ -362,6 +369,11 @@ npx fw-dev start
 ```
 
 ```text
+tent-rental 0.1.0, framework 0.0.0, in development
+Database: PostgreSQL 16.15, tent_rental@localhost:5432
+Plugin: auth-better 0.0.0
+Plugin: rest 0.0.0
+Everybody who reaches this app can sign up: core.signUp
 This app runs in development. It answers only this computer, and only through this link:
   http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
 tent-rental is running at http://localhost:3000, after 1.0 seconds
@@ -493,6 +505,11 @@ npx fw-dev start
 ```
 
 ```text
+tent-rental 0.1.0, framework 0.0.0, in development
+Database: PostgreSQL 16.15, tent_rental@localhost:5432
+Plugin: auth-better 0.0.0
+Plugin: rest 0.0.0
+Everybody who reaches this app can sign up: core.signUp
 This app runs in development. It answers only this computer, and only through this link:
   http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
 tent-rental is running at http://localhost:3000, after 1.0 seconds

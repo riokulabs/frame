@@ -161,7 +161,7 @@ test("(S) a record that the request named is not looked up for a job, and any ot
     const { ok, code, message } = answer as { ok: boolean; code?: string; message?: string };
     assert.deepEqual(
       { ok, code, message, rest: "fields" in answer },
-      { ok: false, code: "data.not_found", message: "There is no such record.", rest: false },
+      { ok: false, code: "data.not_found", message: "There is no such record, or you may not see it.", rest: false },
       name,
     );
     assert.deepEqual([app.data.jobs, app.data.saved], [[], []], name);

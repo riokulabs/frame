@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type CatalogAction, defineAction, id, target } from "@unpublished/contracts";
-import { DataError } from "@unpublished/data";
+import { RaisedDataError } from "@unpublished/data";
 import { inputChecker } from "../../src/input/input.ts";
 import { bearersOf, namesIn } from "../../src/run/names.ts";
 import type { MemoryOptions } from "../support/memory-data.ts";
@@ -30,7 +30,12 @@ const asRobot = defineAction("note.robot", {
   input: { own: id("task"), role: id("task", { asRole: true }) },
 });
 const notFound = (fields: string[], places = fields) => ({
-  ...{ ok: false, code: "data.not_found", message: `There is no such record: ${places.join(", ")}.`, fields },
+  ...{
+    ok: false,
+    code: "data.not_found",
+    message: `There is no such record, or you may not see it: ${places.join(", ")}.`,
+    fields,
+  },
 });
 
 test("whoever names a record that they may not read hears the same as for one that nobody has (rule 12)", async () => {
@@ -110,7 +115,7 @@ test("a record that is hidden after the first look gives the same answer, and no
     },
   });
   assert.deepEqual(await back.run("note.link", { a: open }), {
-    ...{ ok: false, code: "data.not_found", message: "There is no such record." },
+    ...{ ok: false, code: "data.not_found", message: "There is no such record, or you may not see it." },
   });
   assert.equal(runs, 0);
 });
@@ -166,7 +171,7 @@ test("(S) the right to an action holds for its target with the rights of whoever
   ] as const) {
     const refuseOn: MemoryOptions["refuseOn"] = (record, action) => {
       seen.push([record, action]);
-      return record === open ? new DataError(code, message) : undefined;
+      return record === open ? new RaisedDataError(code, message) : undefined;
     };
     const there = [open, hidden].map((record) => ({ collection: "note", id: record }));
     const app = appOf({ definitions: [close], there, refuseOn });

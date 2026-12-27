@@ -253,6 +253,45 @@ Looking up a cookie or a token is one statement more. So is each further questio
 - **The rules around a signed route run after `once`.** So they know the company, also for `by: "company"`, and none runs for a wrong signature or for what is ignored. They have no visitor. For a message that came before, they run again, as for every repeat: they see the saved answer, and the handler does not run.
 - **A record that the address or the body names in an ID field is looked up with the rights of the caller, also with `runsAs`,** as for an action. A field with `asRole: true` is looked up with the role ([RFC 23](./0023-running-an-action.md) rule 13). An open or a signed route has no caller, so there it is always the role.
 
+## An open route that saves
+
+A guest books a place. Nobody knows them, so the route says as which role it works, what it may change, and how often one sender may ask:
+
+```ts
+export const book = route("POST /courses/:course/bookings", {
+  from: "anyone",
+  runsAs: "booking-form", // access/roles.ts: allow("course.book"), and what the form has to read
+  limit: "30 per hour",
+  action: "course.book",
+  writes: ["booking"],
+  params: { course: id("course") },
+  body: { name: string({ required: true }), email: string({ required: true }), seats: integer({ required: true }) },
+  async handle({ params, body, data, later }) {
+    const booking = await data.booking.create({ ...body, course: params.course });
+    later(confirmBooking, { booking: booking.id }); // A job with a role of its own.
+    return reply({ seats: body.seats }, { status: 201 });
+  },
+});
+```
+
+In NestJS, this is `@Public()` and `@Throttle()`, and from there on the code may do everything.
+
+- **It needs `runsAs`, and it needs a `limit` of its own.** If one of the two is missing, the app does not start: `route.invalid`, which says which one. A limit in a rule around the route does not count for that. The 60 per minute that count by themselves are meant for reading.
+- **It can do what `writes`, `calls` and the role allow,** and nothing else. A step of a state in `calls` is possible, if the role has the right to it. Whoever is signed in is nobody here: they get no right of their own, and count for the limit by their address. The role gives its rights to each person who gets it, so nobody should.
+- **In this order it is looked at:** the page that sends, the limit, the company, the body, the repeat key, and then the database for the change. So whoever asks too often costs nothing.
+- **A page of another website cannot send to it.** A request with `Origin` or `Sec-Fetch-Site` has to pass [RFC 36](./0036-answering-requests.md) rule 19, also without a cookie. `Origin: null` and `same-site` do not pass. Otherwise it is `auth.cross_site`, and does not count for the limit. A request with neither of the two passes, unless it brings the cookie of a sign-in: a program sends none of the three. That is as for signing in ([RFC 45](./0045-signing-in-with-a-password.md) rule 23).
+- **A repeat key has to have the form that `crypto.randomUUID()` gives,** version 4. Any other is `request.invalid`. All strangers are one caller for [RFC 23](./0023-running-an-action.md) rule 36, so a key that somebody can work out, such as a hash of the address, would show them the answer of another. The page makes the key in the browser when the form is opened. It counts for one action in one company. The same key with other `params`, another `query` or another body is `request.key_reused`, and nothing is saved.
+- **A repeat counts for the limit too.** Otherwise one key would be a way to ask without end.
+- **Of the answer, at most 10,000 characters are kept.** The repeat of a longer one gives `request.replay_unavailable`. Otherwise strangers could fill the table.
+- **If a value has to be unique and is there already, the answer does not say so.** It is `action.refused`, without a field, in place of `data.conflict`. The window in development has it in full. It is still a no, where another address gets a yes. The code cannot catch it, because a failed question ends the whole change. So it looks first whether the value is there, gives both the same answer, and writes the truth in a mail. For that, the role has to read this collection. If two send the same value at the same moment, one of them gets the `action.refused`.
+- **A job runs only with a `runsAs` of its own,** also one that follows an event ([RFC 43](./0043-jobs.md) rules 54 and 75). `check` and the start name each job without one that follows an event which this route can cause: of a collection in its `writes`, of a step in its `calls`, one in its `emits`, and the same of each action that it calls. That is the warning `job.needs_role`, with the job and the route. It holds for signed routes too.
+- **`check` and the start name each open route that may change or delete what a stranger names,** with the warning `route.changes_named`: an `id()` or a `target()` in `params`, `query` or `body` leads to a collection that the route may change. That is one in its `writes`, one whose step stands in its `calls`, and one in the `writes` of an action that it calls. So `POST /bookings/:booking/cancel` with `calls: ["booking.cancel"]` is named. A record that comes in as a `string()`, such as by its number, is not found by this. An ID is no proof, and neither is a number. Both stand in links and in mails, so whoever has one could cancel the booking of somebody else. That needs a secret link, which has no design yet.
+- **The history has the role and the action,** and not the address of the sender.
+- **A switch can close it,** as every action ([RFC 63](./0063-tables-that-can-grow.md)). There is no limit for all senders together by itself: with one, a single attacker could close the form for everybody.
+- **A plugin cannot have such a route yet.** The yes of an app to reading must not cover saving after an update.
+
+**What stays possible, and stands in the guide:** many senders together get around each limit. A letter to an address that a stranger typed can reach somebody who never asked, so at most one for each address and day, and without a text of the visitor. A guest cannot look at their booking later. A form on another website of the company has to send through its own server: `core.allowOrigins` would open the whole app to that website, with cookies. Asking another server whether a visitor is a person has no place here yet.
+
 ## What it costs
 
 - A role may read more than the caller. What such a route returns is the responsibility of its author.

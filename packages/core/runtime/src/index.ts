@@ -2,6 +2,7 @@
 
 export { scheduleTimes } from "@unpublished/jobs";
 export { describedOf } from "./api/api.ts";
+export type { AppEntry } from "./observe/observe.ts";
 export {
   type About,
   type Log,
@@ -36,11 +37,13 @@ export {
   createApp,
   type Follows,
   type LogTarget,
+  mailInWords,
   nextRuns,
   type OpenApp,
   openApp,
   type RequestFrom,
   type RunOptions,
+  restingInWords,
   runApp,
   runningInWords,
   type UnfinishedJob,

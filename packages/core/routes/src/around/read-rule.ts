@@ -36,7 +36,7 @@ const optionForms = {
 
 type Place = ReturnType<typeof definitionPlace>;
 const mistakeIn = "around.invalid";
-const example = 'around("/internal/*", { roles: ["owner"] }) or around("*", async (input, next) => { ... })';
+const example = 'around("/internal/*", { roles: ["core.owner"] }) or around("*", async (input, next) => { ... })';
 
 interface ReadParts {
   readonly good: ReadonlyMap<string, unknown>;

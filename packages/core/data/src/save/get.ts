@@ -1,11 +1,11 @@
 // Gives one record to code (RFC 24, `get`).
 import type { Access, Principal } from "@unpublished/access";
 import { type FoundRecord, type Got, type ReadCollection, safeText } from "@unpublished/contracts";
-import { type Collection, nameIn } from "@unpublished/schema";
+import type { Collection } from "@unpublished/schema";
 import { notFound } from "../error.ts";
-import { hidden, namesIn, oneWith, pageOf, readableBy, readRows, withHidden, withIds } from "../find/find.ts";
+import { hidden, listOf, namesIn, oneWith, readableBy, withHidden } from "../find/find.ts";
 import type { Place } from "./lock.ts";
-import { isId, tableIn } from "./places.ts";
+import { isId } from "./places.ts";
 
 type Options = NonNullable<Parameters<ReadCollection["get"]>[1]>;
 
@@ -50,17 +50,17 @@ export async function get(
   if (rule.never || !isId(id)) {
     throw notFound();
   }
-  const { wanted, rows } = await readRows(session, {
-    ...{ collection, tables, table: tableIn(tables, collection), rule, limit: 1, offset: 0 },
-    ...{ model, ids: [id], sort: [] },
-    readable: readableBy({ model, access }, bearers),
-    ...(parts === undefined ? {} : { select: parts }),
-  });
-  const [record] = pageOf(wanted, rows, 1).records;
-  const names = select && new Set(select);
-  const fields = collection.fields.filter((field) => names?.has(nameIn(collection, field)) ?? true);
-  const place = { model, tables, access, bearers };
-  return shownOf(record && (await withIds(session, place, { collection, fields }, record)), select);
+  const place = { model, tables, access, bearers, readable: readableBy({ model, access }, bearers) };
+  const asked = {
+    collection,
+    sort: [],
+    include: [],
+    limit: 1,
+    several: "ids",
+    ...(parts && { select: parts }),
+  } as const;
+  const [record] = (await listOf(session, place, asked, [id])).records;
+  return shownOf(record, select);
 }
 
 /** A copy leaves out what is hidden, so each of these names gets its error anew. */

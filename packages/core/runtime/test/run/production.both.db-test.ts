@@ -44,7 +44,7 @@ test("(S) no text of an error is in an answer or in the window, and nothing from
 
 // It takes 5 seconds: whoever sends the requests has to learn first that the app stops (RFC 36 rule 37).
 test("told to stop while a request runs, it says so, the answer arrives, and the port is free", async (t) => {
-  const { send, member, rows, said, tell, ended, port } = await restInProduction(t);
+  const { send, member, rows, said, tell, ended, port, output } = await restInProduction(t);
   const answer = send("POST", "/api/v1/tickets/linger", { as: ana });
   await said("waiting\n");
   tell("SIGTERM");
@@ -57,4 +57,73 @@ test("told to stop while a request runs, it says so, the answer arrives, and the
   assert.deepEqual((await rows()).tickets, [{ name: "Slow", by: member }]);
   assert.equal((await ended).status, 0);
   assert.equal(await connected("127.0.0.1", port), "ECONNREFUSED");
+  const lines = output.stdout.split("\n").filter((line) => line.startsWith("{"));
+  const entries = lines.map((line) => {
+    const { event, plugin, values = {} } = JSON.parse(line);
+    const { milliseconds: _, ...same } = values; // The time that the start took.
+    return [event, ...(plugin === undefined ? [] : [plugin]), ...Object.values(same)];
+  });
+  const version = /"engine":"postgres","version":"([\d.]+)"/u.exec(output.stdout)?.[1];
+  assert.deepEqual(entries, [
+    ["server.listening", port],
+    ["start.app", "helpdesk", "2027.1.3", "0.0.0", "production"],
+    ["start.database", "postgres", version],
+    ["start.plugin", "rest", "0.0.0"],
+    ["start.plugin", "spy", "none"],
+    ["start.sign_up_off", "core.signUp"],
+    ["app.running"],
+    ["stop.begun", 1],
+    ["stop.done"],
+  ]);
+});
+
+/** It writes to the log in every place where code of an app runs. */
+const logsEverywhere = {
+  ...versioned,
+  "features/pay.ts": `import { around, defineAction, defineHook, job, route, service, shown, singleton } from "@unpublished/sdk";
+    export const client = singleton("client", { create({ log }) { log.info("singleton is made"); return {}; } });
+    export const counting = service("counting", ({ log, use }) => ({
+      count() { use(client); log.info("service counts", { count: 2 }); } }));
+    export const tell = job("ticket.tell", { run({ log }) { log.info("job runs"); } });
+    export const rule = around("/pay/*", async ({ log }, next) => { log.info("rule begins"); await next(); });
+    export const note = defineHook("app.note", { on: "ticket.pay", at: "before", async run({ log }) { log.info("hook looks"); } });
+    export const pay = defineAction("ticket.pay", { summary: "A test", input: {}, output: {}, risk: "low", writes: [],
+      async run({ log, later, use }) { use(counting).count(); log.info("action runs"); later(tell, {}); return {}; } });
+    export const paying = route("POST /pay/:name", { action: "ticket.paying", writes: [], calls: ["ticket.pay"],
+      async handle({ params, log, run }) {
+        log.warn("route begins", { status: params.name as never, to: shown(params.name) });
+        log.info(("paid by " + params.name) as never);
+        await run("ticket.pay", {});
+      } });`,
+  "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
+    export const agent = defineRole("agent", { grants: [allow("ticket.pay"), allow("ticket.paying")] });`,
+};
+
+test("(S) S-057.4 in production, each line that the app logs has its text, and the number of its request", async (t) => {
+  const app = await started(t, known, { ...inProduction, LEAKED: secret.join("") }, logsEverywhere);
+  const member = await joined(app.database, app.workspace, ana, "agent");
+  const { status, body } = await app.send("POST", "/pay/zebrafish", { as: ana });
+  assert.equal(status, 204, body);
+  await app.said("job runs");
+  const all = app.output.stdout.split("\n").filter((line) => line.includes('"app.log"'));
+  const entries = all.map((line) => JSON.parse(line));
+  const [{ request }] = entries;
+  assert.match(request, /^[0-9a-f]{32}$/u);
+  const whose = [request, app.workspace, `member:${member}`];
+  assert.deepEqual(
+    entries.map((one) => [one.text ?? one.at, one.request, one.workspace, one.caller]),
+    [
+      ["rule begins", ...whose],
+      ["route begins", ...whose],
+      ["features/pay.ts:13:13", ...whose],
+      ["hook looks", ...whose],
+      ["singleton is made", undefined, undefined, undefined], // It belongs to no request.
+      ["service counts", ...whose],
+      ["action runs", ...whose],
+      ["job runs", ...whose],
+    ],
+  );
+  assert.match(entries.at(-1).run, /^[0-9a-f]{32}$/u); // A second try of the job would have another one.
+  const { values, shown, leftOut } = entries[1];
+  assert.deepEqual([values, shown, leftOut], [{ to: "zebrafish" }, ["to"], 1]);
 });

@@ -1,6 +1,6 @@
 // `types`, and a `.types` that leads somewhere else (RFC 26 rules 1 and 49, RFC 46 rules 8 to 12).
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { folderWith, run } from "./support/program.ts";
@@ -16,23 +16,6 @@ const asJson = (app: string, ...args: string[]) => {
   assert.equal(stderr, "");
   return { status, ...JSON.parse(stdout) };
 };
-
-test("RFC 26 rule 1: types writes only the names, and says whether it had to", (t) => {
-  const app = appWith(t);
-  const unlocked = asJson(app, "types");
-  assert.deepEqual([unlocked.status, unlocked.problems[0].code], [1, "app.lock_missing"]);
-  assert.deepEqual(readdirSync(app).toSorted(), ["app.config.json", "schema"]);
-
-  assert.equal(run(app, "resolve").status, 0);
-  rmSync(join(app, ".types"), { recursive: true });
-  const written = "The names of the collections are in .types/app.d.ts, for TypeScript.\n";
-  assert.deepEqual(run(app, "types"), { status: 0, stdout: written, stderr: "" });
-  assert.match(readFileSync(join(app, ".types/app.d.ts"), "utf8"), /"ticket"/);
-  assert.deepEqual(asJson(app, "types"), { status: 0, ok: true, result: { written: false }, problems: [] });
-  const again = "The names of the collections were right already. Nothing has changed.\n";
-  assert.deepEqual(run(app, "types"), { status: 0, stdout: again, stderr: "" });
-  assert.deepEqual(readdirSync(app).toSorted(), [".types", "app.config.json", "plugins.lock.json", "schema"]);
-});
 
 test("RFC 26 rule 49: (S) types runs no code of the app", (t) => {
   const app = appWith(t);

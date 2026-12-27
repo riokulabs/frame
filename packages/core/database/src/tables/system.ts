@@ -18,12 +18,23 @@ export function savingTables(engine: Engine): Table[] {
   const json: Typed = { form: "json", type: engine === "postgres" ? "jsonb" : "json" };
 
   return [
-    table("sys_record", ["id"], [["leads_to", "id"]], {
-      ...{ id, collection: name, state: short },
-      turn: { ...whole, default: 0 }, // rises whenever somebody asks for this record, as for a room
-      leads_to: optional(id),
-      marks: optional(json),
-    }),
+    table(
+      "sys_record",
+      ["id"],
+      [
+        ["leads_to", "id"],
+        ["ended_at", "id"],
+      ],
+      {
+        ...{ id, collection: name, state: short },
+        turn: { ...whole, default: 0 }, // rises whenever somebody asks for this record, as for a room
+        leads_to: optional(id),
+        marks: optional(json),
+        // Of a deleted one, when it was deleted. Its row goes once nothing of its history is left, and not
+        // before. By the index, a night finds these rows without reading those of all records.
+        ended_at: optional(at),
+      },
+    ),
     // What each record takes, such as a booking its room, and from when to when. An empty start or end: it has none.
     // `counts_with` is `thing`, or the field of the thing that says how many there are, such as chairs, or the entry that gives
     // out the `value`, such as a seat.
@@ -59,6 +70,9 @@ export function savingTables(engine: Engine): Table[] {
     byMonth("sys_change_large", ["record", "field", "digest", "month"], [], {
       ...{ record: id, field: name, digest, month: { form: "date", type: "date" }, value: json },
     }),
+    // Which month of each of these four was emptied last, and when, so that one goes in a night, however many servers run. It has
+    // four rows at most. The app only reads it: the procedure that empties a month writes here.
+    shared("sys_emptied", ["split"], [], { split: name, month: { form: "date", type: "date" }, at }),
     table("sys_made", ["record"], [["at", "record"]], {
       ...{ record: id, collection: name, at, caller: name, hash: digest, form: whole },
     }),
@@ -88,6 +102,12 @@ export function savingTables(engine: Engine): Table[] {
   ];
 }
 
+/**
+ * What the names in `sys_member_role` mean. It stands in each row of `sys_access`, so a release sees whether it knows them. In
+ * form 1, `core.owner` is the role that every app has. Before that it was called `owner`, and there was no such number.
+ */
+export const accessForm = 1;
+
 /** `members` is the table of the members. */
 export function accessTables(engine: Engine, members: string): Table[] {
   const at = moment(engine);
@@ -110,7 +130,7 @@ export function accessTables(engine: Engine, members: string): Table[] {
   });
   return [
     pointing(roles, "member_id", members),
-    table("sys_access", [], [], { version }),
+    table("sys_access", [], [], { version, form: { form: "integer", type: "smallint" } }),
     pointing(tokens, "member_id", members),
     pointing(secrets, "token_id", tokens.name),
   ];

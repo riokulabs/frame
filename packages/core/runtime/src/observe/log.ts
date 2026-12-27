@@ -5,15 +5,8 @@ import type { ShownError } from "@unpublished/contracts";
 
 export type { ShownError };
 
-import {
-  type EventName,
-  events,
-  type LogEvent,
-  type ToldEvent,
-  type ValueType,
-  type WindowValues,
-  windowEvents,
-} from "./events.ts";
+import type { AppEntry } from "./app-log.ts";
+import { type EventName, events, type LogEvent, type ToldEvent, type WindowValues, windowEvents } from "./events.ts";
 
 /** What the entry is about. A part that does not have its form, or that names nothing we know, is left out. */
 export interface About {
@@ -55,6 +48,8 @@ export interface LogOptions {
     readonly hook?: ReadonlySet<string>;
     readonly role?: ReadonlySet<string>;
     readonly field?: ReadonlySet<string>;
+    /** For values that are a `name`. */
+    readonly name?: ReadonlySet<string>;
   };
   /** For tests. Without it, standard output. */
   readonly output?: Output;
@@ -67,6 +62,8 @@ export interface Log {
   add(event: EventName, about?: About): void;
   /** For an event that is stated elsewhere. `name` is a whole name, and was checked. */
   addStated(name: string, event: LogEvent, about?: About): void;
+  /** For what the code of the app or of a plugin writes. It was checked. */
+  addOfApp(entry: AppEntry, about: Omit<About, "values" | "error">): void;
   /** `dropped` counts the entries that no `log.missing` has told of yet. */
   state(): { readonly isClosed: boolean; readonly dropped: number };
   /** Waits until everything is written, but 1 second at most. Then the process may end. */
@@ -76,7 +73,11 @@ export interface Log {
 /** The events of an app in development, for its window. */
 export interface WindowLog extends Log {
   /** For what no log may have. */
-  tell<Name extends keyof WindowValues>(event: Name, values: WindowValues[Name], about?: Omit<About, "values">): void;
+  tell<Name extends keyof WindowValues>(
+    event: Name,
+    values: Partial<WindowValues[Name]>,
+    about?: Omit<About, "values">,
+  ): void;
 }
 
 const mostWaiting = 8_000_000; // Bytes.
@@ -108,6 +109,11 @@ function makeBoth({ release, names, output = process.stdout, now = Date.now }: L
         ? addStated(event, events[event], about)
         : addStated("log.unknown_event", events["log.unknown_event"], about),
     addStated,
+    addOfApp(entry, about) {
+      if (!state().isClosed) {
+        write(lineOf("app.log", { level: entry.level }, about, entry));
+      }
+    },
     tell: (event, values, about) => addStated(event, windowEvents[event], { ...about, values }),
     state,
     end,
@@ -115,8 +121,8 @@ function makeBoth({ release, names, output = process.stdout, now = Date.now }: L
 }
 
 function lineMaker({ release, names, now }: Required<Omit<LogOptions, "output">>) {
-  return (name: string, { level, values: types }: ToldEvent, about: About): string => {
-    const { values, leftOut } = checked(types, about.values);
+  return (name: string, { level, values: types }: ToldEvent, about: About, ofApp?: AppEntry): string => {
+    const { values, leftOut } = checked(types, about.values, names.name);
     const entry = {
       time: new Date(now()).toISOString(),
       ...{ level, event: name, release },
@@ -132,9 +138,12 @@ function lineMaker({ release, names, now }: Required<Omit<LogOptions, "output">>
       plugin: known(about.plugin, names.plugin),
       route: known(about.route, names.route ?? new Set()),
       role: known(about.role, names.role ?? new Set()),
-      error: about.error,
-      values: Object.keys(values).length === 0 ? undefined : values,
-      leftOut: leftOut === 0 ? undefined : leftOut,
+      error: ofApp?.error ?? about.error,
+      text: ofApp?.text,
+      at: ofApp?.at,
+      values: ofApp?.values ?? (Object.keys(values).length === 0 ? undefined : values),
+      shown: ofApp?.shown,
+      leftOut: ofApp?.leftOut ?? (leftOut === 0 ? undefined : leftOut),
     };
     // Shown as in RFC 8 rule 39, so a terminal cannot be made to show something else.
     const shown = (unit: string) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`;
@@ -209,7 +218,11 @@ const isEnd = (error: Error): boolean => "code" in error && ["EPIPE", "ECONNRESE
 
 const number = /^[0-9a-f]{32}$/;
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const caller = /^(member|agent|token|service):[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$|^system$/;
+const caller = /^(member|agent|token|service|user):[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$|^(?:system|nobody)$/;
+
+const version = /^[A-Za-z0-9.+-]{1,64}$/;
+const serverCode = /^[A-Z0-9_]{1,64}$/;
+type TypeOfValue = NonNullable<ToldEvent["values"]>[string];
 
 const fitting = (text: string | undefined, form: RegExp) =>
   typeof text === "string" && form.test(text) ? text : undefined;
@@ -223,14 +236,14 @@ function knownCounts(given: Readonly<Record<string, number>> = {}, all: Readonly
 }
 
 /** Takes only what is stated and fits its type, and counts the rest. None of the code in `given` runs. */
-function checked(types: ToldEvent["values"] = {}, given: unknown = {}) {
+function checked(types: ToldEvent["values"] = {}, given: unknown = {}, names: ReadonlySet<string> = new Set()) {
   if (typeof given !== "object" || given === null || isProxy(given)) {
     return { values: {}, leftOut: 1 };
   }
   const properties = Object.entries(Object.getOwnPropertyDescriptors(given));
   const isAbsent = (property: PropertyDescriptor) => "value" in property && property.value === undefined;
   const fits = properties.filter(
-    ([name, { value }]) => Object.hasOwn(types, name) && value !== undefined && fitsType(value, types[name]),
+    ([name, { value }]) => Object.hasOwn(types, name) && value !== undefined && fitsType(value, types[name], names),
   );
   return {
     values: Object.fromEntries(fits.map(([name, { value }]) => [name, value])),
@@ -238,7 +251,7 @@ function checked(types: ToldEvent["values"] = {}, given: unknown = {}) {
   };
 }
 
-function fitsType(value: unknown, type: ValueType | "text" | undefined): boolean {
+function fitsType(value: unknown, type: TypeOfValue | undefined, names: ReadonlySet<string>): boolean {
   switch (type) {
     case "integer":
       return Number.isSafeInteger(value);
@@ -248,8 +261,16 @@ function fitsType(value: unknown, type: ValueType | "text" | undefined): boolean
       return typeof value === "boolean";
     case "id":
       return typeof value === "string" && uuid.test(value);
+    case "version":
+      return typeof value === "string" && version.test(value);
+    case "server_code":
+      return typeof value === "string" && serverCode.test(value);
+    case "name":
+      return typeof value === "string" && names.has(value);
     case "text":
       return typeof value === "string";
+    case "texts":
+      return Array.isArray(value) && value.every((one) => typeof one === "string");
     default:
       return typeof value === "string" && type !== undefined && type.includes(value);
   }

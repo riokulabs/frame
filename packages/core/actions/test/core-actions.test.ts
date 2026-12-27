@@ -200,7 +200,7 @@ test("RFC 23 rule 49: an app starts with them, and without their parts nobody ca
   const withParts = all.filter((name) => name !== "core.member.update");
   const app = appOf({ rights: withParts.filter((name) => name !== "core.token.replace") });
   const unknown = { ok: false, code: "action.unknown", message: "There is no such action." };
-  const input = { member: "0197f0c2-0000-7000-8000-0000000000a1", role: "owner" };
+  const input = { member: "0197f0c2-0000-7000-8000-0000000000a1", role: "core.owner" };
   for (const name of withParts) {
     for (const asker of [ana, tom]) {
       assert.deepEqual(await app.run(name, input, { asker }), unknown);

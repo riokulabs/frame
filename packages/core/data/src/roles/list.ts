@@ -2,7 +2,7 @@
 import type { Access, Asker, Principal } from "@unpublished/access";
 import type { Session } from "@unpublished/database";
 import { checkValue } from "@unpublished/schema";
-import { DataError, notFound } from "../error.ts";
+import { notFound, RaisedDataError } from "../error.ts";
 import { sessionOf } from "../run/run.ts";
 import type { At } from "../save/save.ts";
 
@@ -35,7 +35,7 @@ export const listRolesWith =
     const { sides, never } = access.ruleOf(readers, "core.role.list");
     const maySeeAll = sides.length > 0 && !never;
     if (member === undefined && !maySeeAll) {
-      throw new DataError("access.denied", "You may not see the roles of every member.");
+      throw new RaisedDataError("access.denied", "You may not see the roles of every member.");
     }
     // For another member it asks nothing, so nobody learns whether there is one.
     const isOpen = maySeeAll || (readers.length > 0 && member === ownOf(asker));
@@ -64,7 +64,10 @@ function readMark(mark: string): Begin {
   const role = rest.join(":");
   // PostgreSQL has no text with this character, and would end the transaction.
   if (role === "" || role.includes("\0") || !isId(member)) {
-    throw new DataError("data.page_mark_invalid", "This mark is not good for this list. Begin with the first page.");
+    throw new RaisedDataError(
+      "data.page_mark_invalid",
+      "This mark is not good for this list. Begin with the first page.",
+    );
   }
   return { member, role };
 }

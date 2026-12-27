@@ -1,6 +1,6 @@
 // Writes a new member of a workspace, together with their roles (RFC 35 rule 32, RFC 38 rules 1 and 4, RFC 50 rule 5).
 import { fold } from "@unpublished/conditions";
-import { foldTableName, member as table } from "../tables/tables.ts";
+import { accessForm, foldTableName, member as table } from "../tables/tables.ts";
 import { DatabaseError, type Session, stored, tryAgain } from "../transaction/transaction.ts";
 
 export interface NewMember {
@@ -72,7 +72,7 @@ export async function raiseAccess(session: Session): Promise<void> {
   if ((await session.run(raise)) > 0) {
     return;
   }
-  const first = build.insertInto("sys_access").values({ workspace_id: workspaceId, version: 1 });
+  const first = build.insertInto("sys_access").values({ workspace_id: workspaceId, version: 1, form: accessForm });
   await session.run(first).catch((error: unknown) => {
     // Another one was the first at the same moment. Then its row is there for the next try.
     throw error instanceof DatabaseError && error.code === "database.unique" ? tryAgain() : error;

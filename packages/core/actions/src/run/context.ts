@@ -20,7 +20,7 @@ import {
   Undeclared,
   type UseService,
 } from "@unpublished/contracts";
-import { DataError, isWrongQuestion, noteCall } from "@unpublished/data";
+import { DataError, isWrongQuestion, noteCall, RaisedDataError } from "@unpublished/data";
 import { isOfCore } from "../core-actions.ts";
 import { type ActionFailure, failureOfData, failureOfDatabase } from "./answer.ts";
 import { byName, writtenAs } from "./by-name.ts";
@@ -94,6 +94,7 @@ export function contextFor(around: Around): Context {
     },
     newId: () => open(newId),
     data: records,
+    log: services.log,
     use: (asked: unknown) => open(() => usedBy(asked, useService)),
     run: (name, input) =>
       watch.call("ctx.run", async () => {
@@ -164,6 +165,7 @@ export function readingContextFor({ id, rounds, read, collections, services, set
       return watch.now(() => settings);
     },
     data: records,
+    log: services.log,
     use: (asked: unknown) => watch.now(() => usedBy(asked, useService)),
     run: () => watch.call("ctx.run", async () => refuse("ctx.run")),
     emit: () =>
@@ -274,7 +276,7 @@ function firstOf(error: unknown, action: CatalogAction): ContextError {
   return error instanceof DataError ? { error: copyOf(error), ...toldOf(error, action) } : { error };
 }
 const copyOf = ({ code, message, fields, current, stack }: DataError) =>
-  Object.assign(new DataError(code, message, [...fields], structuredClone(current)), { stack });
+  Object.assign(new RaisedDataError(code, message, [...fields], structuredClone(current)), { stack });
 
 /** A wrong value is the caller's only where no code stands in between (rule 34). */
 const toldOf = (error: DataError, action: CatalogAction): Pick<ContextError, "failure"> =>
