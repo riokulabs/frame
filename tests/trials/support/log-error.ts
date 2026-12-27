@@ -3,7 +3,7 @@
 interface LogEntry {
   readonly level?: string;
   readonly event?: string;
-  readonly error?: { readonly code?: unknown } | undefined;
+  readonly error?: { readonly code?: unknown; readonly at?: unknown } | undefined;
 }
 
 /** Each server says at its start that every member can call two routes of the example, which is meant so. */
