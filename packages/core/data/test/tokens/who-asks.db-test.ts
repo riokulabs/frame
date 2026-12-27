@@ -8,7 +8,7 @@ import { roleStore } from "../../src/roles/roles.ts";
 import { makeRecordStore } from "../../src/run/run.ts";
 import { secretCounts } from "../../src/save/save.ts";
 import { type MadeSecret, secretOf } from "../../src/tokens/secret.ts";
-import { makeTokenStore, type TokenStore } from "../../src/tokens/tokens.ts";
+import { makeTokenStore, type TokenAnswer, type TokenStore } from "../../src/tokens/tokens.ts";
 import { accessFor, acme, birch, idOf, model } from "../find/support/desk.ts";
 import { databaseFor, engine } from "../support/database.ts";
 import { breakable } from "../support/line.ts";
@@ -29,14 +29,15 @@ const known = (one: string, member: string, scope: "everything" | "read" = "ever
 /** Which of the secrets it was is tested where tokens are made. */
 const withoutSecret =
   (whoAsks: TokenStore["whoAsks"]): ((text: string) => Promise<unknown>) =>
-  async (text) => {
-    const answer = await whoAsks(text);
-    if ("code" in answer || answer.asker.kind !== "token") {
-      return answer;
-    }
-    const { secret: _, ...asker } = answer.asker;
-    return { ...answer, asker };
-  };
+  async (text) =>
+    secretLeftOut(await whoAsks(text));
+function secretLeftOut(answer: TokenAnswer) {
+  if ("code" in answer || answer.asker.kind !== "token") {
+    return answer;
+  }
+  const { secret: _, ...asker } = answer.asker;
+  return { ...answer, asker };
+}
 
 const setState = ({ build, run, workspaceId }: Session, state: string) =>
   run(build.updateTable("sys_member").set({ state }).where("workspace_id", "=", workspaceId).where("id", "=", ana));
@@ -47,9 +48,11 @@ async function open(t: TestContext, ...tokens: readonly Given[]) {
     await database.transaction(acme, (session) => addToken(session, given));
   }
   const places = makeRecordStore(database, { model, tables, access: accessFor({}), catalog: [] });
+  const store = makeTokenStore(database, fixedKeys(key));
   return {
     ...{ database, options },
-    whoAsks: withoutSecret(makeTokenStore(database, fixedKeys(key)).whoAsks),
+    whoAsks: withoutSecret(store.whoAsks),
+    askEach: async (texts: readonly string[]) => (await store.whoAskEach(texts)).map(secretLeftOut),
     principals: (asker: Asker) => places.at(acme, (at) => roleStore.principalsOf(at, asker)),
   };
 }
@@ -59,7 +62,7 @@ const required = { code: "auth.required" };
 
 test(`${engine}: RFC 39 rules 6 and 10: each step has its answer, and the first that fails counts`, async (t) => {
   const [ended, oneOld, unknown] = [secretFor(2), secretFor(3), secretFor(9)];
-  const { whoAsks, options } = await open(
+  const { whoAsks, askEach, options } = await open(
     t,
     { secrets: [{ made: shop }, { made: ended, endsAt: past }, { made: oneOld, endsAt: future }] },
     { member: ben, id: benToken, scope: "read", secrets: [{ made: secretFor(4) }] },
@@ -88,6 +91,17 @@ test(`${engine}: RFC 39 rules 6 and 10: each step has its answer, and the first 
   for (const [index, [text, answer]] of table.entries()) {
     assert.deepEqual(await whoAsks(text), answer, `line ${index}`);
   }
+  // All of them at once, between others: each has its own answer, whatever its neighbour hears.
+  const around = [
+    ...table,
+    ["no token", required],
+    ...table.toReversed(),
+    [secretFor(1, birch).text, required],
+  ] as const;
+  assert.deepEqual(
+    await askEach(around.map(([text]) => text)),
+    around.map(([, answer]) => answer),
+  );
 
   // (S) Once the database is away, nobody can say more than that. What was found before counts no more.
   const line = await breakable(t, options);

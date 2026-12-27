@@ -1,10 +1,11 @@
 // What the rest of this package may use from here (RFC 27).
 
 export { columnsOf } from "./columns.ts";
-export { amongThese, findingIn, hidden, type InCode, oneWith, withHidden } from "./in-code.ts";
+export { amongThese, askedIn, findingIn, hidden, type InCode, oneWith, withHidden } from "./in-code.ts";
 export { type Asking, type BearersIn, type Finder, makeFinder, readableBy } from "./make-finder.ts";
 export { type LastRecord, type MarkFor, type MarkKey, readMark, writeMark } from "./mark.ts";
 export { namesIn, sortPart } from "./names.ts";
+export { noted } from "./noted.ts";
 export { pageOf, stateOf, valueFrom } from "./page.ts";
 export { type Included, type QuestionRead, type ReadQuestion, readQuestion } from "./read-question.ts";
 export { type FieldUse, type Readers, type Unreadable, unreadableIn, unreadableOf } from "./readable.ts";

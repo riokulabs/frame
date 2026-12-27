@@ -108,7 +108,10 @@ In NestJS this is `@Sse()` with an `Observable`. The developer emits an event wh
 ### Limits
 
 38. The places for streams are those of RFC 64 rule 20, with its rules 18 and 19: ten times as many as for requests, and at most half of them for one company while another one is there. If there is none, the answer is `system.busy` or `limit.exceeded`, as those rules say. There is no limit for a session.
-39. For the streams of a company, a server does one thing at a time: a look at a listener (rule 27) or a question (rule 20). Each stands in the line of the company behind its requests, as its jobs do (RFC 64 rule 22), in every database that it asks. So these streams have one connection of a server at most, and never one of each database at once. What is asked for several listeners may go in one statement, if each hears what they would hear alone.
+39. For the streams of a company, a server does one thing at a time: a look at a listener (rule 27) or a question (rule 20). Each stands in the line of the company behind its requests, as its jobs do (RFC 64 rule 22), in every database that it asks. So these streams have one connection of a server at most, and never one of each database at once. What is asked for several listeners goes together, and each hears what they would hear alone:
+    - Listeners share the question of rule 20 if they ask for the same collection with the same `where` and its values, about the same changes, at the same moment, and have the same roles, side by side (RFC 22 rules 52 to 54). Whoever has a rule that names the member is asked about alone.
+    - The checks of rule 27 ask for up to 200 listeners in one statement: the sign-ins, the tokens, the members with their roles. The records that a request named are looked up in groups too, by the same rule. Each check is the one that a request takes, with a list in place of one.
+    - A shared answer counts for one look and is then gone. What rule 33 remembers belongs to each stream alone.
 40. If this is slower than the changes, messages come later, and one message stands for several changes.
 41. While a browser has not taken the last message, nothing is asked for its stream. What changed meanwhile is asked for afterwards, and after 60 seconds the stream ends. How much changed has no part in this: it would tell of hidden records.
 
@@ -191,3 +194,4 @@ Several collections in one stream, open routes, REST, a client for the browser, 
 ## Changes
 
 - 2026-12-26, rules 14, 15, 17 and 18, and the files: the question of a look stands in `database`, because a session of `data` belongs to one company. It asks for fewer companies at once when much was saved: 99,000 rows of 100 companies took 4.6 seconds on MariaDB, and take 1.4 with 10 at a time.
+- 2026-12-26, rule 39: how listeners share a question, and how they are checked together. One by one, a change for 1,000 listeners took 6 seconds on PostgreSQL and 8.5 on MariaDB.
