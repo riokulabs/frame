@@ -17,11 +17,5 @@ export function changedSince(root: string, base: string): readonly string[] | un
  * Nothing but this can never make a test on a database, in a container or inside another server fail. The guides are left
  * out: tests follow them and run their code. So are the pages beside the packages and examples, which are copied and packed.
  */
-const isText = (file: string): boolean =>
-  (file.startsWith("docs/") && !file.startsWith("docs/guides/")) || /^(?:\.github\/)?[^/]+\.md$/u.test(file);
-
-/** Whether only text differs since `base`. No, if nobody knows what changed, and without `base`, as on your own computer. */
-export function isOnlyText(root: string, base = process.env["COMPARED_WITH"]): boolean {
-  const changed = base === undefined ? undefined : changedSince(root, base);
-  return changed !== undefined && changed.length > 0 && changed.every(isText);
-}
+export const isText = (file: string): boolean =>
+  /^docs\/(?!guides\/).*\.(?:md|svg|png)$/u.test(file) || /^(?:\.github\/)?[^/]+\.md$/u.test(file);

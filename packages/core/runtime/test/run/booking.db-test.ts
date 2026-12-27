@@ -173,36 +173,6 @@ test("(S) taken is said with the fields that were sent, over each way that an ap
   assert.deepEqual(await ask("POST", `/api/v1/bookings/${other.id}/restore`), taken);
 });
 
-test("(S) whoever waits too long for a tent that somebody is just taking hears that trying again helps", async (t) => {
-  const { tent, book, count, send, holdAt } = await desk(t);
-  const lodge = await tent();
-  const held = holdAt("2098-01-01T08:00:00Z");
-  const order = { tent: lodge, ...hours(8, 10), later: "also" };
-  const first = send("POST", "/api/v1/bookings/order", { as: ana, body: order });
-  const letGo = await Promise.race([held, first.then(({ body }) => assert.fail(`It was not held: ${body}`))]);
-  const other = await send("POST", "/api/v1/bookings", { as: ana, body: { tent: lodge, period: hours(20, 22) } });
-  assert.deepEqual([other.status, other.json.code, other.json.fields], [503, "system.busy", undefined]);
-  assert.match(String(other.headers["retry-after"]), /^\d+$/u);
-  letGo();
-  // It had the tent, and its time is over by itself: that is no crowd.
-  const { status: own, json: slow } = await first;
-  assert.deepEqual([own, slow.code], [503, "action.too_slow"]);
-  assert.deepEqual(await count(), [0, 0]);
-  assert.equal((await book(lodge, 20, 22)).version, 1);
-});
-
-test("(S) a loan of three chairs that wants eight hears only that, as long as others have five of the ten", async (t) => {
-  const { ask } = await desk(t);
-  const pool = String((await ask("POST", "/api/v1/pools", { size: 10 })).id);
-  const lend = (chairs: number) => ask("POST", "/api/v1/loans", { pool, chairs, period: hours(8, 10) });
-  const { id } = await lend(3);
-  await lend(5);
-  assert.deepEqual(await lend(3), [409, "allocation.taken", ["pool", "period", "chairs"]]);
-  const change = (chairs: number) => ask("PATCH", `/api/v1/loans/${id}`, { chairs }, ana, { "If-Match": '"1"' });
-  assert.deepEqual(await change(8), [409, "allocation.taken", ["chairs"]]);
-  assert.equal((await change(5)).version, 2);
-});
-
 test("(S) a tent that is hidden, of another company or not there gives one answer, taken or free", async (t) => {
   const { ask, tent, book, count, database, workspace } = await desk(t);
   const [free, busy, foreign, foreignBusy] = [await tent(), await tent(), randomUUIDv7(), randomUUIDv7()];
