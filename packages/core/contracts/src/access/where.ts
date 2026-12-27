@@ -119,9 +119,20 @@ function use(about: About, given: unknown): object | null {
   return null;
 }
 
+const steps = new WeakSet<object>();
+/**
+ * Whether this part of a condition comes from a path, such as `record.customer.region`, and not from a word such as `some`. A
+ * path that could lead to several records would mean "one of them", and nobody has written that.
+ */
+export const isPathStep = (written: object): boolean => steps.has(written);
+
 /** Puts `inner`, which is about the last record of the path, behind the relations that lead there. */
 const reach = (relations: Place["path"], inner: object): object =>
-  relations.reduceRight<object>((some, relation) => Object.freeze({ relation, some: Object.freeze(some) }), inner);
+  relations.reduceRight<object>((some, relation) => {
+    const step = Object.freeze({ relation, some: Object.freeze(some) });
+    steps.add(step);
+    return step;
+  }, inner);
 
 const comparisons: Readonly<Record<Exclude<keyof Words, "isReadable">, readonly [op: string, isOpposite: boolean]>> = {
   eq: ["eq", false],

@@ -14,6 +14,7 @@ export {
   field,
   type Grant,
   type GrantRule,
+  isPathStep,
   type MemberValue,
   type Related,
   type Restriction,

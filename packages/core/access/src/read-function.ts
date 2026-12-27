@@ -1,6 +1,14 @@
 // Reads a condition that is written as a function (RFC 22 rules 10 and 15).
 import type { Checked } from "@unpublished/conditions";
-import { type Ref, type RuleFunction, type RuleRead, readRule, safeText, safeValue } from "@unpublished/contracts";
+import {
+  isPathStep,
+  type Ref,
+  type RuleFunction,
+  type RuleRead,
+  readRule,
+  safeText,
+  safeValue,
+} from "@unpublished/contracts";
 import {
   type Collection,
   type CoreCollection,
@@ -110,6 +118,15 @@ function checkCondition(
   place: string,
   { model, collection, attributes: given, report }: About & { readonly collection: Ref },
 ): ReadCondition | undefined {
+  const wide = widePaths(model, collectionIn(model, collection), asked);
+  if (wide.length > 0) {
+    for (const { at, relation } of wide) {
+      const several = `several records can stand behind ${safeValue(relation)}, so a path cannot go on from there.`;
+      const fix = `say which of them you mean: \`related(record, ${safeValue(relation)})\` with \`some\`, \`every\` or \`none\`.`;
+      report(at === "" ? place : `${place}.${at}`, `In a condition, ${several}`, fix);
+    }
+    return undefined;
+  }
   const written = withCurrencies(asked, model, collectionIn(model, collection));
   const attributes: Attributes = given ?? new Map();
   const known = Object.fromEntries(
@@ -214,6 +231,27 @@ const collectionIn = ({ collections, core }: Model, { owner, id }: Ref): AnyColl
 
 const fieldsOf = (collection: AnyCollection | undefined): ReadonlyMap<unknown, Field> =>
   new Map(collection !== undefined && "fields" in collection ? collection.fields.map((one) => [one.name, one]) : []);
+
+interface WidePath {
+  readonly at: string;
+  readonly relation: string;
+}
+/** Each relation in a path that can lead to more than one record, wherever it stands. */
+function widePaths(model: Model, collection: AnyCollection | undefined, written: unknown, at = ""): WidePath[] {
+  if (typeof written !== "object" || written === null) {
+    return [];
+  }
+  const name = "relation" in written ? written.relation : undefined;
+  const relation = collection && relationsOf(model, collection).find((one) => one.name === name);
+  const about = name === undefined ? collection : relation && collectionIn(model, relation.collection);
+  const isWide = relation?.isSingle === false && isPathStep(written);
+  return [
+    ...(isWide ? [{ at, relation: relation.name }] : []),
+    ...Object.entries(written).flatMap(([key, inside]) =>
+      widePaths(model, about, inside, Array.isArray(written) ? `${at}[${key}]` : `${at}${at === "" ? "" : "."}${key}`),
+    ),
+  ];
+}
 
 /** Where a relation leads, that of the record or one of others that points to it. A wrong name leads nowhere. */
 function relatedIn(model: Model, from: AnyCollection | undefined, name: unknown): AnyCollection | undefined {
