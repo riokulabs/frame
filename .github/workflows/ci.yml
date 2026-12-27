@@ -103,8 +103,9 @@ jobs:
           ONLY_AFFECTED: ${{ github.event_name == 'pull_request' }}
         run: node --run test:servers
 
-  # Outside "check" for the same reason as the containers. The first cases of each part run on the same two servers as its
-  # tests. A part that fails does not stop the others. For "check" below, all of them are one result.
+  # Outside "check" for the same reason as the containers. The first part begins with the cases that prove that a failure is
+  # noticed, on the same two servers as its tests. A part that fails does not stop the others. For "check" below, all of them
+  # are one result.
   databases:
     strategy:
       fail-fast: false
