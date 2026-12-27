@@ -47,20 +47,20 @@ After `remove`, the address answers 405, or 404 if it has no other method left.
 
 **The change behind it is still possible.** `data.invoice.delete` works in your code, and so does the action in a job. `check` names these other ways. If nobody should do it at all, take the right out of the roles, or write a hook that refuses.
 
-## An address in between
+## An address of your own beside them
 
-`/api/v1/invoices/unpaid` can be yours without `replace`, with a plain `route`. A fixed word wins over `:id`.
+Everything below `/api/v1` belongs to the plugin. A plain `route("GET /api/v1/invoices/unpaid", …)` stops the start with `route.taken`, because nobody would reach it. Take an address outside, such as `/invoices/unpaid`.
 
 ## Errors
 
 At the start:
 
-| `code`             | When                                                                                     |
-| ------------------ | ---------------------------------------------------------------------------------------- |
-| `route.unknown`    | There is no such address. It names the closest                                           |
-| `route.taken`      | Two files `replace` or `remove` the same one. Or it is a route of your own: change that  |
-| `route.invalid`    | `extend` at an address that changes something, or another mistake in it                  |
-| `route.other_ways` | A warning: the address is closed, and the action can still run in the ways that it names |
+| `code`             | When                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `route.unknown`    | There is no such address. It names the closest                                                               |
+| `route.taken`      | Two files `replace` or `remove` the same address, or a plain `route` stands below `/api/v1`                  |
+| `route.invalid`    | `extend` at an address that changes something, or one of the three at a route of your own: change that route |
+| `route.other_ways` | A warning: the address is closed, and the action can still run in the ways that it names                     |
 
 ## Related
 

@@ -23,11 +23,11 @@ You write a number, `per`, and `minute`, `hour` or `day`.
 
 ## Who counts
 
-| Who calls                     | Counts                                                                                                                    |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| A member                      | By themselves, on all their devices together                                                                              |
-| A token                       | By itself, and not with its member                                                                                        |
-| Somebody who is not signed in | By their network address. Behind a proxy, the app has to know the [proxy](../not-there-yet.md#you-cannot-go-live-with-it) |
+| Who calls                     | Counts                                                                                                      |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| A member                      | By themselves, on all their devices together                                                                |
+| A token                       | By itself, and not with its member                                                                          |
+| Somebody who is not signed in | By their network address. Behind a proxy, the app has to know the [proxy](../online/proxy.md#who-is-asking) |
 
 An open route has `"60 per minute"` if you say nothing. All others have none.
 

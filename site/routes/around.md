@@ -81,6 +81,8 @@ export const closed = around("POST /invoices/*", async ({ now }, next) => {
 
 It cannot change what was sent, and it cannot hand anything on to the route. For that, there is [`load`](./load.md).
 
+**Never put `roles` around an open or a signed route.** Nobody is signed in there, so everybody gets 401: also a member with the role, and also Stripe. The start does not warn you. Keep such routes at an address of their own, such as `/webhooks/`, outside of the rule.
+
 ## In which order
 
 From the outside in: the files by their name, and in a file from top to bottom. The answer goes back the other way. In one rule, `roles` come first, then `limit`, then your code.
@@ -111,7 +113,7 @@ All of these stop the start, but the last:
 | ---------------------- | --------------------------------------------------------------------------------------------------- |
 | `around.fits_nothing`  | There is no route at this address. It names the closest. Without `roles`, it is a warning           |
 | `around.not_covered`   | The rule would not hold for an address that it seems to hold for, such as `/api/v1`                 |
-| `around.invalid`       | Something in the rule is wrong, such as `roles` around an open route                                |
+| `around.invalid`       | Something in the rule is wrong, such as a `limit` that cannot be read                               |
 | `around.cache_ignored` | In the log of development: a rule set `Cache-Control` for a route with a sign-in. It does not count |
 
 ## Coming from NestJS
