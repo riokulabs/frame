@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   allow,
+  defineRestriction,
   defineRole,
   field,
   type RuleCondition,
@@ -10,7 +11,8 @@ import {
   readRule,
   related,
 } from "@unpublished/contracts";
-import { ana, check, problemsOf } from "./support/desk.ts";
+import type { Field } from "@unpublished/schema";
+import { ana, check, link, modelWith, problemsOf, ticketFields } from "./support/desk.ts";
 
 type Given = { readonly record: RuleRecord; readonly principal: Record<string, unknown> };
 
@@ -262,5 +264,39 @@ test("RFC 22 rules 6 and 10: a grant keeps its conditions, before and after", ()
   for (const [grant, part] of cases) {
     const outcome = check({ "a.ts agent": defineRole("agent", { grants: [allow(...grant)] }) });
     assert.deepEqual(outcome.ok && outcome.access.ruleOf([ana("agent")], grant[0]).sides, [{ parts: [part] }]);
+  }
+});
+
+test("(S) a path never goes over a relation to several records, where it would quietly mean one of them", () => {
+  const model = modelWith([...ticketFields, { ...link("teams", "team"), many: true } as Field]);
+  const cases: [(given: Given) => unknown, at: string, relation: string][] = [
+    [({ record }) => record["task.ticket"].state.ne("open"), "", "task.ticket"],
+    [
+      ({ record }) => is(record, "title").and(record.team["ticket.team"].title.eq("x").not()),
+      ".and[1].not.some",
+      "ticket.team",
+    ],
+    [({ record }) => record.teams.name.ne("blue"), "", "teams"],
+    [
+      ({ record }) =>
+        record.teams.every((one: RuleRecord) =>
+          related(one, "ticket.team").none((ticket) => ticket.teams.name.eq("a")),
+        ),
+      ".every.none",
+      "teams",
+    ],
+  ];
+  for (const [asked, at, relation] of cases) {
+    for (const [name, value, place] of [
+      ["agent", defineRole("agent", { grants: [allow("ticket.read", { where: asked } as never)] }), "grants[0].where"],
+      ["kept", defineRestriction("ticket.update", { must: asked, message: "No." } as never), "must"],
+    ] as const) {
+      const problems = problemsOf(check({ [`a.ts ${name}`]: value }, { model }));
+      assert.deepEqual(
+        problems.map(({ code, where, fix }) => [code, where, fix.includes(`related(record, "${relation}")`)]),
+        [["access.invalid_rule", [`access/a.ts: ${name}: ${place}${at}`], true]],
+        String(asked),
+      );
+    }
   }
 });

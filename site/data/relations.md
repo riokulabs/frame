@@ -272,7 +272,7 @@ export const bundlesOfProduct = route("GET /products/:product/bundles", {
 | `products: empty()`, `notEmpty()`                  | There is none, or there is one                       |
 | `"bundle.products": some({ … })`                   | The same from a product: one of its bundles has them |
 
-What the caller may not see does not count, as [above](#find-by-a-related-record). The long form also has `every`.
+What the caller may not see does not count, as [above](#find-by-a-related-record). The long form also has `every`. `exists` takes only `empty()` of them, so ask with `count` or `findOne`.
 
 In a role, `related` asks about each of them. Whoever has this role changes a bundle only while the company makes all of its products itself:
 
