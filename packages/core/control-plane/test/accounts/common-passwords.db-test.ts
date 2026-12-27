@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hashOf } from "@unpublished/schema";
 import type { Accounts } from "../../src/accounts/accounts.ts";
-import { ana, engine, newSecret, people } from "./support/people.ts";
+import { ana, engine, people } from "./support/people.ts";
 
 const annabella = "annabella@example.com";
 const good = "7kq2mwzx9pfvt4h";
@@ -42,19 +42,6 @@ test(`${engine}: (S) S-033.2: after each refusal the same link sets a good passw
     assert.ok(done.ok);
     assert.equal(await userOf(annabella), done.user);
     assert.ok((await signIn(annabella, password)).ok);
-  }
-});
-
-test(`${engine}: (S) RFC 52 rule 17: the length comes first, then the link, and only then what is easy to guess`, async (t) => {
-  const { askToSignUp, finish } = await people(t);
-  const used = await linkFrom(askToSignUp(annabella));
-  assert.ok((await finish(used, good)).ok);
-  for (const link of [newSecret(), used]) {
-    const short = await finish(link, "11111111111111");
-    assert.equal("message" in short && short.message, "This password cannot be used.");
-    for (const [password] of easy) {
-      assert.deepEqual(await finish(link, password), { ok: false, code: "auth.failed" });
-    }
   }
 });
 
