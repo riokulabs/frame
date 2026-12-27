@@ -2,8 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Field, Ref } from "@unpublished/schema";
-import type { DatabaseOptions } from "../../src/connect/connect.ts";
-import type { Answers, History } from "../../src/plan/plan.ts";
+import type { Answers } from "../../src/plan/plan.ts";
 import { expand } from "../../src/run/run.ts";
 import { app, csat } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";

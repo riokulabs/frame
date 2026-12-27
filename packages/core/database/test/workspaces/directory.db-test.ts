@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { type AddressInfo, connect, createServer } from "node:net";
 import { type TestContext, test } from "node:test";
 import { type DirectoryRow, openDatabase, openDirectory } from "@unpublished/database";
 import type { DatabaseOptions, Engine } from "../../src/connect/connect.ts";

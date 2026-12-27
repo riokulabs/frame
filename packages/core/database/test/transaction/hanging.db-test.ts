@@ -42,7 +42,6 @@ const isAbout = (ms: number, expected: number) =>
 
 // These wait for real limits, so they run side by side.
 for (const engine of engines) {
-  const start = { postgres: /BEGIN/, mariadb: /START TRANSACTION/ }[engine];
   const options = { concurrency: true };
   test(`${engine}: a server that takes a statement and never answers`, options, async (t) => {
     await Promise.all([

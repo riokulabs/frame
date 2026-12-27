@@ -5,11 +5,10 @@ import type { Engine } from "../../src/connect/connect.ts";
 import { checkedStatement } from "../../src/transaction/transaction.ts";
 import { engines } from "../support/empty-database.ts";
 import { builders, treeOf } from "../support/statements.ts";
-import { acme, idOf, makeDesk } from "../support/tables.ts";
+import { acme, makeDesk } from "../support/tables.ts";
 
 const at = "2026-12-23 10:00:00.123";
 const digest = (number: number) => `sha256:${String(number).repeat(64)}`;
-const [one, two, nobody] = [idOf(1), idOf(2), idOf(9)];
 
 async function prepare(t: TestContext, engine: Engine) {
   const { ask, create, write } = await makeDesk(t, engine);

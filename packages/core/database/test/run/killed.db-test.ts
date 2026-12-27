@@ -1,19 +1,11 @@
 // RFC 19 rules 19 to 22, 30 and 61: a run that was killed goes on, and ends as one without a stop.
 import assert from "node:assert/strict";
-import { type TestContext, test } from "node:test";
-import type { DatabaseOptions } from "../../src/connect/connect.ts";
+import { test } from "node:test";
 import { expand } from "../../src/run/run.ts";
 import { engines } from "../support/empty-database.ts";
 import { historyOf, letLeaseEnd, namesOf, outcomeOf } from "../support/history.ts";
 import { mortal } from "../support/mortal.ts";
-import {
-  begun,
-  everything,
-  holding,
-  more,
-  plans,
-  until,
-} from "../support/stopped-runs.ts";
+import { begun, everything, more, plans } from "../support/stopped-runs.ts";
 import { askServer } from "../support/tables-on-server.ts";
 
 const wasCut = { code: "database.unavailable" };
@@ -60,30 +52,4 @@ for (const engine of engines) {
     );
     assert.deepEqual(await everything(database), await everything(whole));
   });
-
-  if (engine === "postgres") {
-    const indexes = `SELECT c.relname AS "table", x.relname AS name, i.indisvalid AS valid FROM pg_index i
-      JOIN pg_class x ON x.oid = i.indexrelid JOIN pg_class c ON c.oid = i.indrelid
-      WHERE x.relname LIKE 'sys_ix_ticket%'`;
-    const breakBuild = `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
-      WHERE datname = current_database() AND query LIKE 'CREATE INDEX%' AND pid <> pg_backend_pid()`;
-    /**
-     * The server drops the connection when the index is there, and not valid yet. `before` runs right before that. A run
-     * that only loses its connection connects again, and drops the index itself.
-     */
-    async function leaveInvalid(
-      t: TestContext,
-      database: DatabaseOptions,
-      build: () => Promise<unknown>,
-      before = () => {},
-    ) {
-      const letGo = await holding(t, database);
-      const building = build();
-      await until("the index is there", async () => (await askServer(database, indexes)).some(({ valid }) => !valid));
-      before();
-      await askServer(database, breakBuild);
-      await building;
-      await letGo();
-    }
-  }
 }

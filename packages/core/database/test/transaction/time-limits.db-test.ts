@@ -120,6 +120,3 @@ for (const engine of engines) {
     assert.deepEqual(await db.read(acme, ids), [1, 3]);
   });
 }
-
-for (const engine of engines) {
-}

@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { Collection, Field, IndexPart } from "@unpublished/schema";
-import { type DatabaseOptions, type Engine, openDatabase } from "../../src/connect/connect.ts";
+import type { DatabaseOptions, Engine } from "../../src/connect/connect.ts";
 import type { History } from "../../src/plan/plan.ts";
-import { expand, fits } from "../../src/run/run.ts";
+import { expand } from "../../src/run/run.ts";
 import { app, csat } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";

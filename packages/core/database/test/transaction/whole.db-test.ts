@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import type { Field } from "@unpublished/schema";
 import { type Engine, openPool } from "../../src/connect/connect.ts";
 import type { Shape } from "../../src/transaction/rows.ts";
 import type { Session } from "../../src/transaction/session.ts";
 import { callsOf } from "../../src/transaction/transaction.ts";
 import { fromOther } from "../../src/transaction/values.ts";
-import { app } from "../fixtures/helpdesk-model.ts";
 import { type Form, forms, same, storedAs, types } from "../support/edges.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 
@@ -16,7 +14,6 @@ const idOf = (n: number) => `019b0000-0000-7000-8000-0000000001${String(n).padSt
 const [one, two, three] = [idOf(1), idOf(2), idOf(3)];
 const columnOf = (form: Form) => `v_${form.toLowerCase()}`;
 const all: Shape = Object.fromEntries(forms.map((form) => [columnOf(form), form]));
-const free = { required: false, unique: false } as const;
 
 /** A table with a column of each form, as a newer release could have made it. `ask` is somebody beside the framework. */
 async function desk(t: TestContext, engine: Engine) {

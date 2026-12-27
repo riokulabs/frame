@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { type TestContext } from "node:test";
-import { setTimeout as } from "node:timers/promises";
+import { type TestContext, test } from "node:test";
 import { type Engine, openPool, type Pool } from "../../src/connect/connect.ts";
 import { makeJournal, onServer } from "../../src/run/journal.ts";
 import { type Lease, type Limits, takeLease } from "../../src/run/lease.ts";
@@ -66,21 +65,30 @@ const make = (lease: Lease, name: string) => lease.hold((query) => query(`CREATE
 
 for (const engine of engines) {
   const withRuns = (name: string, work: (prepared: Prepared, t: TestContext) => Promise<void>) =>
-    withRuns("RFC 19 rules 16 and 17: of several runs at once, one gets the lease", async ({ run, lease, endsIn }) => {
-      for (const holder of [1, 2, 3]) {
-        // The first time there is no row. Then it is one that a dead run left.
-        const tries = await Promise.allSettled([run(), run(), run(), run(), run()]);
-        const refused = tries.filter((one) => one.status === "rejected");
-        assert.equal(refused.length, 4);
-        for (const { reason } of refused) {
-          stoppedBy(isRunning)(reason);
-        }
-        const now = await lease();
-        assert.equal(now.holder, holder);
-        assert.ok(now.left > 50 && now.left <= 60, String(now.left));
-        await endsIn(0);
+    test(`${engine}: ${name}`, async (t) => {
+      const prepared = await prepare(t, engine);
+      try {
+        await work(prepared, t);
+      } finally {
+        await prepared.close();
       }
     });
+
+  withRuns("RFC 19 rules 16 and 17: of several runs at once, one gets the lease", async ({ run, lease, endsIn }) => {
+    for (const holder of [1, 2, 3]) {
+      // The first time there is no row. Then it is one that a dead run left.
+      const tries = await Promise.allSettled([run(), run(), run(), run(), run()]);
+      const refused = tries.filter((one) => one.status === "rejected");
+      assert.equal(refused.length, 4);
+      for (const { reason } of refused) {
+        stoppedBy(isRunning)(reason);
+      }
+      const now = await lease();
+      assert.equal(now.holder, holder);
+      assert.ok(now.left > 50 && now.left <= 60, String(now.left));
+      await endsIn(0);
+    }
+  });
 
   withRuns("RFC 19 rule 18: a run whose lease was taken changes nothing more", async ({ run, ask, endsIn, tables }) => {
     const one = await run();

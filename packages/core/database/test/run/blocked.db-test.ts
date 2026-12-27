@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { DatabaseOptions } from "../../src/connect/connect.ts";
-import { type Waits } from "../../src/run/carry-out.ts";
+import type { Waits } from "../../src/run/carry-out.ts";
 import { expand, expandWithin } from "../../src/run/run.ts";
 import { engines } from "../support/empty-database.ts";
 import { historyOf, namesOf, outcomeOf } from "../support/history.ts";

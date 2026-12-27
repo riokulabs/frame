@@ -6,7 +6,6 @@ import { acme, birch, idOf, makeDesk } from "../support/tables.ts";
 
 /** So many characters, each with the 4 bytes that one has at most. An index has to have room for them too. */
 const long = (characters: number) => "🎫".repeat(characters);
-const whole = Number.MAX_SAFE_INTEGER;
 const at = "2026-12-23 10:00:00.123";
 const json = { "é 'it' \\ \" 🎫": [null, true, 0.1, "\u001f\n", { deep: [[]] }], "": "" };
 const [one, two, three] = [idOf(1), idOf(2), idOf(3)];

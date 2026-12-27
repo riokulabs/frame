@@ -14,8 +14,6 @@ const [a, b, c] = [idOf(701), idOf(702), idOf(703)];
 const start = "00000000-0000-0000-0000-000000000000";
 const says = { "invoice.find": "day at 08:00" };
 const [one, two, three] = [planOf("p1", says), planOf("p2", says), planOf("p3", says)];
-/** In milliseconds: this process was there all the time, or has just come. */
-const [steady, fresh] = [60_000, 59_000];
 
 for (const engine of engines) {
   test(`${engine}: a new plan begins with the next time, the same words keep theirs, and other words give no date a second run`, async (t) => {

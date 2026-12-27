@@ -11,7 +11,7 @@ import { historyOf } from "../support/history.ts";
 import { idOf } from "../support/tables.ts";
 import { askServer } from "../support/tables-on-server.ts";
 
-const [acme, one, two] = ["a", "1", "2"].map((last) => `019b0000-0000-7000-8000-00000000000${last}`);
+const acme = "019b0000-0000-7000-8000-00000000000a";
 const utc = (date: Date) => date.toISOString().slice(0, 10);
 /** The first day of a month, so many months from now. */
 const month = (from: number) => {
@@ -50,7 +50,6 @@ async function madeDatabase(t: TestContext, engine: Engine): Promise<DatabaseOpt
 
 for (const engine of engines) {
   const zoned = (at: string) => (engine === "postgres" ? `${at}+00` : at);
-  const zone = engine === "postgres" ? "SET TIME ZONE 'Asia/Tokyo'" : "SET time_zone = '+09:00'";
 
   test(`${engine}: rows in the part for later move into their month when it is made, none twice and none lost`, async (t) => {
     const database = await madeDatabase(t, engine);

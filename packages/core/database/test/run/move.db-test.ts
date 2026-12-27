@@ -1,10 +1,7 @@
 // An app with one company gets many: the list, the keys for tokens and the accounts move to the control database.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { setTimeout as pause } from "node:timers/promises";
-import type { Database } from "../../src/connect/connect.ts";
-import type { History } from "../../src/plan/plan.ts";
-import { announce, contractWithin, expandWithin, listFits } from "../../src/run/run.ts";
+import { contractWithin, expandWithin, listFits } from "../../src/run/run.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { letLeaseEnd } from "../support/history.ts";
 import { accountsOf, appWithOne, at, codeOf, homeOf, nothing, rowsOf, waits } from "../support/moving.ts";
@@ -105,4 +102,3 @@ for (const engine of engines) {
     assert.equal(await codeOf(database, control), undefined);
   });
 }
-

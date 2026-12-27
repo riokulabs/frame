@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 import type { Field, Ref } from "@unpublished/schema";
 import type { Engine } from "../../src/connect/connect.ts";
 import { app, collection, csat } from "../fixtures/helpdesk-model.ts";

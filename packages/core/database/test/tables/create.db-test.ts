@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Field, IndexPart } from "@unpublished/schema";
-import type { Engine } from "../../src/connect/connect.ts";
+import type { Field } from "@unpublished/schema";
 import { app, collection } from "../fixtures/helpdesk-model.ts";
 import { engines } from "../support/empty-database.ts";
 import { acme, makeDesk } from "../support/tables.ts";
@@ -55,8 +54,6 @@ const types: Record<string, [definition: Of<Field>, columns: Record<string, Stor
   ],
   member: [{ type: "relation", target: member, global: false, onDelete: "restrict", ...free }, { member_id: nothing }],
 };
-
-type Size = Partial<Record<"string" | "text" | "enum" | "zonedDatetime" | "integer", number>>;
 
 for (const engine of engines) {
   const at = engine === "postgres" ? 0 : 1;

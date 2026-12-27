@@ -5,14 +5,7 @@ import { expand } from "../../src/run/run.ts";
 import { app, csat } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
-import {
-  expected,
-  historyOf,
-  journalOn as lines,
-  namesOf,
-  outcomeOf,
-  type Plan,
-} from "../support/history.ts";
+import { expected, historyOf, journalOn as lines, namesOf, outcomeOf, type Plan } from "../support/history.ts";
 import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
 
 const text = (ref: Ref, name: string, rest = {}): Field => ({
@@ -43,8 +36,6 @@ const plans: readonly Plan[] = [
 const noteTable = ["CREATE TABLE note (a int)", "INSERT INTO note VALUES (7)"];
 
 for (const engine of engines) {
-  const quote = engine === "postgres" ? '"' : "`";
-
   test(`${engine}: RFC 19 rule 29: an empty database gets all tables, and a second run does nothing`, async (t) => {
     const database = await emptyDatabase(t, engine);
     const history = await historyOf(t, ...plans.slice(0, 2));

@@ -1,7 +1,6 @@
 // RFC 19 rules 12 and 58: a foreign key for a table that holds records.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { setTimeout as } from "node:timers/promises";
 import type { Field } from "@unpublished/schema";
 import { expand } from "../../src/run/run.ts";
 import { app } from "../fixtures/helpdesk-model.ts";

@@ -5,7 +5,6 @@ import type { History, Migration } from "../../src/plan/plan.ts";
 import { fits, releasesInUse } from "../../src/run/fits.ts";
 import { makeJournal, onServer } from "../../src/run/journal.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
-import { idOf } from "../support/tables.ts";
 import { askServer } from "../support/tables-on-server.ts";
 
 /** Only the name and the hash of a file count here. */
@@ -18,7 +17,6 @@ const release = (...numbers: readonly number[]): History => ({
 const hashOf = (number: number) => `sha256:${String(number).repeat(64)}`;
 const releases = { "1": release(1), "1, 2": release(1, 2), "1, 2, 3": release(1, 2, 3) };
 const at = "'2026-01-01 00:00:00'";
-const [mine, other, third] = [idOf(1), idOf(2), idOf(3)];
 
 async function open(t: TestContext, engine: Engine) {
   let opened: Database | undefined;

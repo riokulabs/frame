@@ -2,7 +2,7 @@
 // run the statements of the steps by themselves.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { type DatabaseOptions, type Engine } from "../../src/connect/connect.ts";
+import type { DatabaseOptions, Engine } from "../../src/connect/connect.ts";
 import { journalTables } from "../../src/run/journal.ts";
 import { createStatements, tablesOf } from "../../src/tables/tables.ts";
 import { realModel } from "../fixtures/real-model.ts";
