@@ -12,6 +12,8 @@ export interface ListenIn extends Pick<ListenerOptions, "ask" | "failed"> {
 }
 export interface LiveUpdates {
   open(workspaceId: string, options: ListenIn): ReadableStream<Uint8Array>;
+  /** Every page ends, and one that begins later ends at once: the server takes nothing new any more. */
+  end(): void;
   /** From then on nothing is told. Fulfilled when nothing is asked any more. */
   stop(): Promise<void>;
 }
@@ -31,6 +33,9 @@ interface UpdatesOptions extends WatcherOptions {
 export function makeLiveUpdates({ outside, look, ...options }: UpdatesOptions): LiveUpdates {
   const watcher = makeWatcher(options);
   const stopping = new AbortController();
+  let hasEnded = false;
+  /** Of the pages that are open. */
+  const ends = new Set<() => void>();
   /** By the company: what waits for its next look, and the looks until nothing waits. */
   const waiting = new Map<string, Work[]>();
   const running = new Map<string, Promise<void>>();
@@ -50,7 +55,11 @@ export function makeLiveUpdates({ outside, look, ...options }: UpdatesOptions): 
     await setImmediate();
     for (let works = waiting.get(workspaceId); works !== undefined; works = waiting.get(workspaceId)) {
       waiting.delete(workspaceId);
-      await look({ workspaceId, works, signal: stopping.signal }).catch(options.onFailure);
+      await look({ workspaceId, works, signal: stopping.signal }).catch((error: unknown) => {
+        if (!stopping.signal.aborted) {
+          options.onFailure(error); // One that a stop breaks off is no fault.
+        }
+      });
     }
     running.delete(workspaceId);
   };
@@ -68,7 +77,11 @@ export function makeLiveUpdates({ outside, look, ...options }: UpdatesOptions): 
   return {
     open: (workspaceId, { ask, failed, route }) =>
       streamFor({
-        ...{ ask, random: Math.random },
+        ...{ ask, random: Math.random, isOver: () => hasEnded },
+        began(end) {
+          ends.add(end);
+          return () => ends.delete(end);
+        },
         failed: (error) => isToTell(route) && failed(error),
         watch: (heard) => outside(() => watcher.listen(workspaceId, heard)),
         inLine: async (work) =>
@@ -76,6 +89,12 @@ export function makeLiveUpdates({ outside, look, ...options }: UpdatesOptions): 
             wait(workspaceId, () => work().finally(resolve));
           }),
       }),
+    end() {
+      hasEnded = true;
+      for (const end of ends) {
+        end();
+      }
+    },
     async stop() {
       stopping.abort();
       await watcher.stop();

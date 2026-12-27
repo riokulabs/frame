@@ -14,6 +14,13 @@ import { asParameter } from "./values.ts";
  */
 export type Keeping = "kept" | "compared" | "anew";
 type Checked = ReturnType<typeof checkedStatement>;
+/** Those whose text comes again. Any other has a text of its own for each length of a list, and it can be very long. */
+const keptOnes = new WeakSet<object>();
+export const isKept = (statement: object): boolean => keptOnes.has(statement);
+export function asKept<Statement extends object>(statement: Statement): Statement {
+  keptOnes.add(statement);
+  return statement;
+}
 export type Check = (query: Compilable<unknown>, workspaceId: string) => Checked;
 
 const mostForms = 1000;
@@ -65,7 +72,7 @@ export function checkFor(engine: Engine, keeping: Keeping = "compared", onBuilt:
 }
 
 function filled({ sql, places }: Slotted, values: readonly unknown[]): Checked {
-  return { sql, parameters: places.map((place) => asParameter(values[place])) };
+  return asKept({ sql, parameters: places.map((place) => asParameter(values[place])) });
 }
 
 function same(kept: Checked, anew: Checked): Checked {

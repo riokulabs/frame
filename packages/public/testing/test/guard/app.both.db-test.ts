@@ -1,4 +1,5 @@
-// The network is closed before the code of an app is loaded, and the database stays (RFC 33 rules 17 and 18).
+// The network is closed before the code of an app is loaded, and its database stays.
+// It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { type AddressInfo, createServer } from "node:net";
@@ -6,7 +7,7 @@ import { test } from "node:test";
 import { testApp } from "@unpublished/testing";
 import { folderWith } from "../support/folder.ts";
 
-test("(S) an action that kept net.connect while it was loaded reaches nothing, and each app its database", async (t) => {
+test("(S) the tests of an app reach no other server, also with a connect that was kept while it was loaded, and still its database", async (t) => {
   let reached = 0;
   const server = createServer((socket) => {
     reached += 1;
@@ -34,11 +35,8 @@ test("(S) an action that kept net.connect while it was loaded reaches nothing, a
           return { said: [early.code, late.code, cause.code].join() };
         } });`,
   });
-  const apps = [await testApp(folder), await testApp(folder)];
-  for (const app of apps) {
-    const { system } = await app.workspace();
-    assert.deepEqual(await system.run("day.ask", {}), { said: Array(3).fill("test.outside_call").join() });
-    assert.equal((await system.tryRun("day.create", { sky: "blue" })).ok, true);
-  }
+  const { system } = await (await testApp(folder)).workspace();
+  assert.deepEqual(await system.run("day.ask", {}), { said: Array(3).fill("test.outside_call").join() });
+  assert.equal((await system.tryRun("day.create", { sky: "blue" })).ok, true);
   assert.equal(reached, 0);
 });

@@ -2,7 +2,7 @@
 import { decide, type Principal } from "@unpublished/access";
 import type { Json } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
-import { type Collection, type Field, nameIn } from "@unpublished/schema";
+import { type Collection, type Field, nameIn, pointsToSeveral } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import {
   type AskingPast,
@@ -83,6 +83,9 @@ const keyOf = ({ owner, id }: Pick<Collection, "owner" | "id">) => `${owner}.${i
 export const readTrashed = (known: KnownFields, row: Trashed): ReadValues =>
   row.form > knownForm ? { ofModel: new Map(), ofHidden: [], isKnown: false } : valuesIn(known, row);
 
+/** Of a field that has no value. One with several links has none of them. */
+const noneOf = (field: Field) => (pointsToSeveral(field) ? [] : null);
+
 /** What the model knows of it, with the values as they stood when the record was deleted. */
 export function lastRecord(
   { collection }: KnownFields,
@@ -97,7 +100,7 @@ export function lastRecord(
       ...{ updatedAt: textIn("updatedAt"), updatedBy: textIn("updatedBy") },
     },
     filled: collection.fields.map((field) => ({
-      ...{ name: nameIn(collection, field), field, value: ofModel.get(field) ?? null, isGiven: false },
+      ...{ name: nameIn(collection, field), field, value: ofModel.get(field) ?? noneOf(field), isGiven: false },
     })),
   };
 }

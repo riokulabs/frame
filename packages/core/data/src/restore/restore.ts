@@ -100,12 +100,13 @@ export async function restore(restoring: Restoring, about: Omit<About, "move">):
     throw after === undefined ? new DataError("access.denied", "You may not do this.") : refusalOf(after, []);
   }
   finals.changed({ collection, id, rule });
-  for (const { record, emptied, given } of back) {
+  for (const { record, emptied, lost, given } of back) {
     history.add({
       ...{ collection: record.collection, id: record.id, kind: "restore", part: part.place },
       version: versionOf(record),
       fields: [
         ...emptied.map(({ field, value }) => ({ field, old: value, now: null })),
+        ...lost.map(({ field, targets }) => ({ field, old: [...targets], now: [], links: true as const })),
         ...given.map(({ field, value }) => ({ field, old: null, now: value })),
       ],
     });

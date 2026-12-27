@@ -98,6 +98,8 @@ export interface OpenWatch {
   readonly onNightProblem?: (problem: NightProblem) => void;
   readonly onSlowClock?: (tookMs: number) => void;
   readonly onManyConnections?: (found: ConnectionsFound) => void;
+  /** The server keeps no names of statements. Called once, also with two databases. */
+  readonly onNamesOff?: () => void;
   readonly onDamagedKey?: (id: string) => void;
   readonly onKeysFailure?: (code: string) => void;
   /** At each attempt that gets so far. */
@@ -116,6 +118,7 @@ export function attemptsToOpen(
     onNightProblem = () => {},
     onSlowClock = () => {},
     onManyConnections,
+    onNamesOff = () => {},
     onDamagedKey = () => {},
     onKeysFailure = () => {},
     onRenamedControl,
@@ -123,7 +126,7 @@ export function attemptsToOpen(
 ): Attempts {
   const processId = randomUUID();
   const about: ProcessAbout | undefined = whatItIs && { ...whatItIs, ...(plan && { plan: plan.id }) };
-  const { ofRecords, ofControl, open, begun } = databasesOf(options);
+  const { ofRecords, ofControl, open, begun } = databasesOf({ ...options, onNamesOff: calledOnce(onNamesOff) });
   let announcing: Promise<void> | undefined;
   let clock: DatabaseClock | undefined;
   let signs: SignsOfLife | undefined;
@@ -181,6 +184,16 @@ export function attemptsToOpen(
       );
       await Promise.race([left, pause(longestFarewell, undefined, { ref: false })]);
     },
+  };
+}
+
+function calledOnce(call: () => void): () => void {
+  let isCalled = false;
+  return () => {
+    if (!isCalled) {
+      isCalled = true;
+      call();
+    }
   };
 }
 
