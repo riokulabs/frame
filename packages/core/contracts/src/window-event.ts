@@ -3,6 +3,12 @@
 /** An error without its text (RFC 30 rule 11). */
 export interface ShownError {
   readonly code?: string;
+  /** What is wrong in a question of the code, such as `sort` or `where.and[0].field`. */
+  readonly fields?: readonly string[];
+  /** How many of these are not shown, because a part of them is no name that we know. */
+  readonly leftOut?: number;
+  /** Why a server that the code asked was not reached. It names neither the server nor its address. */
+  readonly unreached?: "refused" | "unknown_name" | "no_way" | "no_answer" | "broken_off";
   readonly at: readonly string[] | "not known";
   readonly cause?: ShownError;
 }

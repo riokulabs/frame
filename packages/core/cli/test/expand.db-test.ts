@@ -4,7 +4,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { program } from "../src/program.ts";
-import { addressOf, appAfter, engine, line } from "./support/database-app.ts";
+import { addressOf, appAfter, engine, line, otherNumber } from "./support/database-app.ts";
 import { runBeside } from "./support/program.ts";
 import { running, startOnServer } from "./support/starting.ts";
 
@@ -200,4 +200,22 @@ test("RFC 20 rule 30: an app without a migration needs no database", async (t) =
   rmSync(join(app, "schema"), { recursive: true });
   const stdout = "The app has no migration, so no database was asked.\n";
   assert.deepEqual(await expand(app, {}), { status: 0, stdout, stderr: "" });
+});
+
+test("a program between it and the database is said before anything is changed, and it goes on", async (t) => {
+  const { app, name, file } = await appAfter(t, "resolve", "migrate");
+  const { port } = await line(t, undefined, otherNumber);
+  const { stdout, stderr, status } = await expand(app, addressOf(name, port));
+  assert.deepEqual({ status, stdout }, { status: 0, stdout: done(file).stdout });
+  assert.equal(
+    stderr,
+    "warning migration.shared_connection\n" +
+      "  A program such as PgBouncer stands between this command and the database. If it shares connections, a migration must " +
+      "not go through it. Its settings, such as how long it waits for a table, can get lost there, and stay on a connection " +
+      'that others get.\n  Where: settings["core"]\n' +
+      "  Fix: give databaseHost and databasePort of PostgreSQL or MariaDB itself for this command. The app can stay as it is.\n",
+  );
+  const { stdout: json, stderr: silent } = await expand(app, addressOf(name, port), "--json");
+  assert.equal(silent, "");
+  assert.deepEqual(JSON.parse(json).result, { done: [], production: true, programBetween: true });
 });

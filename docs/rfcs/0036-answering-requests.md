@@ -335,8 +335,6 @@ packages/core/http/src/answer/    answer.ts  status.ts  problem.ts
 - **RFC 31:** the question of a browser (rule 21 here) comes before a stranger is looked for. Rule 11, the default of `core.host` is for development. A stranger's request is found at step 3. If it brings a sign-in or a token, steps 5 and 6 come first, and whoever is nobody there gets the answer of step 3.
 - **RFC 6:** its error has `trace`. It is `request` now, and `type` is left out.
 
-The lines under "Changes" there follow once RFC 27, 30, 31 and 35 are merged.
-
 ## What we did not choose, and why
 
 | Alternative                                          | Why not                                                                                                                               |
@@ -376,26 +374,3 @@ A server on a free port, with an edge and functions made up in the test. No data
 **Tried so far,** with Node.js 26.15.1 on Linux: 20 connections went on asking while the server said `Connection: close` for 1.5 seconds and then closed: 1,247 answers, none failed. An answer that was cut off is an error for `fetch`, with and without `Content-Length`. The refusal of a body that was not read arrived 20 of 20 times. Two `Host` lines and a full address are taken without a word: hence rule 7. An answer of 401 that comes before a body without an end: without `Connection: close`, one connection sent 457 MB in 0.4 seconds and stayed open. With it and closing at once, `fetch` got the answer to a body of 20 MB only 3 of 20 times. With the 2 seconds of rule 10, `curl` and `fetch` got it 20 of 20 times each, with 2 and with 20 MB, and the server read 3.3 MB at most.
 
 **Not tried yet:** the end of the 2 seconds with a program that never closes, a program in front of the app, and the load of S-055.
-
-## Changes
-
-- 2026-12-25, rule 38: the code of a route without `writes` counts as begun. A `POST` that takes money at another service said "send it again" when the server stopped.
-- 2026-12-23, rule 33: `fix` is in the answer. Without it, DEV-01 did not hold. Rule 10: the bytes, and what a trial with a program showed that reads only at the end.
-- 2026-12-23, by RFC 37: `describe` in place of `routes`, `linkTo`, `failureOf`, and 405. Rule 19 says that the common address is a neighbour of the workspaces.
-- 2026-12-23, rule 12: whether a token is right cannot be said while the directory is not reachable (RFC 39).
-- 2026-12-23, by RFC 40: codes with `allocation.` have the status 409.
-- 2026-12-23, rule 40: a second `stop()` does not make the server a problem.
-- 2026-12-23, rule 22: `whoAsks` can also give `system.busy`. Rule 12 allowed it already.
-- 2026-12-23, rule 4: a new connection without a request. Node.js counts it as a late one, and building showed it.
-- 2026-12-23, rules 37 and 39: the kernel waits 1 second longer than the server. With the same time for both, the app could end while the last answers were on their way, and report a fault that was none.
-- 2026-12-24, by RFC 54, rule 8: a line in the window.
-- 2026-12-24, rules 27, 31 and 35: headers with the address of the sender, what the 30 seconds cover, and the status of two codes of a migration. They were 500, although the app has no fault.
-- 2026-12-25, by RFC 64, rule 36: `Retry-After` for whoever got no connection, and `limit`.
-- 2026-12-25, by RFC 64, rule 12: step 9, the place among the requests in progress.
-- 2026-12-25, rule 31: up to 1 second late, for one timer in place of one for each request. The 30 seconds end when the answer begins, as in RFC 58 and as the code has it.
-- 2026-12-25, rule 16: with many workspaces, that of a sign-in is looked up before who asks. The answers are the same.
-- 2026-12-25, rule 16: who asks comes first also with many workspaces. The line comes from what a server remembers of the sign-in.
-- 2026-12-26, rule 16: a request starts anew once at most.
-- 2026-12-26, by RFC 25: an edge can ask for the history of a record.
-- 2026-12-26, by RFC 68, rule 37: live updates end when the door closes, and not after 30 seconds.
-- 2026-12-26, rules 2, 3, 12 and the new 42: `/.live`, and in production the port opens before the database is looked at. A tool that asks whether a server lives would otherwise start every server again for as long as a database is down.

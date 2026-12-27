@@ -2,6 +2,7 @@
 import { type Caller, type Heard, type KnownCallers, type Turn, WaitedTooLong } from "@unpublished/control-plane";
 import { newSignIns, refuseNow, standIn, strangers, withPlace } from "@unpublished/database";
 import type { Counts } from "./in-progress.ts";
+import { togetherNow } from "./look.ts";
 import { isInRequest, perRequest } from "./request-context.ts";
 import { beginInLine, movePlaceTo } from "./request-place.ts";
 
@@ -124,6 +125,9 @@ function lineFor(known: KnownCallers, caller: Caller): string {
  * gives `false`, and whoever asks has to hear that the server is busy. It gives that too if the server has no place for one more.
  */
 export async function enterQueue({ known, counts }: Entrance, caller: Caller): Promise<boolean> {
+  if (togetherNow() !== undefined) {
+    return true; // It stands in the line of its company from the beginning.
+  }
   return beginInLine(counts, lineFor(known, caller)) && turnOfRequest().enter(known, caller);
 }
 
@@ -132,14 +136,14 @@ export async function enterQueue({ known, counts }: Entrance, caller: Caller): P
  * `enterQueue`, it can wait, and gives `false` if that takes too long.
  */
 export const arriveAt = async (company: string): Promise<boolean> =>
-  !isInRequest() || turnOfRequest().arriveAt(company);
+  !isInRequest() || togetherNow() !== undefined || turnOfRequest().arriveAt(company);
 
 /**
  * What the database said of whoever asks. Nothing: it gave no answer. Outside of a request nobody waits for it. `company` is
  * the one where they count, if that was not known when they came.
  */
 export function heardOfCaller(heard: Heard | undefined, company?: string): void {
-  if (isInRequest()) {
+  if (isInRequest() && togetherNow() === undefined) {
     turnOfRequest().heard(heard, company);
   }
 }

@@ -2,14 +2,14 @@
 import type { Page } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
 import type { ReadQuestion } from "./read-question.ts";
-import { countRows, type Listed } from "./statement.ts";
+import { countRows, type Unlimited } from "./statement.ts";
 
 const mostCounted = 10_000;
 
 /** With `capped`, one more than that is counted. It only says that there are more. */
 export async function countOf(
   session: Session,
-  listed: Omit<Listed, "offset">,
+  listed: Unlimited,
   how: NonNullable<ReadQuestion["count"]>,
 ): Promise<NonNullable<Page["count"]>> {
   if (how === "exact") {

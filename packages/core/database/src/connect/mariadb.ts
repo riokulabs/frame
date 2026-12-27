@@ -110,6 +110,7 @@ export async function openMariadb(options: DatabaseOptions, socket: Socket): Pro
         : { rows: [], columns: [], types: [], count: answer.affectedRows };
     },
     clean: () => connection.reset(),
+    openedAs: connection.threadId ?? undefined,
     end: () => connection.end(),
   };
 }

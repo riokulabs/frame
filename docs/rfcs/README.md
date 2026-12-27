@@ -4,6 +4,8 @@
 
 These RFCs describe the framework by building one small app with it: a ticketing system with a survey plugin. The other pages say what was decided and why. These say what you would write, what is stored and what happens.
 
+Each page says what holds now. When a rule changed, and why, is in the pull request that changed it (`git log -p` on the file).
+
 ## Read in this order
 
 | Page                                                                                     | Answers                                                                                 |
@@ -74,6 +76,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 67](./0067-fields-with-several-links.md): Fields with several links                 | Where are the links, and what does an answer show of hidden ones?                       |
 | [RFC 68](./0068-live-updates.md): Live updates                                           | How does a page hear that a record changed, and who hears nothing?                      |
 | [RFC 71](./0071-forms-in-code.md): Reading records in code, and asking for a right       | How does code say what it wants to read, and whether the caller may see it?             |
+| [RFC 72](./0072-times-numbers-and-traces.md): Where the time went                        | Which request was slow and why, and how do numbers and traces get to a tool?            |
 
 ## The example app
 

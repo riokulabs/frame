@@ -194,12 +194,3 @@ RFC 24 (keys, `events`, the outbox, "not split by month", rule 50), RFC 25 rules
 | 6   | `placement` in the list of companies                                                                             |                  |
 
 Slices 1, 3, 4 and 6 come before the first release, because they change tables that will hold data. The table of slice 5 is a new one.
-
-## Changes
-
-- 2026-12-25, the servers: what counts as a connection, and what the database allows. The time of a change: the first answer, and what else goes by this clock.
-- 2026-12-25, the keys: how often they are read, what a server says that does not know the newest, and the cookies. A company in another placement is not opened.
-- 2026-12-25, the keys: the first one seals at once, also beside a second one. Otherwise no key could seal if somebody made another one in the first minute of an app. And where they are read for a company with a database of its own.
-- 2026-12-25, the keys in an app with many companies: they stand in the control database, not only for a company with a database of its own. `sys_process` stands with the records.
-- 2026-12-26, section 1: the trash is emptied by the same work of the night.
-- 2026-12-26, by RFC 68, section 2: the ordered list is for webhooks alone.

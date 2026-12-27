@@ -58,6 +58,17 @@ test("RFC 33 rule 16: find answers like REST, field by field, with the roles tha
   await assert.rejects(app.find({ ...request, ...chosen }), { code: "access.denied" });
   await assert.rejects(find(members[tom] ?? "", chosen), { code: "input.invalid" });
 
+  // As in the code of the app, all of them come. Over REST, there is a page.
+  for (let count = 3; count < 30; count += 1) {
+    await send("POST", "/api/v1/tickets", { as: ana, body: { name: "More" } });
+  }
+  const counted = ({ records, more }: { readonly records: readonly unknown[]; readonly more: boolean }) => [
+    records.length,
+    more,
+  ];
+  assert.deepEqual(counted(await find(members[ana] ?? "", {})), [30, false]);
+  assert.deepEqual(counted((await send("POST", "/api/v1/tickets/.query", { as: ana, body: {} })).json), [25, true]);
+
   await app.close();
   await assert.rejects(app.find(request), /This app is closed/);
 });

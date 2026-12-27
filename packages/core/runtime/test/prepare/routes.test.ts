@@ -101,3 +101,22 @@ test("an action cannot call the action of a route, which runs only at its addres
     ],
   ]);
 });
+
+test("(S) a rule with roles whose address has a slip stops the start, and one without is told", async () => {
+  const withRule = (options: string) =>
+    prepared({
+      "routes/internal.ts": `import { around } from "@unpublished/sdk";
+        export const guard = around("/internl/*", ${options});
+        export const right = around("/internal/*", { roles: ["owner"] });
+        export const stats = route("GET /internal/stats", { handle: () => "" });`,
+    });
+  const refused = await withRule('{ roles: ["owner"] }');
+  assert.ok(!refused.ok);
+  const code = "around.fits_nothing";
+  assert.deepEqual(shown(refused.problems), [
+    [code, 'The rule around "/internl/*" fits no route, so its roles protect nothing.', ["routes/internal.ts"]],
+  ]);
+  const told = await withRule('{ limit: "5 per minute" }');
+  assert.ok(told.ok, JSON.stringify(told));
+  assert.equal(told.value.notes.filter((note) => note.code === code).length, 1);
+});

@@ -3,7 +3,7 @@ import type { Asker, Principal } from "@unpublished/access";
 import type { DataAccess, Json, ReadAccess, RecordValues, Ref, Seen } from "@unpublished/contracts";
 import type { Happened } from "./happened.ts";
 
-export { DataError, notYet } from "../error.ts";
+export { DataError, isWrongQuestion, noteCall, notYet } from "../error.ts";
 export {
   type About,
   type AskingPast,
@@ -168,6 +168,8 @@ export interface Save {
   ): Promise<void>;
   /** The places of those that their readers may not read now, or that are not there. It locks none of them. */
   missing(named: readonly NamedRecord[]): Promise<readonly number[]>;
+  /** Whether this try gave the record to code that runs for the same readers, by its input, by reading or by changing it. */
+  hasRead(record: Pick<NamedRecord, "id" | "readers">): boolean;
   /** Only the records and fields that each reader may read, and never a secret. */
   changed(readers: readonly Principal[]): readonly Change[];
   /**
