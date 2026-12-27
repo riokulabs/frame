@@ -142,3 +142,12 @@ export function refused(
   }
   return new DatabaseError("database.failed", "The database refused a statement.", cause);
 }
+
+/** Whoever asked can make these happen, and the code that saves makes a refusal of them. */
+const ofCaller: ReadonlySet<string> = new Set(["database.unique", "database.reference"]);
+/**
+ * For a trace: the code of a failure that is ours. Nothing for a refusal, and for what the code of the app throws: whether that is a
+ * fault is known around it.
+ */
+export const faultIn = (error: unknown): string | undefined =>
+  error instanceof DatabaseError && !ofCaller.has(error.code) ? error.code : undefined;

@@ -3,8 +3,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { checkValue } from "@unpublished/schema";
 import type { Connection, Engine, Pool } from "../connect/connect.ts";
+import { partOf } from "../trace/trace.ts";
 import {
   DatabaseError,
+  faultIn,
   isAway,
   isFull,
   notBegun,
@@ -23,6 +25,7 @@ export {
   beginningOf,
   busy,
   DatabaseError,
+  faultIn,
   isAway,
   isFull,
   leavePool,
@@ -94,17 +97,28 @@ const beginnings = {
   ],
 };
 
+interface CallsOptions {
+  readonly keeping?: Keeping | undefined;
+  readonly isInCluster?: () => boolean;
+  readonly collectionOf?: ((table: string) => string | undefined) | undefined;
+}
+
 /**
  * Makes the session of one workspace in a transaction that has begun. Inside this package only: whoever has it can write
  * for any workspace that they name.
  */
-export function sessionsOn(engine: Engine, keeping?: Keeping, isInCluster = () => false) {
-  const server = { engine, check: checkFor(engine, keeping), isInCluster };
+export function sessionsOn(engine: Engine, { keeping, isInCluster = () => false, collectionOf }: CallsOptions = {}) {
+  const server = {
+    engine,
+    check: checkFor(engine, keeping),
+    isInCluster,
+    collectionOf: collectionOf ?? (() => undefined),
+  };
   return (workspaceId: string, query: Ask, work: Work): Session => makeSession(server, workspaceId, query, work);
 }
 
-export function callsOf(engine: Engine, pool: Pool, keeping?: Keeping, isInCluster?: () => boolean): Calls {
-  const sessionOf = sessionsOn(engine, keeping, isInCluster);
+export function callsOf(engine: Engine, pool: Pool, options?: CallsOptions): Calls {
+  const sessionOf = sessionsOn(engine, options);
   const call =
     (kind: keyof Calls): Calls["read"] =>
     (workspaceId, run, options) => {
@@ -157,6 +171,7 @@ export async function inTransaction<T>(
     throw new TypeError("A call stands inside the function of another one on the same database. Use its session.");
   }
   let before: boolean | undefined;
+  let tries = 0;
   return repeat(async (hasNames) => {
     if (before === hasNames) {
       pool.onRepeat?.(); // Not after a try that failed because of a name: nobody was in its way.
@@ -164,6 +179,8 @@ export async function inTransaction<T>(
     before = hasNames;
     const own = { holds: true };
     try {
+      tries += 1;
+      const part = { kind: "transaction", name: "transaction", values: { "fw.try": tries } } as const;
       const once = async (connection: Connection) => {
         const transaction = await begin(engine, connection, kind, beginning, {
           statementMs,
@@ -171,12 +188,15 @@ export async function inTransaction<T>(
         });
         return runOnce(transaction, (work) => inside.run(own, run, transaction.query, work), signal);
       };
-      return await pool.use(once, signal, undefined, kind === "transaction");
+      const inPart = (connection: Connection) => partOf(part, () => once(connection), endOfTry, faultIn);
+      return await pool.use(inPart, signal, undefined, kind === "transaction");
     } finally {
       own.holds = false;
     }
   }, signal);
 }
+
+const endOfTry = (ended: object) => ("again" in ended ? { failed: "database.conflict" } : {});
 
 /** A standby of PostgreSQL refuses to begin with this. For every other statement it means "not supported". */
 const standby = "0A000";

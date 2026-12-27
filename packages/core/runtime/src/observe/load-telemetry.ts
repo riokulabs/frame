@@ -25,10 +25,13 @@ const problem = (code: TelemetryProblem["code"], message: string, fix: string): 
 
 export async function loadTelemetry(
   { telemetry, config }: Pick<LoadedApp, "telemetry" | "config">,
-  { release, ...counted }: Pick<TelemetryStart, "release"> & Pick<TelemetryStart["numbers"], "kinds" | "onSent">,
+  {
+    release,
+    ...counted
+  }: Pick<TelemetryStart, "release"> & Pick<NonNullable<TelemetryStart["numbers"]>, "kinds" | "onSent">,
 ): Promise<OpenedTelemetry> {
-  const target = telemetry?.numbers;
-  if (target === undefined) {
+  const { numbers, traces } = telemetry ?? {};
+  if (numbers === undefined && traces === undefined) {
     return { ok: true };
   }
   const manifest = whereSenderIs();
@@ -48,7 +51,12 @@ export async function loadTelemetry(
     );
   }
   const { openTelemetry: open } = await import("@unpublished/frame-telemetry");
-  return { ok: true, telemetry: open({ app: config.app, release, numbers: { target, ...counted } }) };
+  const start: TelemetryStart = {
+    ...{ app: config.app, release },
+    ...(numbers && { numbers: { target: numbers, ...counted } }),
+    ...(traces && { traces: { target: traces } }),
+  };
+  return { ok: true, telemetry: open(start) };
 }
 
 /** It stands beside the framework, and only if somebody has installed it. */

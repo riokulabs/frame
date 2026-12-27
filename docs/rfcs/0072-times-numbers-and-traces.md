@@ -106,11 +106,11 @@ In NestJS, one installs the SDK of OpenTelemetry with its instrumentations, writ
     | Command     | `migrate expand`      | Nothing                                                                                        |
     | `measure`   | `mail company`        | Nothing                                                                                        |
 
-    One that failed also has `error.type`: a code, or `error` for `measure`. A statement that the framework needs for itself, such as for rights, the history or the end of a transaction, has `framework` in place of the collection.
-24. The number of the trace is that of the request, and for a job its own (RFC 30 rules 1 and 2). So the number in an answer finds the trace. Each try of a job is sent by itself, with the same number.
-25. The first part of a trace also has the number as `fw.request`, and the ID of the workspace.
+    One that failed by our fault (RFC 30 rule 8) also has `error.type`: a code, or `error` for `measure` and for an error that has no code of ours. An action that was refused has `fw.result` alone. The questions of a request that only reads share one transaction, so they stand below that, and beside a `measure` that asks them. A statement that the framework needs for itself, such as for rights, the history or the end of a transaction, has `framework` in place of the collection.
+24. The number of the trace is that of the request, and for a job its own (RFC 30 rules 1 and 2). So the number in an answer finds the trace. Each try of a job is sent by itself, with the number that stands as `run` in the log. That is another one for each try, so two of them never look like one.
+25. The first part of a trace also has the number of the request as `fw.request`, and the ID of the workspace. For a job, `fw.request` is that of the request that promised it, as in the log, and `fw.run` its own. The first part of each trace has the last 16 digits of its number as its own number, so a job can point to it without having kept more.
 26. No part has the ID of a person, a value, a path, a query, a header, the address of the sender, the text of a statement or the text of an error.
-27. The trace of a job has a link to the request that promised it.
+27. The trace of a job has a link to the request that promised it. One at a fixed time has none, because no request did.
 28. `traceparent` of a request becomes a link if its form is right, and is otherwise ignored. It is never the parent, also not from a proxy, because most proxies pass on what a stranger sent. `tracestate` and `baggage` are ignored.
 29. A trace is chosen if it failed by our fault (RFC 30 rule 8) or was slow by rule 7. Of all others, 1 of 10 is chosen, or the share in `OTEL_TRACES_SAMPLER_ARG`, from 0 to 1. A request that was refused before any code of the app ran is one of the others, also with `system.busy`. A share that is no such number ends the start with `settings.invalid_value`.
 30. Which of the others are chosen is worked out from the number of the request, for a job from that of the request that promised it. So both are chosen, or neither.

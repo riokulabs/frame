@@ -84,11 +84,8 @@ For Prometheus, both stand in [`alerts.yaml`](https://github.com/riokulabs/frame
 
 No request notices. The [log](../reference/log-events.md) says `numbers.not_sent` once, and `numbers.sent_again` when it arrives again. The numbers count from the start of the app, so only the moments between are missing.
 
-## Not there yet
-
-Traces, which show the parts of one request. Until then, the [log](./logs.md) says where the time of a slow request went.
-
 ## Related
 
+- [The parts of one request](./traces.md)
 - [Logs](./logs.md)
 - [Is it running?](./health.md)

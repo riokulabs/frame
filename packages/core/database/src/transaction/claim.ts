@@ -1,5 +1,6 @@
 // Takes a key that only one can have, or hears that somebody else has it (RFC 16 rule 70).
 import type { Engine } from "../connect/connect.ts";
+import { aboutStatement } from "../trace/trace.ts";
 import { DatabaseError } from "./errors.ts";
 import { type Check, isKept } from "./kept.ts";
 import { OnlyEnds } from "./repeat.ts";
@@ -19,10 +20,10 @@ export async function claimWith(engine: Engine, query: Ask, statement: ReturnTyp
     if (engine === "mariadb") {
       await query(`SET STATEMENT innodb_lock_wait_timeout = 2 FOR ${sql}`, parameters);
     } else {
-      await query(limit(2000), []);
+      await aboutStatement(undefined, () => query(limit(2000), []));
       await query(sql, parameters, undefined, isKept(statement));
       // That of every other statement (rule 28).
-      await query(limit(3000), []);
+      await aboutStatement(undefined, () => query(limit(3000), []));
     }
     return "new";
   } catch (error) {

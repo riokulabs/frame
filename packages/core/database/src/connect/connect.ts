@@ -3,11 +3,13 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { Socket } from "node:net";
 import type { Secret } from "@unpublished/contracts";
 import type { Ref } from "@unpublished/schema";
+import { beginStatement } from "../trace/trace.ts";
 import {
   type Calls,
   type ColumnType,
   callsOf,
   DatabaseError,
+  faultIn,
   type Keeping,
   markNamed,
   refused,
@@ -59,6 +61,8 @@ export interface DatabaseOptions {
   readonly onState?: (state: { readonly works: boolean; readonly code?: string }) => void;
   /** Called once if this server, or a program before it, cannot keep names of statements. All goes on without them. */
   readonly onNamesOff?: () => void;
+  /** The collection of a table, for a trace. Absent: each is one of the framework. */
+  readonly collectionOf?: ((table: string) => string | undefined) | undefined;
   /** Hears how long calls wait for a connection, and what is run again. Absent: nobody counts. */
   readonly watch?: PoolWatch | undefined;
   readonly signal?: AbortSignal;
@@ -217,13 +221,18 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
   const running = new Set<Promise<Answer>>();
   const query: Connection["query"] = (text, values, isKept) => {
     const hasAnswered = timeOfNow()?.begin("database");
+    const endPart = beginStatement(options.engine, text);
     const answer = send(text, values, isKept);
     running.add(answer);
-    const end = () => {
+    const end = (failed?: string) => {
       hasAnswered?.();
+      endPart?.({ failed });
       running.delete(answer);
     };
-    answer.then(end, end);
+    answer.then(
+      () => end(),
+      (error: unknown) => end(faultIn(error)),
+    );
     return answer;
   };
   const breakOff = () => {
@@ -320,7 +329,11 @@ export async function openDatabase(options: DatabaseOptions): Promise<Database> 
   const database = {
     engine: options.engine,
     close: pool.close,
-    ...callsOf(options.engine, pool, options.statements, () => isInCluster),
+    ...callsOf(options.engine, pool, {
+      keeping: options.statements,
+      isInCluster: () => isInCluster,
+      collectionOf: options.collectionOf,
+    }),
   };
   pools.set(database, pool);
   versions.set(database, /^\d+(?:\.\d+)*/u.exec(version)?.[0] ?? "");
