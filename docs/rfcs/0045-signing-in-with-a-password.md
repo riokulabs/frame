@@ -158,7 +158,10 @@ If the operator wants to let in everybody who signs up, one more setting does it
 A page asks this to show either the name of the person or its form for signing in:
 
 ```
-GET /.auth/me        with the cookie of Ana
+GET /.auth/me        with the cookie of Ana, in an app with one workspace
+200                  {"data": {"signedIn": true, "member": {"id": "0197f0c2-…00a", "name": "Ana Silva", "roles": ["agent"]}}}
+
+GET /w/acme/.auth/me the same in an app with several
 200                  {"data": {"signedIn": true, "member": {"id": "0197f0c2-…00a", "name": "Ana Silva", "workspace": "acme", "roles": ["agent"]}}}
 
 GET /.auth/me        without a cookie
@@ -167,7 +170,7 @@ GET /.auth/me        without a cookie
 
 51. `GET /.auth/me` says whether the cookie of this request is a sign-in that counts (rule 27). It is the only address of this kind with `GET`. The others keep `POST`, and rule 1 holds for it too.
 52. Nobody is signed in without a cookie, with one that is unknown or has ended, and with one that comes twice. The answer is 200 with `signedIn: false` each time, the same for every reason. It is no error, because a page asks this before anybody has signed in.
-53. The workspace is found as for every request ([RFC 35](./0035-workspaces.md)), so in an app with several it is `GET /w/acme/.auth/me`. `member` has the ID, the name, the workspace and the roles there. `name` is absent if the member has none.
+53. The workspace is found as for every request ([RFC 35](./0035-workspaces.md)), so in an app with several it is `GET /w/acme/.auth/me`. `member` has the ID, the name, the name of the workspace and the roles there. `name` is absent if the member has none, and `workspace` in an app with one, because nothing names it there.
 54. `member` is absent if there is none. That is the same for a workspace that nobody knows, one that is not active, one to which the person does not belong, one in which they are suspended, and a request that names none. So nobody learns which companies there are.
 55. `roles` has the names of the roles that count now, sorted with `<`. One that the app does not have any more is left out ([RFC 38](./0038-the-roles-of-a-member.md) rule 3).
 56. If the database cannot be asked, rule 30 holds: `system.busy`, and never `signedIn: false`. Otherwise somebody who is signed in would see the form and type their password.

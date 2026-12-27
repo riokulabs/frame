@@ -31,7 +31,11 @@ export interface Sites {
   headersFor(request: ReadRequest): Headers;
 }
 
-const both = { code: "auth.required", message: "Send the cookie of a sign-in or a token, and not both." } as const;
+/** For a request that brings the cookie of a sign-in and a token. */
+export const twoWays = {
+  code: "auth.required",
+  message: "Send the cookie of a sign-in or a token, and not both.",
+} as const;
 const foreign = { code: "auth.cross_site", message: "This request does not come from a page of the app." } as const;
 
 export function sitesOf(sites: OwnSites): Sites {
@@ -73,7 +77,7 @@ export function sitesOf(sites: OwnSites): Sites {
         return undefined;
       }
       if (request.bearer !== undefined) {
-        return both;
+        return twoWays;
       }
       return request.method === "GET" || request.method === "HEAD" || hasSign(request) ? undefined : foreign;
     },

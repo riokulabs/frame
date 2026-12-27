@@ -1,9 +1,11 @@
-// Answers the six addresses under `/.auth/` (RFC 45 rules 4, 11 to 16 and 19 to 21, RFC 51 rules 16 and 17, RFC 52 rules 8 to 14). None of them is an action.
+// Answers the addresses under `/.auth/` (RFC 45 rules 4, 11 to 16, 19 to 21 and 51, RFC 51 rules 16 and 17, RFC 52 rules 8 to 14).
+// None of them is an action.
 import type { Failure } from "@unpublished/contracts";
 import { type Exchange, headersOfAll, problemOf, type WhyRefused, withReason } from "../answer/answer.ts";
 import { type SigningIn, twice } from "../checks/checks.ts";
 import { BodyError, type BodyLimits, bodyOf } from "../request/request.ts";
 import type { KnownCookie, SignInCookie } from "./cookie.ts";
+import type { makeWhoIsSignedIn } from "./me.ts";
 import { textsIn } from "./texts.ts";
 
 export type Outcome<T> = ({ readonly ok: true } & T) | ({ readonly ok: false } & Failure);
@@ -53,6 +55,7 @@ export interface AnswerOptions {
   readonly signUp: boolean;
   readonly cookie: SignInCookie;
   readonly known: KnownCookie;
+  readonly me: ReturnType<typeof makeWhoIsSignedIn>;
   /** The address of the sender (RFC 47 rule 6). */
   readonly senderOf: (exchange: Exchange) => string;
   readonly body: BodyLimits;
@@ -69,6 +72,8 @@ type Done = Outcome<{ readonly data: object; readonly cookies?: string[]; readon
 type Way = (body: () => Promise<unknown>, older: readonly string[], from: From) => Promise<Done>;
 
 export const addresses = ["sign-up", "new-password", "link", "finish", "sign-in", "sign-out"] as const;
+/** The only one with `GET`. It changes nothing. */
+export const signedInAddress = "me";
 
 const closed: Done = {
   ...{ ok: false as const, code: "access.denied" },
@@ -156,10 +161,12 @@ export interface AnsweredRequest {
   readonly exchange: Exchange;
   readonly number: string;
   failure: string | undefined;
+  /** Who is signed in, for the line that a developer sees. */
+  user?: string | undefined;
 }
 
 export function makeAnswer(options: AnswerOptions) {
-  const { cookie, known, senderOf, body: limits, report, whyRefused } = options;
+  const { cookie, known, me, senderOf, body: limits, report, whyRefused } = options;
   const ways = waysOf(options);
 
   return async ({ address, request, headers }: SigningIn, running: AnsweredRequest): Promise<void> => {
@@ -170,12 +177,18 @@ export function makeAnswer(options: AnswerOptions) {
     /** Signing out needs no body, and so no type of one. */
     const read = async () => (way === "sign-out" && (await bytes()).length === 0 ? {} : json());
 
+    const method = address === signedInAddress ? "GET" : "POST";
     const answered = async (): Promise<Done> => {
+      if (address === signedInAddress && request.method === method) {
+        return me(request, (user) => {
+          running.user = user;
+        });
+      }
+      if (request.method !== method) {
+        return { ok: false, code: "request.wrong_method" };
+      }
       if (way === undefined) {
         return { ok: false, code: "request.unknown_address" };
-      }
-      if (request.method !== "POST") {
-        return { ok: false, code: "request.wrong_method" };
       }
       const secrets = cookie.secretsIn(request);
       const browser = known.valueIn(request);
@@ -203,7 +216,9 @@ export function makeAnswer(options: AnswerOptions) {
       });
     }
     running.failure = done.ok ? undefined : done.code;
-    await exchange.send(done.ok ? success(done, headers) : refusal(withReason(done, whyRefused), headers, number));
+    await exchange.send(
+      done.ok ? success(done, headers) : refusal(withReason(done, whyRefused), headers, { number, method }),
+    );
   };
 }
 
@@ -219,9 +234,13 @@ const success = ({ data, cookies }: { readonly data: object; readonly cookies?: 
 });
 
 /** It never sets a cookie. After a sign-out that failed, the browser still has its own, and can try again. */
-function refusal(failure: Failure, headers: Headers, number: string) {
+function refusal(
+  failure: Failure,
+  headers: Headers,
+  { number, method }: { readonly number: string; readonly method: string },
+) {
   const answer = problemOf(failure, { request: number });
-  const allow = failure.code === "request.wrong_method" ? { allow: "POST" } : {};
+  const allow = failure.code === "request.wrong_method" ? { allow: method } : {};
   return { ...answer, headers: { ...answer.headers, ...headers, ...allow } };
 }
 
