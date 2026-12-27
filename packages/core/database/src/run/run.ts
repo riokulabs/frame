@@ -263,7 +263,6 @@ async function expandWith(means: Means, finished: Finished): Promise<Outcome<Run
   ]);
   refuseUnknown(lines, finished);
   await giveOwn(means, finished);
-  const framework = await expandForms(means, means.known);
   const expanded = new Set(lines.filter(({ part, step }) => part === "expand" && step === "end").map(hashIn));
   // A first run that stopped goes on with the model that it began with, also when there are more files now (rule 61).
   const begun = lines.find(({ part, step }) => part === "expand" && step === "begin");
@@ -273,6 +272,7 @@ async function expandWith(means: Means, finished: Finished): Promise<Outcome<Run
   if (isFirst) {
     await createAll({ ...means, lines, names }, past);
   }
+  const framework = await expandForms(means, means.known);
   const later = finished.filter((one) => !past.includes(one) && !expanded.has(hashOf(one.migration)));
   await expandLater(means, finished, later);
   await finish(means, finished);

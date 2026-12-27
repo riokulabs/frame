@@ -38,14 +38,14 @@ The app developer writes nothing. In NestJS, each package with tables of its own
 
 ### What a person sees before
 
-7. `migrate plan` shows the steps of each form from 2 on beside the changes of the app, with the owner `core`, under the version that brought them, their cost, and which of them cannot be taken back after contracting. It writes nothing about them into a file. With a database named, it shows only the forms that are missing there.
+7. `migrate plan` shows the steps of each form from 2 on beside the changes of the app, with the owner `core`, under the version that brought them, their cost, and which of them cannot be taken back after contracting. It writes nothing about them into a file. It asks no database (RFC 26 rule 49), so it shows them all, also those that a database has already.
 8. If the app did not change, there is no migration to finish or to review.
 
 ### Expanding
 
 9. `expand` brings a database through each form that is missing, one after the other and each to its end, before the migrations of the app.
-10. `begun` becomes the number of a form before its first step, and `expanded` after its last one.
-11. The journal, the lease, waiting for a table and going on after a stop are those of RFC 19 rules 15 to 25. In the journal, a form stands as `form 2` where a migration of the app has its hash. The database with the list of companies has no journal, so there each step looks whether it is done.
+10. `begun` becomes the number of a form before its first step, and `expanded` after its last one. If the first run of an older version was cut off, the newer one makes the tables that are missing, and then brings all of them along from the form with which that run began. A step whose column, index or table is there already does nothing.
+11. The journal, the lease, waiting for a table and going on after a stop are those of RFC 19 rules 15 to 25. In the journal, a form stands as `form 2` where a migration of the app has its hash, and its last line has the time at which expanding ended. The database with the list of companies has no journal, so there each step looks whether it is done.
 12. With several companies, the list of them comes first, then the shared database, then each isolated one. If one fails, the others go on, and only its company is unavailable (RFC 35 rule 27). If it is the list, no server of the new version answers anybody.
 
 ### Two versions side by side

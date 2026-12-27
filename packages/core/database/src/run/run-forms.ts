@@ -1,9 +1,9 @@
 // Expands the framework's own tables, form after form, before the migrations of the app (RFC 75 rules 6 and 9 to 12).
 import type { Engine, Pool } from "../connect/connect.ts";
 import { quoted, type Table } from "../tables/tables.ts";
-import { carryOut, type LongTask, type Run, type Task, takeTurn } from "./carry-out.ts";
+import { carryOut, type LongTask, lineOf, type Run, type Task, takeTurn, writeAs } from "./carry-out.ts";
 import { changeOf } from "./change-tables.ts";
-import { expandedForm, formReached } from "./form.ts";
+import { formOfTables, formReached } from "./form.ts";
 import { type Form, type FormStep, type KnownForms, nameOf, stepsForControl } from "./forms.ts";
 import { formOf, namesOnServer, onServer, type Query, readFormLines } from "./journal.ts";
 import type { Lease } from "./lease.ts";
@@ -11,10 +11,10 @@ import * as sql from "./sql.ts";
 
 type Means = Omit<Run, "lines" | "names">;
 
-/** In the database with the records. Gives the forms that it brought. */
+/** In the database with the records, once it has all tables. Gives the forms that it brought. */
 export async function expandForms(means: Means, known: KnownForms): Promise<readonly Form[]> {
   const { lease, engine } = means;
-  const missing = missingFrom(known, await lease.hold(expandedForm));
+  const missing = missingFrom(known, await lease.hold((query) => formOfTables(query, known.own)));
   for (const one of missing) {
     means.signal?.throwIfAborted();
     await lease.hold((query) => formReached(query, "begun", one.form));
@@ -25,12 +25,15 @@ export async function expandForms(means: Means, known: KnownForms): Promise<read
         names: await namesOnServer(query, engine),
       }))),
     };
+    await writeAs(run, [lineOf(formOf(one.form), "expand", "begin")]);
     await carryOut(
       run,
       formOf(one.form),
       "expand",
       one.expand.map((step) => taskOf(run, step)),
     );
+    // Its time counts, because nobody contracts it within a day. A run that is killed behind it only has the number left to write.
+    await writeAs(run, [lineOf(formOf(one.form), "expand", "end")]);
     await lease.hold((query) => formReached(query, "expanded", one.form));
   }
   return missing;
@@ -41,7 +44,7 @@ export async function expandControlForms(means: Means, control: Pool, known: Kno
   const { engine, signal } = means;
   const lease = beside(means.lease, control, engine);
   const run: Run = { ...means, lease, lines: [], names: await lease.hold((query) => namesOnServer(query, engine)) };
-  for (const one of missingFrom(known, await lease.hold(expandedForm))) {
+  for (const one of missingFrom(known, await lease.hold((query) => formOfTables(query, known.own)))) {
     await lease.hold((query) => formReached(query, "begun", one.form));
     for (const task of stepsForControl(engine, one.expand).map((step) => taskOf(run, step))) {
       signal?.throwIfAborted();
@@ -55,9 +58,7 @@ export async function expandControlForms(means: Means, control: Pool, known: Kno
   }
 }
 
-/** A database whose first run has not ended has no form yet, and gets the tables of today. */
-const missingFrom = ({ forms }: KnownForms, expanded: number) =>
-  expanded === 0 ? [] : forms.filter(({ form }) => form > expanded);
+const missingFrom = ({ forms }: KnownForms, has: number) => forms.filter(({ form }) => form > has);
 
 /** Asks for the lease beside the records before each use of the other database. */
 const beside = (lease: Lease, control: Pool, engine: Engine): Lease => ({

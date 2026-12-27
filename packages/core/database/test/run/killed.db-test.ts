@@ -4,8 +4,9 @@ import { test } from "node:test";
 import type { DatabaseOptions } from "../../src/connect/connect.ts";
 import { usualWaits } from "../../src/run/carry-out.ts";
 import { contract, expand, expandWithin } from "../../src/run/run.ts";
+import { quoted } from "../../src/tables/tables.ts";
 import { age, allRules, columns, day, withAllRules } from "../support/contracting.ts";
-import { engines } from "../support/empty-database.ts";
+import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { fillingIn } from "../support/filling.ts";
 import {
   expected,
@@ -119,7 +120,28 @@ for (const engine of engines) {
     const form = async () =>
       Object.values((await askServer(database, "SELECT begun, expanded, oldest FROM sys_form"))[0] ?? {});
     assert.deepEqual((await form()).map(Number), [3, 3, 1]);
+    const ended = (await journalOn(database)).filter(
+      ({ name, step, finished }) => /^form /.test(String(name)) && step === "end" && finished,
+    );
+    assert.deepEqual(
+      ended.map(({ name }) => name),
+      ["form 2", "form 3"],
+    );
     assert.deepEqual(await upgrade(database), { ok: true, done: [] }, "a second time");
+    // The first run of the old version was cut off behind this table, and the new one ends it.
+    const cut = await emptyDatabase(t, engine);
+    const { options } = await mortal(t, cut, { at: `TABLE ${quoted(engine, "sys_member")}`, when: "after" });
+    await assert.rejects(expand({ database: options, history }), wasCut);
+    await askServer(cut, letLeaseEnd);
+    assert.ok((await upgrade(cut)).ok);
+    assert.deepEqual(await tablesOnServer(cut), tables);
+    const [numbers = {}] = await askServer(cut, "SELECT begun, expanded, oldest FROM sys_form");
+    assert.deepEqual(Object.values(numbers).map(Number), [3, 3, 1]);
+    // A new one never had what the versions before look for.
+    const fresh = await emptyDatabase(t, engine);
+    assert.ok((await upgrade(fresh)).ok);
+    const [row = {}] = await askServer(fresh, "SELECT begun, expanded, oldest FROM sys_form");
+    assert.deepEqual(Object.values(row).map(Number), [3, 3, 3]);
   });
 
   test(`${engine}: S-076.2 a version that was skipped is named, and nothing has changed`, async (t) => {

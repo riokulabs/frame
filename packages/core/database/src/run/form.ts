@@ -71,8 +71,9 @@ export async function formProblem(
   if (use === "change" && form.begun > own) {
     return tooOld(own, `A newer version of the framework has changed this database to form ${form.begun}.`);
   }
-  if (use === "change" && form.expanded > 0 && form.expanded < reaches.form) {
-    return skipped(form.expanded, reaches);
+  const has = form.expanded === 0 ? form.begun : form.expanded;
+  if (use === "change" && has < reaches.form) {
+    return skipped(has, reaches);
   }
   return use === "serve" && form.expanded < own ? notExpanded : undefined;
 }
@@ -122,18 +123,28 @@ const notExpanded: MigrationProblem = {
 
 const unlessThere = { postgres: "ON CONFLICT DO NOTHING", mariadb: "ON DUPLICATE KEY UPDATE one = one" };
 
-/** Right after its table, and before any other table of the framework. A row that is there stays as it is. */
+/**
+ * Right after its table, and before any other table of the framework. A new database never had what an older version looks for, so none
+ * may use it. A row that is there stays as it is.
+ */
 export async function beginForm(query: Query, engine: Engine, own = ownForm): Promise<void> {
   await query(
-    `INSERT INTO ${formTable} (one, begun, expanded, oldest) VALUES (1, ${own}, 0, 1) ${unlessThere[engine]}`,
+    `INSERT INTO ${formTable} (one, begun, expanded, oldest) VALUES (1, ${own}, 0, ${own}) ${unlessThere[engine]}`,
     [],
   );
 }
 
-/** The highest form whose expanding has ended. 0 in a database whose first run has not. */
-export async function expandedForm(query: Query): Promise<number> {
-  const [row] = (await query(`SELECT expanded FROM ${formTable} WHERE one = 1`, [])).rows;
-  return Number(row?.["expanded"] ?? 0);
+/**
+ * The form that all tables have by now, once none is missing. A first run of an older version can have been cut off, and this one made
+ * the rest: then some still have the form with which that run began.
+ */
+export async function formOfTables(query: Query, own: number): Promise<number> {
+  const [row] = (await query(`SELECT begun, expanded FROM ${formTable} WHERE one = 1`, [])).rows;
+  const [begun, expanded] = [Number(row?.["begun"]), Number(row?.["expanded"])];
+  if (expanded === 0 && begun < own) {
+    await formReached(query, "expanded", begun);
+  }
+  return expanded === 0 ? begun : expanded;
 }
 
 /** `begun` before the first step of a form, and `expanded` after its last one. It never goes back. */
