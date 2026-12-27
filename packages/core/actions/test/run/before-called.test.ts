@@ -124,7 +124,7 @@ test("(S) rule 33: what a hook made with the rights of a role is not given to a 
   const asRole = defineAction("note.robot", {
     ...{ summary: "Test", input: {}, output: {}, risk: "low", calls: ["note.inner"], runsAs: "later" },
     run: async (ctx) => {
-      await calling(ctx);
+      await calling(ctx as ActionContext);
       return {};
     },
   });

@@ -69,15 +69,16 @@ export const closed = around("POST /invoices/*", async ({ now }, next) => {
 
 ## What it gets
 
-| Name        | What it is                                                                               |
-| ----------- | ---------------------------------------------------------------------------------------- |
-| `route`     | `method` and `address`, as they stand in your code. So nobody's input gets into your log |
-| `params`    | The parts of the address of the rule, as texts                                           |
-| `who`       | `{ id, name }` of the member. Nothing for a token, and on most open routes               |
-| `data`      | The records that the caller may see, only to read. Nothing on an open route              |
-| `workspace` | The ID of the company                                                                    |
-| `now`       | When the request came, as an ISO text                                                    |
-| `use`       | Gives a [service](../core/services.md)                                                   |
+| Name        | What it is                                                                                                                                    |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `route`     | `method` and `address`, as they stand in your code. So nobody's input gets into your log                                                      |
+| `params`    | The parts of the address of the rule, as texts                                                                                                |
+| `who`       | `{ id, name }` of the member. Nothing for a token, and on most open routes                                                                    |
+| `data`      | The records that the caller may see, only to read. Nothing on an open route                                                                   |
+| `can`       | Whether they have a right: [`await can("invoice.read", "email")`](../people/roles.md#ask-what-they-may-do). On an open route the answer is no |
+| `workspace` | The ID of the company                                                                                                                         |
+| `now`       | When the request came, as an ISO text                                                                                                         |
+| `use`       | Gives a [service](../core/services.md)                                                                                                        |
 
 It cannot change what was sent, and it cannot hand anything on to the route. For that, there is [`load`](./load.md).
 

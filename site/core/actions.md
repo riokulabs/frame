@@ -149,19 +149,20 @@ The name is a collection, a dot and a verb: `"invoice.extend"`.
 
 `run(ctx, input)`: `input` has the values, and `ctx` the rest.
 
-| Name              | What it is                                                                                                     | When          |
-| ----------------- | -------------------------------------------------------------------------------------------------------------- | ------------- |
-| `data`            | The records                                                                                                    | Always        |
-| `use`             | Gives a [service](./services.md)                                                                               | Always        |
-| `log`             | Writes to the [log](../online/logs.md#your-own-lines), also if nothing is saved in the end                     | Always        |
-| `measure`         | [Runs a function, and says how long it took](../online/logs.md#measure-a-part-yourself) if the request is slow | Always        |
-| `run`             | Runs another action in the same transaction                                                                    | With `calls`  |
-| `later`           | Starts a job once the change is saved                                                                          | Always        |
-| `emit`            | Says that something has happened to a record                                                                   | With `emits`  |
-| `newId`           | A new ID, the same in each try                                                                                 | Always        |
-| `now`             | When it began, as an ISO text                                                                                  | Always        |
-| `round`, `divide` | Exact amounts, by a rule in `rounds`                                                                           | With `rounds` |
-| `settings`        | The settings of the plugin                                                                                     | In a plugin   |
+| Name              | What it is                                                                                                     | When              |
+| ----------------- | -------------------------------------------------------------------------------------------------------------- | ----------------- |
+| `data`            | The records                                                                                                    | Always            |
+| `can`             | Whether they have a right: [`await can("invoice.read", "email")`](../people/roles.md#ask-what-they-may-do)     | Not with `runsAs` |
+| `use`             | Gives a [service](./services.md)                                                                               | Always            |
+| `log`             | Writes to the [log](../online/logs.md#your-own-lines), also if nothing is saved in the end                     | Always            |
+| `measure`         | [Runs a function, and says how long it took](../online/logs.md#measure-a-part-yourself) if the request is slow | Always            |
+| `run`             | Runs another action in the same transaction                                                                    | With `calls`      |
+| `later`           | Starts a job once the change is saved                                                                          | Always            |
+| `emit`            | Says that something has happened to a record                                                                   | With `emits`      |
+| `newId`           | A new ID, the same in each try                                                                                 | Always            |
+| `now`             | When it began, as an ISO text                                                                                  | Always            |
+| `round`, `divide` | Exact amounts, by a rule in `rounds`                                                                           | With `rounds`     |
+| `settings`        | The settings of the plugin                                                                                     | In a plugin       |
 
 ## Errors
 

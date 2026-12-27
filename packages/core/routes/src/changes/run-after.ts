@@ -1,5 +1,5 @@
 // Runs what an app adds to the answer of a plugin.
-import { type EdgeAnswer, type ReadAccess, Redirect, Reply } from "@unpublished/contracts";
+import { type Can, type EdgeAnswer, type ReadAccess, Redirect, Reply, untilCanEnds } from "@unpublished/contracts";
 import type { AddressPart } from "../address.ts";
 import { placeholdersIn } from "../address-tree.ts";
 import { routeAnswerFrom, safeAsPage, UnsendableAnswer } from "../answer.ts";
@@ -15,6 +15,8 @@ export interface Extension {
 export interface ExtendedAnswer extends Pick<RouteRun, "collections" | "life" | "services"> {
   /** What whoever asks may see. */
   readonly read: ReadAccess;
+  /** Answers for them. */
+  readonly hasRight: Can;
   readonly path: readonly string[];
   readonly query: readonly QueryPart[];
 }
@@ -26,15 +28,16 @@ export async function extendAnswer(
   run: ExtendedAnswer,
 ): Promise<EdgeAnswer> {
   const { path, query } = run;
-  const { data, use } = readingWith(run.read, run);
+  const { ofCode, data, can, use } = readingWith(run.read, run);
   const input = Object.freeze({
     params: Object.freeze(Object.fromEntries(placeholdersIn(parts, path))),
     query: textsIn(query),
     answer: valueIn(answer),
     data,
+    can,
     use,
   });
-  return withValue(answer, await orRefusal(() => after(input)));
+  return withValue(answer, await orRefusal(() => untilCanEnds(ofCode, () => after(input))));
 }
 
 const textsIn = (query: readonly QueryPart[]) =>

@@ -78,3 +78,16 @@ test("(S) an action and a hook ask for services in the name of whoever brought t
   assert.deepEqual((await outcomeOf([reads], { more: { services: heard } })).titles, ["a"]);
   assert.deepEqual([...new Set(asked)].toSorted(), ["app", "kite"]);
 });
+
+test("(S) an action that forgets to wait for its can saves nothing", async () => {
+  const code = async ({ can, data }: ActionContext) => {
+    if (!can("note.read", "title")) {
+      return {};
+    }
+    await data.note.create({ title: "forgotten" });
+    return {};
+  };
+  const app = appOf({ definitions: [actionOf(code)] });
+  assert.equal(codeOf(await app.run("note.odd", {})), "action.failed");
+  assert.deepEqual(app.data.saved, []);
+});

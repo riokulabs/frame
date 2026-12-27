@@ -1,5 +1,6 @@
 // How an app developer changes a route that a plugin answers. Nothing here checks anything or throws: every mistake is
 // reported at once when the app is prepared.
+import type { Can } from "../can.ts";
 import { noteDefinition } from "../noted.ts";
 import type { UseService } from "../services/services.ts";
 import type { Placeholder, RouteData, route } from "./define-route.ts";
@@ -16,6 +17,8 @@ export interface AfterInput<Address extends string> {
   readonly answer: Readonly<Record<string, unknown>> | undefined;
   /** The records that the caller may see. */
   readonly data: RouteData;
+  /** Whether the caller has a right: `if (await can("line.read", "price"))`. */
+  readonly can: Can;
   /** Gives a service that has the same `data`. */
   readonly use: UseService;
 }

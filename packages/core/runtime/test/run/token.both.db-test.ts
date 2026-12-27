@@ -30,7 +30,7 @@ const files = {
       framework: "~0.0.0",
       key: "notes",
       module: "./index.js",
-      routes: [{ name: "GET /twice" }, { name: "GET /go-on" }],
+      routes: [{ name: "GET /twice" }, { name: "GET /go-on" }, { name: "GET /notes-may" }],
     },
     runsAs: { role: "notes.system", grants: ["ticket.read"] },
   },
@@ -47,10 +47,12 @@ const files = {
         await new Promise((resolve) => setTimeout(resolve, 100));
         return [first, await names(data)];
       } }),
+      route("GET /notes-may", { handle: async ({ can }) => [await can("ticket.read"), await can("team.read")] }),
       route("GET /go-on", { handle: () => { goOn(); return true; } }),
     ] });`,
   "routes/refund.ts": `import { route } from "@unpublished/sdk";
-    export const refund = route("POST /refund", { roles: ["agent"], handle: () => true });`,
+    export const refund = route("POST /refund", { roles: ["agent"], handle: () => true });
+    export const may = route("GET /may", { handle: async ({ can }) => [await can("ticket.read"), await can("ticket.create")] });`,
   "access/attributes.ts": `import { defineAttribute } from "@unpublished/sdk";
     export const teams = defineAttribute("teams", {
       from: "team", where: ({ record, principal }) => record.createdBy.eq(principal.member) });`,
@@ -163,4 +165,14 @@ test("(S) tokens go on while the key is replaced, and after its end at once they
     const { status, body } = await get(port, tickets, { Authorization: `Bearer ${secret}` });
     assert.deepEqual(codeOf({ status, json: JSON.parse(body) }), [401, "auth.required"]);
   }
+});
+
+test("(S) can says no to a change with a token that only reads, and in a route of a plugin to what the plugin may not do", async (t) => {
+  const { ask, make, workspace, database } = await desk(t);
+  const member = await joined(database, workspace, ana, "agent");
+  const [all, reading] = [await make(member), await make(member, "read")];
+  assert.deepEqual((await ask(all.secret, "GET", "/may")).json, [true, true]);
+  assert.deepEqual((await ask(reading.secret, "GET", "/may")).json, [true, false]);
+  // Ana may read the teams, and the plugin may not.
+  assert.deepEqual((await ask(all.secret, "GET", "/notes-may")).json, [true, false]);
 });

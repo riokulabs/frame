@@ -1,5 +1,6 @@
 // How an app developer loads something that many routes need, once and before their code. Nothing here checks anything or
 // throws: every mistake is reported at once when the app is prepared, with the route that lists it.
+import type { Can } from "../can.ts";
 import type { UseService } from "../services/services.ts";
 import type { RouteData } from "./define-route.ts";
 
@@ -11,6 +12,8 @@ export interface LoadInput<Params extends string> {
    * in an open route without a role. So one route can find a record, and another one not.
    */
   readonly data: RouteData;
+  /** Whether whoever asks has a right. It throws in a route with `runsAs`. */
+  readonly can: Can;
   /** Gives a service that has the same `data`, so it changes nothing here. */
   readonly use: UseService;
 }

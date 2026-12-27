@@ -4,7 +4,10 @@ import { byName } from "@unpublished/actions";
 import {
   type AppServices,
   type AskedChanges,
+  type Can,
+  type CanOfCode,
   Changes,
+  canOfCode,
   type Data,
   eachOf,
   type Failure,
@@ -20,6 +23,7 @@ import {
   roundingBy,
   safeValue,
   type UseService,
+  untilCanEnds,
 } from "@unpublished/contracts";
 import { readingMethods } from "./address.ts";
 import { linkToWith, type RouteAnswer, type RouteLinks, RouteRefusal, routeAnswerFrom } from "./answer.ts";
@@ -98,6 +102,11 @@ export interface RouteRun {
   readonly message?: TakenMessage;
   /** Gives the answer that is a stream. Rejects for a question that is refused. Absent in an app without a database. */
   readonly listen?: ((asked: ToListen) => Promise<RouteAnswer>) | undefined;
+  /**
+   * Answers for the caller, held to the rights of `plugin` too, for a role in place of them, or for nobody where nobody is
+   * signed in.
+   */
+  readonly hasRight: (whose: "caller" | "role" | "nobody", plugin?: string) => Can;
   /** The names of all collections. */
   readonly collections: readonly string[];
   readonly services: AppServices;
@@ -120,8 +129,8 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
       links: request.links,
       ...(loads && {
         // Its questions belong to the transaction, which ends by itself also if whoever asked is gone.
-        load: (records: ReadAccess, values: unknown) =>
-          loadAll(loads, values, readingWith(records, { ...run, services, life: endless })),
+        load: (records: ReadAccess, can: Can, values: unknown) =>
+          loadAll(loads, values, readingWith(records, { ...run, services, life: endless, hasRight: can })),
       }),
     });
   }
@@ -129,7 +138,7 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
   if (role !== undefined) {
     await checkNamed(route, role, { params, query, body });
   }
-  const { data, use, log, measure } = readingOf(route, role, run, mayListen(route));
+  const { ofCode, data, can, use, log, measure } = readingOf(route, role, run, mayListen(route));
   const who = route.asksWho ? await caller?.visitor() : undefined;
   if (run.life.isOver) {
     return never(run.life); // Whoever asked was told that nothing had begun.
@@ -142,8 +151,10 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
   const rounding = roundingBy(route.name, route.rounds);
   const given = await orRefusal(async () => {
     const loaded = loads && (await loadAll(loads, params, readingOf(route, role, run)));
-    return route.handle(
-      Object.freeze({ params, query, body, data, use, log, measure, who, linkTo, ...rounding, ...loaded }),
+    return untilCanEnds(ofCode, () =>
+      route.handle(
+        Object.freeze({ params, query, body, data, can, use, log, measure, who, linkTo, ...rounding, ...loaded }),
+      ),
     );
   });
   const asked = Changes.askedIn(given);
@@ -223,25 +234,42 @@ type Reading = Omit<RouteRun, "request" | "asRole">;
  */
 function readingOf(route: FoundRoute["route"], role: RoleRights | undefined, run: Reading, listens = false) {
   const { plugin, isOpen } = route;
+  const hasRight = run.hasRight(role !== undefined ? "role" : isOpen ? "nobody" : "caller", plugin);
   if (plugin === undefined) {
-    return readingWith(role?.data ?? (isOpen ? undefined : run.caller?.data), run, listens);
+    return readingWith(role?.data ?? (isOpen ? undefined : run.caller?.data), { ...run, hasRight }, listens);
   }
   const data = role?.data ?? (isOpen ? undefined : run.caller?.heldTo(plugin));
-  return readingWith(data, { ...run, services: run.services.of(plugin) }, listens);
+  return readingWith(data, { ...run, hasRight, services: run.services.of(plugin) }, listens);
 }
 
 /** What code around or in this route can read, and services that can read the same. Each piece of code gets its own. */
 export const readingFor = ({ isOpen }: FoundRoute["route"], run: Reading) =>
-  readingWith(isOpen ? undefined : run.caller?.data, run);
+  readingWith(isOpen ? undefined : run.caller?.data, {
+    ...run,
+    hasRight: run.hasRight(isOpen ? "nobody" : "caller"),
+  });
 
 const endless: RequestLife = { isOver: false, isAnswered: false, askedLate() {}, heldForGood() {} };
 
 /** Without anything to read with, each question is refused. `listens`: the code can hand on changes. No service can. */
 export function readingWith(
   read: ReadAccess | undefined,
-  { collections, life, services }: Pick<RouteRun, "collections" | "life" | "services">,
+  {
+    collections,
+    life,
+    services,
+    hasRight,
+  }: Pick<RouteRun, "collections" | "life" | "services"> & { readonly hasRight: Can },
   listens = false,
-): { readonly data: object; readonly use: UseService; readonly log: Log; readonly measure: Measure } {
+): {
+  readonly data: object;
+  readonly can: Can;
+  readonly use: UseService;
+  readonly log: Log;
+  readonly measure: Measure;
+  /** Whoever runs the code looks at its end for calls of `can` that nobody waited for. */
+  readonly ofCode: CanOfCode;
+} {
   const asked = askedIn(life);
   const reading = (canListen: boolean) =>
     dataOf(collections, (name) => ({
@@ -249,9 +277,11 @@ export function readingWith(
       changes: canListen ? changesOf(name) : noChanges,
     }));
   const data = reading(listens);
-  const use = makeUse(services, (listens ? reading(false) : data) as Data);
+  const ofCode = canOfCode(asked(async (...given) => hasRight(...given)));
+  const { can } = ofCode;
+  const use = makeUse(services, { data: (listens ? reading(false) : data) as Data, can });
   const { log, measure } = services;
-  return { data, use, log, measure }; // The type of `use` can also change records. What a route gets cannot.
+  return { data, can, use, log, measure, ofCode }; // The type of `use` can also change records. What a route gets cannot.
 }
 
 /** What the code gives, or its refusal with its own sentence. */

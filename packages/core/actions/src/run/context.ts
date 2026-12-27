@@ -3,8 +3,10 @@ import {
   type ActionContext,
   type AppServices,
   type BeforeContext,
+  type Can,
   type CatalogAction,
   type Collection,
+  canOfCode,
   type DataAccess,
   makeUse,
   type ReadAccess,
@@ -29,6 +31,8 @@ import { findingOf, onlyKnown } from "./methods.ts";
 export interface Around {
   readonly action: CatalogAction;
   readonly data: DataAccess;
+  /** Answers for those whose rights `data` has. */
+  readonly hasRight: Can;
   /** The names of all that there are. */
   readonly collections: readonly string[];
   readonly services: AppServices;
@@ -72,7 +76,13 @@ export interface Context {
   /** The same as `ctx.data`, for a name that is only known when the action runs. */
   collectionOf(name: string): Collection;
   /** Closes `ctx`. Gives its first error, also one that the code caught, and the calls that still run. */
-  end(): { readonly first: ContextError | undefined; readonly running: readonly string[] };
+  end(): EndOfContext;
+}
+export interface EndOfContext {
+  readonly first: ContextError | undefined;
+  readonly running: readonly string[];
+  /** A call of `can` for whose answer nobody waited. */
+  readonly forgotten: TypeError | undefined;
 }
 
 /** It asks `data` nothing itself. What the other action asks counts there. */
@@ -89,7 +99,9 @@ export function contextFor(around: Around): Context {
   };
   const records = byName(collectionFor);
   const rounding = watchedRounding(watch.now);
-  const useService = makeUse(services, records, rounding);
+  const ofCode = canOfCode(around.hasRight);
+  const { can } = ofCode;
+  const useService = makeUse(services, { data: records, can }, rounding);
   const ctx: ActionContext<string> = {
     get now() {
       return open(() => now);
@@ -99,6 +111,7 @@ export function contextFor(around: Around): Context {
     },
     newId: () => open(newId),
     data: records,
+    can,
     log: services.log,
     measure: services.measure,
     use: (asked: unknown) => open(() => usedBy(asked, useService)),
@@ -127,10 +140,15 @@ export function contextFor(around: Around): Context {
       ),
     ...rounding(action.name, action.rounds),
   };
-  return { ctx: Object.freeze(ctx), collectionOf: collectionFor, end: watch.end };
+  return {
+    ctx: Object.freeze(ctx),
+    collectionOf: collectionFor,
+    end: () => ({ ...watch.end(), forgotten: ofCode.end() }),
+  };
 }
 
-export interface AroundHook extends Pick<Around, "collections" | "services" | "settings" | "now" | "late" | "asks"> {
+export interface AroundHook
+  extends Pick<Around, "hasRight" | "collections" | "services" | "settings" | "now" | "late" | "asks"> {
   readonly id: string;
   readonly rounds: Rounds;
   readonly read: ReadAccess;
@@ -140,7 +158,8 @@ export interface AroundHook extends Pick<Around, "collections" | "services" | "s
  * The `ctx` of a before hook (RFC 23 rule 20). `end` gives only an error of the database: any other counts if the hook
  * throws it (rule 29).
  */
-export function readingContextFor({ id, rounds, read, collections, services, settings, now, late, asks }: AroundHook) {
+export function readingContextFor(around: AroundHook) {
+  const { id, rounds, read, collections, services, settings, now, late, asks } = around;
   const watch = watching(id, { late, asks }, (error) =>
     failureOfDatabase(error) === undefined ? undefined : { error },
   );
@@ -164,7 +183,9 @@ export function readingContextFor({ id, rounds, read, collections, services, set
     return watch.now(() => collectionIn(readerOf, collections, name), make);
   });
   const rounding = watchedRounding(watch.now);
-  const useService = makeUse(services, records, rounding);
+  const ofCode = canOfCode(around.hasRight);
+  const { can } = ofCode;
+  const useService = makeUse(services, { data: records, can }, rounding);
   const ctx: BeforeContext<string> & Pick<ActionContext, "run" | "emit" | "later"> = {
     get now() {
       return watch.now(() => now);
@@ -173,6 +194,7 @@ export function readingContextFor({ id, rounds, read, collections, services, set
       return watch.now(() => settings);
     },
     data: records,
+    can,
     log: services.log,
     measure: services.measure,
     use: (asked: unknown) => watch.now(() => usedBy(asked, useService)),
@@ -189,7 +211,7 @@ export function readingContextFor({ id, rounds, read, collections, services, set
       ),
     ...rounding(id, rounds),
   };
-  return { ctx: Object.freeze(ctx), end: watch.end };
+  return { ctx: Object.freeze(ctx), end: () => ({ ...watch.end(), forgotten: ofCode.end() }) };
 }
 
 /** So a mistake in rounding counts also if the code catches it, and a use after the end is reported. */
