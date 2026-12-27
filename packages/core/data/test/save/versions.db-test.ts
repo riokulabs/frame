@@ -3,16 +3,24 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Seen } from "@unpublished/contracts";
 import { openDatabase } from "@unpublished/database";
-import { engine } from "../support/database.ts";
+import { engine, onceOf } from "../support/database.ts";
 import { asked, changingDesk, code, conflict, ticket } from "./support/changing.ts";
 import { acme, begun, idOf, member } from "./support/desk.ts";
 
-test(`${engine}: (S) RFC 24 rule 13: the names of the changed fields leave out what somebody may not read`, async (t) => {
-  const { change } = await changingDesk(t);
-  await change({ title: "b", secret: "x", team: "y" }, { version: 1 });
-  await assert.rejects(change({ title: "c" }, { version: 1 }), conflict(2, ["secret", "team", "title"]));
-  await assert.rejects(change({ title: "c" }, { version: 1 }, asked("editor-without-secret")), conflict(2, ["title"]));
-});
+const once = onceOf(test);
+
+once(
+  `${engine}: (S) RFC 24 rule 13: the names of the changed fields leave out what somebody may not read`,
+  async (t) => {
+    const { change } = await changingDesk(t);
+    await change({ title: "b", secret: "x", team: "y" }, { version: 1 });
+    await assert.rejects(change({ title: "c" }, { version: 1 }), conflict(2, ["secret", "team", "title"]));
+    await assert.rejects(
+      change({ title: "c" }, { version: 1 }, asked("editor-without-secret")),
+      conflict(2, ["title"]),
+    );
+  },
+);
 
 test(`${engine}: (S) after two changes of one record at the same moment, the next one begins with both of them`, async (t) => {
   const { act, row, entries } = await changingDesk(t, { title: "a", team: "sales" });
@@ -53,7 +61,7 @@ const requested = (seen: Seen, id = ticket, readers = [member("editor")]) => [
   { collection: "ticket", id, readers, seen },
 ];
 
-test(`${engine}: (S) an old version of a hidden record gets the answer of one that nobody has`, async (t) => {
+once(`${engine}: (S) an old version of a hidden record gets the answer of one that nobody has`, async (t) => {
   const { act, change } = await changingDesk(t);
   await change({ title: "b" }, { version: 1 });
   const answers = await Promise.allSettled(

@@ -4,8 +4,10 @@ import { type TestContext, test } from "node:test";
 import { openDatabase } from "@unpublished/database";
 import { makeRecordStore } from "../../src/run/run.ts";
 import type { Attempt } from "../../src/save/save.ts";
-import { databaseFor, engine } from "../support/database.ts";
+import { databaseFor, engine, onceOf } from "../support/database.ts";
 import { access, acme, ana, anaId, birch, catalog, idOf, member, model, now } from "./support/desk.ts";
+
+const once = onceOf(test);
 
 const never = new AbortController().signal;
 
@@ -57,7 +59,7 @@ test(`${engine}: 50 at once have each number once`, async (t) => {
   assert.deepEqual(new Set(saved), new Set(made.keys()));
 });
 
-test(`${engine}: an action that fails leaves no gap, and two in one action follow each other`, async (t) => {
+once(`${engine}: an action that fails leaves no gap, and two in one action follow each other`, async (t) => {
   const { make, numbers } = await desk(t);
   const failed = new Error("it failed");
   const fail = () => {
@@ -71,7 +73,7 @@ test(`${engine}: an action that fails leaves no gap, and two in one action follo
   assert.deepEqual([made.get(one), made.get(two), made.get(three)], [1, 2, 3]);
 });
 
-test(`${engine}: (S) each workspace and each collection counts for itself`, async (t) => {
+once(`${engine}: (S) each workspace and each collection counts for itself`, async (t) => {
   const { make, numbers } = await desk(t);
   await make(["invoice", "invoice", "receipt"]);
   await make(["invoice"], birch);

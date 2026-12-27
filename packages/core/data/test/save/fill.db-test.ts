@@ -5,9 +5,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { Json } from "@unpublished/contracts";
 import { type Database, DatabaseError, openDatabase, type Session, stored } from "@unpublished/database";
 import { fillRecords } from "../../src/save/save.ts";
-import { engine } from "../support/database.ts";
+import { engine, onceOf } from "../support/database.ts";
 import { changingDesk, ticket } from "./support/changing.ts";
 import { acme, birch, idOf, model } from "./support/desk.ts";
+
+const once = onceOf(test);
 
 const app = (id: string) => ({ owner: "app", id });
 type Row = Record<string, unknown>;
@@ -44,19 +46,22 @@ async function fillDesk(t: TestContext, first: object = {}) {
   return { ...desk, fill, add, all, foldsOf };
 }
 
-test(`${engine}: a second time, and for one with a value, for one that is gone or of another workspace, nothing is written`, async (t) => {
-  const { fill, add, everything } = await fillDesk(t, { secret: "" });
-  await add("ticket", ticket, { title: "b", priority: "low", status: "st_new" }, birch);
-  const before = await everything();
-  await fill("ticket", "secret", "x", [ticket, idOf(77)]);
-  await fill("ticket", "secret", "x", []);
-  assert.deepEqual(await everything(), before);
-  await fill("ticket", "secret", "x", [ticket], birch);
-  const once = await everything();
-  assert.notDeepEqual(once, before);
-  await fill("ticket", "secret", "x", [ticket], birch);
-  assert.deepEqual(await everything(), once);
-});
+once(
+  `${engine}: a second time, and for one with a value, for one that is gone or of another workspace, nothing is written`,
+  async (t) => {
+    const { fill, add, everything } = await fillDesk(t, { secret: "" });
+    await add("ticket", ticket, { title: "b", priority: "low", status: "st_new" }, birch);
+    const before = await everything();
+    await fill("ticket", "secret", "x", [ticket, idOf(77)]);
+    await fill("ticket", "secret", "x", []);
+    assert.deepEqual(await everything(), before);
+    await fill("ticket", "secret", "x", [ticket], birch);
+    const once = await everything();
+    assert.notDeepEqual(once, before);
+    await fill("ticket", "secret", "x", [ticket], birch);
+    assert.deepEqual(await everything(), once);
+  },
+);
 
 test(`${engine}: what the older release saves while the fill waits for the record stays`, async (t) => {
   const { fill, add, all, options } = await fillDesk(t);
@@ -80,29 +85,35 @@ test(`${engine}: what the older release saves while the fill waits for the recor
   );
 });
 
-test(`${engine}: when one record is refused, none of the batch has anything, neither its value nor an entry`, async (t) => {
-  const { fill, add, everything, database } = await fillDesk(t);
-  const ids = [ticket, idOf(2), idOf(3)];
-  for (const id of ids.slice(1)) {
-    await add("ticket", id, { title: "b", priority: "low", status: "st_new" });
-  }
-  // The last write of all has the values of all three. It is sent twice, and the history has a place for each of them once.
-  let writes = 0;
-  const refusing: Database["transaction"] = (workspace, work, options) =>
-    database.transaction(
-      workspace,
-      (session) => {
-        const run: Session["run"] = async (query) => {
-          const isLast = query.compile().sql.includes("sys_change_values");
-          writes += isLast ? 1 : 0;
-          return isLast ? session.run(query).then(() => session.run(query)) : session.run(query);
-        };
-        return work({ ...session, run });
-      },
-      options,
+once(
+  `${engine}: when one record is refused, none of the batch has anything, neither its value nor an entry`,
+  async (t) => {
+    const { fill, add, everything, database } = await fillDesk(t);
+    const ids = [ticket, idOf(2), idOf(3)];
+    for (const id of ids.slice(1)) {
+      await add("ticket", id, { title: "b", priority: "low", status: "st_new" });
+    }
+    // The last write of all has the values of all three. It is sent twice, and the history has a place for each of them once.
+    let writes = 0;
+    const refusing: Database["transaction"] = (workspace, work, options) =>
+      database.transaction(
+        workspace,
+        (session) => {
+          const run: Session["run"] = async (query) => {
+            const isLast = query.compile().sql.includes("sys_change_values");
+            writes += isLast ? 1 : 0;
+            return isLast ? session.run(query).then(() => session.run(query)) : session.run(query);
+          };
+          return work({ ...session, run });
+        },
+        options,
+      );
+    const before = await everything();
+    await assert.rejects(
+      fill("ticket", "secret", "x", ids, acme, { ...database, transaction: refusing }),
+      DatabaseError,
     );
-  const before = await everything();
-  await assert.rejects(fill("ticket", "secret", "x", ids, acme, { ...database, transaction: refusing }), DatabaseError);
-  assert.equal(writes, 1);
-  assert.deepEqual(await everything(), before);
-});
+    assert.equal(writes, 1);
+    assert.deepEqual(await everything(), before);
+  },
+);

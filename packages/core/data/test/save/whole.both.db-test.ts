@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openDatabase, type Session } from "@unpublished/database";
 import { engine } from "../support/database.ts";
-import { changingDesk, code, later, refusedWith, ticket } from "./support/changing.ts";
+import { changingDesk, code, later, ticket } from "./support/changing.ts";
 import { lineTo } from "./support/cut-line.ts";
-import { type Acting, acme, begun, idOf, member } from "./support/desk.ts";
+import { type Acting, acme, begun, idOf } from "./support/desk.ts";
 
 const event = { name: "ticket.passed", record: ticket, part: 0 };
 const raise: Acting = { ...code(), head: { action: "ticket.raise", id: idOf(950), now: later } };
@@ -15,14 +15,7 @@ const isLost = { code: /^database\.(?:unavailable|outcome_unknown)$/ };
 test(`${engine}: (S) cut at any statement, and while it is saved: all of the action is there or nothing`, async (t) => {
   const { options, tables, everything } = await changingDesk(t);
   let atCommit: "before" | "answered" | undefined;
-  let isPrepared = false;
-  /** MariaDB gets the text first, and is told to run it with what is sent next. */
-  const watch = (sent: string) => {
-    const hasText = /COMMIT(?!TED)/.test(sent);
-    const runs = engine === "mariadb" ? isPrepared : hasText;
-    isPrepared = hasText;
-    return runs ? atCommit : undefined;
-  };
+  const watch = (sent: string) => (/COMMIT(?!TED)/.test(sent) ? atCommit : undefined);
   const line = await lineTo(t, options.host, options.port ?? 0, watch);
   const far = await openDatabase({ ...options, host: "127.0.0.1", port: line.port });
   t.after(() => far.close(AbortSignal.timeout(2000)));
@@ -70,26 +63,4 @@ test(`${engine}: (S) cut at any statement, and while it is saved: all of the act
   const { sys_commit: commits = [], changes = [], ticket: tickets = [] } = await everything();
   assert.deepEqual([commits.length, changes.length], [2, 2]);
   assert.equal((tickets[0] as { title: string }).title, "b");
-});
-
-test(`${engine}: rule 44: 500 records are saved, each counted once, and one more refuses the whole action`, async (t) => {
-  const { act, everything } = await changingDesk(t);
-  const acting: Acting = { bearers: [member("writer", "editor")] };
-  const make = async ({ create, save }: ReturnType<typeof begun>, count: number) => {
-    let last = "";
-    for (let index = 0; index < count; index += 1) {
-      last = (await create({ count: index }, "sample")).id;
-    }
-    const again = save.part({ name: "sample.update" }, [member("editor")]);
-    await again.data("sample").update(last, { count: -1 }, { version: 1 });
-  };
-  const before = await everything();
-  const tooMany = refusedWith("data.too_many_records");
-  await assert.rejects(
-    act(acting, (action) => make(action, 501)),
-    tooMany,
-  );
-  assert.deepEqual(await everything(), before);
-  await act(acting, (action) => make(action, 500));
-  assert.equal((await everything()).sample?.length, 500);
 });

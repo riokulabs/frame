@@ -6,8 +6,10 @@ import { takeAnew } from "../../src/give-out/give-out.ts";
 import { raise } from "../../src/give-out/taken-rows.ts";
 import type { PartAccess } from "../../src/save/save.ts";
 import { acme, idOf } from "../save/support/desk.ts";
-import { engine } from "../support/database.ts";
+import { engine, onceOf } from "../support/database.ts";
 import { bookings, changeIn, deskOn, hours, model, refusalOf } from "./support/bookings.ts";
+
+const once = onceOf(test);
 
 const [red, blue] = [1, 2].map(idOf) as [string, string];
 const [one, two] = [11, 12].map(idOf) as [string, string];
@@ -114,7 +116,7 @@ const cases: readonly Case[] = [
   ],
 ];
 
-test(`${engine}: (S) a new record takes what it has at the end of its action, and the row says so`, async (t) => {
+once(`${engine}: (S) a new record takes what it has at the end of its action, and the row says so`, async (t) => {
   const { add, sort, takenIn, others: database, tables } = await bookings(t);
   for (const [index, [name, work, expected]] of cases.entries()) {
     const [a, b, red, blue, event] = [1, 2, 3, 4, 5].map((place) => idOf(100 + index * 10 + place)) as [
