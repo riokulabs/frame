@@ -297,11 +297,11 @@ test("(S) no text about a missing right shows a name with a secret in it", () =>
 test("(S) check names an open route in which a stranger can change a record by its ID, and the job that could not run there", async () => {
   const outcome = await prepare({
     "access/form.ts": `import { allow } from "@unpublished/contracts";
-      export const form = defineRole("form", { grants: [allow("desk.close"), allow("ticket.close"), allow("ticket.read")] });`,
+      export const form = defineRole("form", { grants: [allow("ticket.shut"), allow("ticket.close"), allow("ticket.read")] });`,
     "routes/close.ts": `import { on, route } from "@unpublished/contracts";
       const open = { from: "anyone", runsAs: "form", limit: "30 per hour" } as const;
       export const close = route("POST /tickets/:ticket/close", { ...open,
-        action: "desk.close", writes: [], calls: ["ticket.close"], params: { ticket: id("ticket") },
+        action: "ticket.shut", writes: [], calls: ["ticket.close"], params: { ticket: id("ticket") },
         async handle({ params, run }) { await run("ticket.close", { id: params.ticket }); } });
       export const tell = job("ticket.tell", { input: { ticket: id("ticket") }, run() {} });
       export const count = job("ticket.count", { runsAs: "form", run() {} });

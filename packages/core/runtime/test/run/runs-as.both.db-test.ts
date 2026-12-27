@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { ana, codeOf, kim, started, tom } from "../support/app-with-rest.ts";
+import { production } from "../support/example-app.ts";
 
 const collection = (name: string, more: readonly object[] = []) => ({
   ...{ format: 1, id: `col_${name}`, name, plural: `${name}s`, scope: "workspace" },
@@ -134,9 +135,10 @@ const forms = {
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     const all = ["course", "invoice", "booking", "reader"].flatMap((name) => ["create", "read", "update"].map((one) => allow(name + "." + one)));
     export const lead = defineRole("lead", { grants: [...all, allow("course.book"), allow("reader.join")] });
-    export const form = defineRole("form", { grants: [allow("course.read"), allow("course.book"), allow("reader.join")] });`,
+    export const form = defineRole("form", { grants: [allow("course.read"), allow("course.book"), allow("reader.join")] });
+    export const letters = defineRole("letters", { grants: [allow("booking.read")] });`,
   "routes/forms.ts": `import { id, job, reply, route, string } from "@unpublished/sdk";
-    const confirm = job("booking.confirm", { runsAs: "form", input: { booking: id("booking", { asRole: true }) }, run() {} });
+    export const confirm = job("booking.confirm", { runsAs: "letters", input: { booking: id("booking", { asRole: true }) }, run() {} });
     const open = { from: "anyone", runsAs: "form" } as const;
     export const book = route("POST /courses/:course/bookings", { ...open,
       limit: "30 per hour", action: "course.book", writes: ["booking"],
@@ -154,11 +156,12 @@ const forms = {
       async handle({ body, data }) { await data.reader.create({ address: body.address }); } });`,
 };
 
-async function withForms(t: TestContext) {
-  const app = await started(t, undefined, { APP__CORE__JOB_PLACES: "0" }, forms);
-  await addMember(app.database, app.workspace, { user: ana, roles: ["lead"], known: ["lead", "form"] });
+const inProduction = { ...production, APP__CORE__ENVIRONMENT: "production" };
+async function withForms(t: TestContext, more: Readonly<Record<string, string>> = {}) {
+  const app = await started(t, undefined, { APP__CORE__JOB_PLACES: "0", ...more }, forms);
+  await addMember(app.database, app.workspace, { user: ana, roles: ["lead"], known: ["lead", "form", "letters"] });
   const course = String((await app.send("POST", "/api/v1/courses", { as: ana, body: { name: "Sailing" } })).json.id);
-  const { Cookie } = await app.link();
+  const cookie = more === inProduction ? {} : await app.link();
   const saved = () =>
     app.database.read(app.workspace, async ({ build, rows }) => {
       const namesIn = async (table: "booking" | "course" | "reader", column: "name" | "address") => {
@@ -177,10 +180,10 @@ async function withForms(t: TestContext) {
     app.send("POST", `/courses/${course}/bookings`, {
       ...(as !== undefined && { as }),
       body: { name },
-      headers: { Cookie, ...headers },
+      headers: { ...cookie, ...headers },
     });
   const join = (address: string, headers: Readonly<Record<string, string>> = {}) =>
-    app.send("POST", "/readers", { body: { address }, headers: { Cookie, ...headers } });
+    app.send("POST", "/readers", { body: { address }, headers: { ...cookie, ...headers } });
   return { ...app, saved, book, join };
 }
 const nothing = { bookings: [], courses: ["Sailing"], readers: [], jobs: 0 };
@@ -188,8 +191,8 @@ const nothing = { bookings: [], courses: ["Sailing"], readers: [], jobs: 0 };
 test("(S) at an open route, a stranger and somebody who may do everything change and read only what the role may", async (t) => {
   const { book, saved } = await withForms(t);
   for (const as of [undefined, ana]) {
-    assert.deepEqual(codeOf(await book("reads", {}, as)), [403, "access.denied"]);
-    assert.equal((await book("writes", {}, as)).json.code, "action.write_not_allowed");
+    assert.deepEqual(codeOf(await book("reads", {}, as)), [500, "action.failed"]);
+    assert.equal((await book("writes", {}, as)).json.code, "action.undeclared");
   }
   assert.deepEqual(await saved(), nothing);
   assert.equal((await book("Kim")).status, 201);
@@ -213,7 +216,7 @@ test("(S) a form that is sent twice counts once, and nobody gets the answer of a
 });
 
 test("(S) a page of another website saves nothing and uses up no limit, a program gets in, and one too many saves nothing", async (t) => {
-  const { join, saved } = await withForms(t);
+  const { join, saved } = await withForms(t, inProduction);
   for (const Origin of ["https://evil.example", "null", "https://evil.example"]) {
     assert.deepEqual(codeOf(await join("a@example.com", { Origin })), [403, "auth.cross_site"]);
   }

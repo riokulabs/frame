@@ -67,7 +67,7 @@ export const orderForm = defineRole("order-form", {
 - **Let the role read only the fields that the form compares.** Then a mistake in your code cannot show a stranger the names of all customers.
 - **Do not say what is there already.** The example gives everybody the same answer. If a value has to be unique, the app helps you: whoever sends one that is taken hears only `action.refused`, and in development the window says why.
 - **No page of another website can send to it.** It hears 403 `auth.cross_site`. A program that sends neither `Origin` nor `Sec-Fetch-Site` gets in.
-- **A [job](../core/jobs.md) that it starts needs a `runsAs` too,** since nobody is signed in. `check` names one that lacks it.
+- **A [job](../core/jobs.md) that it starts needs a `runsAs` too,** since nobody is signed in. `check` names one that lacks it. If the form may not read the new record, write `asRole: true` at the `id()` in the `input` of the job. Then only the role of the job has to be able to read it.
 
 **So that a form that is sent twice counts once,** make a key when the page opens, with `crypto.randomUUID()`, and send it in the header `Idempotency-Key`. The second one gets the answer of the first. No other form of a key is taken, because with one that somebody can guess they would get the answer of another person. A second try counts for the `limit` too.
 

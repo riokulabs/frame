@@ -121,8 +121,7 @@ type Checked<Asker> = { readonly routed: PassedToRoute<Asker> } | Answered;
 
 /** `routed`, or the answer that the request gets in its place. */
 export async function checkForRoute<Asker>(checks: RouteChecks<Asker>): Promise<Checked<Asker>> {
-  const { match, request, maybeStranger, ready, headers, namedWorkspace, links } = checks;
-  const isOpen = "isOpen" in match && match.isOpen;
+  const { match, maybeStranger, ready } = checks;
   // A stranger who is told of a sign-in or of a method would learn that there is an app.
   const isForMembers = "isOpen" in match && !match.isOpen;
   const who = maybeStranger || isForMembers ? await knownFor(checks) : undefined;
@@ -135,18 +134,26 @@ export async function checkForRoute<Asker>(checks: RouteChecks<Asker>): Promise<
     const { answer, failure } = checks.failed({ code: "request.wrong_method" });
     return { failure, answer: { ...answer, headers: { ...answer.headers, allow: match.allowed.join(", ") } } };
   }
-  if (isOpen) {
-    const foreign = match.isOpenChange ? checks.checkSiteOfAnybody(request) : undefined;
-    if (foreign !== undefined) {
-      return checks.failed(foreign);
-    }
-    return match.asksWho
-      ? withVisitor(checks, match.begin())
-      : { routed: { request, call: match.begin(), headers, namedWorkspace, links } };
+  if (match.isOpen) {
+    return forAnybody(checks, match);
   }
   return who === undefined || "refusal" in who
     ? checks.failed(who?.refusal ?? { code: "auth.required" })
     : inWorkspace(checks, match.begin(), who.who);
+}
+
+async function forAnybody<Asker>(
+  checks: RouteChecks<Asker>,
+  match: Extract<RouteMatch<Asker>, { readonly isOpen: boolean }>,
+): Promise<Checked<Asker>> {
+  const { request, headers, namedWorkspace, links } = checks;
+  const foreign = match.isOpenChange ? checks.checkSiteOfAnybody(request) : undefined;
+  if (foreign !== undefined) {
+    return checks.failed(foreign);
+  }
+  return match.asksWho
+    ? withVisitor(checks, match.begin())
+    : { routed: { request, call: match.begin(), headers, namedWorkspace, links } };
 }
 
 type Known<Asker> = Exclude<Who<Asker>, { readonly kind: "nobody" }>;

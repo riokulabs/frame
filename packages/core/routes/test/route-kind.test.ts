@@ -230,8 +230,8 @@ test("a route that changes records says what it changes and how that is called, 
     [
       "POST /a",
       { ...change, from: "anyone" },
-      "runsAs is missing. Nobody is signed in here, so a role has to have the right to save.",
       "limit is missing. Anybody could save here as often as they like.",
+      "runsAs is missing. Nobody is signed in here, so a role has to have the right to save.",
     ],
     ["POST /:name", { ...change, body: { name: string() } }, "body.name has the same name as one in params."],
     [
