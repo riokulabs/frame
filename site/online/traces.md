@@ -93,9 +93,9 @@ new NodeSDK({ instrumentations: [instrumentations] }).start();
 
 Your set-up decides then which traces are kept, and gives them numbers of its own. So look for the number of an answer as `fw.request`. A job has the same `fw.request` as the request that started it, in place of a link.
 
-## Not there yet
+## Commands
 
-- A command such as `migrate expand` has no trace.
+A command that uses the database has a trace too, such as `migrate expand`: how long it took, and the code if it ended with a problem. Each one is kept. It needs the same address, so set it also where your release runs the command.
 
 ## Related
 

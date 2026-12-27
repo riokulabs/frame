@@ -209,6 +209,7 @@ async function contractAt(call: CommandCall, target: Target, history: Parameters
 
 export const migrateContract: Command<Contracted> = {
   name: "migrate contract",
+  usesDatabase: true,
   about: [
     "Finish the migrations in the database, once no older release of the app runs any more",
     "New rules become binding, and what was taken out of the app is removed for good. No older release can use the database",

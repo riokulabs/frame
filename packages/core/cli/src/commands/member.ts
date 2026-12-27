@@ -233,6 +233,7 @@ const ownerAlone =
 
 export const memberAdd: Command<Added> = {
   name: "member add",
+  usesDatabase: true,
   about: [
     "Add a member with roles to a workspace, and print the ID that --as takes",
     "With --address, it lets in the person who signed up with it. If they are a member already, they get those of the roles",
