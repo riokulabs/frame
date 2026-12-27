@@ -1,5 +1,6 @@
 // Empties one month of one table of the history, in one step. The account of the app may not empty a table, so a procedure does it,
-// and it refuses every month that is not old, so nobody empties a young one in one step. That account can still delete single rows. Of each
+// and it refuses every month that is not old: an error in the app, or somebody with its password, takes no young one away. That holds
+// if the migrations have an account of their own. Of each
 // table, one month goes in a night, also with many servers: whoever set a wrong time sees it before a year is gone.
 import type { Engine } from "../connect/connect.ts";
 import { splitTables } from "../tables/tables.ts";
@@ -80,6 +81,12 @@ END`,
       ROLLBACK;
     END IF;
     RESIGNAL;
+  END;
+  -- Every account may set the clock of its connection, and all below goes by it. Where the server allows that to nobody, it is
+  -- right already, and this fails.
+  BEGIN
+    DECLARE CONTINUE HANDLER FOR SQLEXCEPTION BEGIN END;
+    SET SESSION timestamp = DEFAULT;
   END;
   IF of_table IS NULL OR next_month IS NULL OR BINARY of_table NOT IN (${names}) OR of_day > UTC_DATE() THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This is no month of the history that can be emptied.';

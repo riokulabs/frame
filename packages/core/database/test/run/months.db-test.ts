@@ -138,6 +138,11 @@ for (const engine of engines) {
     for (const call of refused) {
       await assert.rejects(askServer(database, call), DatabaseError, call);
     }
+    if (engine === "mariadb") {
+      // With this clock, the month of now would be old.
+      const later = `SET SESSION timestamp = ${Date.now() / 1000 + 100 * 24 * 3600}`;
+      await assert.rejects(askServer(database, later, empty("sys_commit", month(0))), DatabaseError);
+    }
     assert.deepEqual(await kept(), [idOf(1), idOf(2), idOf(3)]);
     // The last one is not there, and counts as empty.
     await askServer(database, empty("sys_commit", old), empty("sys_commit", month(-60)));
@@ -170,6 +175,12 @@ for (const engine of engines) {
     assert.deepEqual(all.toSorted(), ["gone", ...Array.from({ length: 5 }, () => tooSoon)].toSorted());
     const next = days[all.findIndex((said) => said !== "gone")];
     assert.deepEqual([await emptied(next), await count()], [tooSoon, 5]);
+    if (engine === "mariadb") {
+      // There, whoever calls can set the clock of the connection: back, so that the last month seems to go in the future.
+      const past = `SET SESSION timestamp = ${Date.now() / 1000 - 2 * 24 * 3600}`;
+      await assert.rejects(askServer(database, past, empty("sys_commit", String(next))), DatabaseError);
+      assert.equal(await count(), 5);
+    }
     // Of a clock that was wrong.
     await askServer(database, "UPDATE sys_emptied SET at = '2099-01-01 00:00:00'");
     assert.deepEqual([await emptied(next), await count()], ["gone", 4]);

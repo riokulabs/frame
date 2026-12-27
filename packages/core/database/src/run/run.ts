@@ -333,13 +333,13 @@ async function finish(means: Means, finished: Finished): Promise<void> {
     for (const one of old) {
       const name = `remove-month ${one.table} ${one.month}`;
       // One that somebody holds, such as a backup, waits for the next run. An empty month harms nobody.
-      await takeTurn(means, { name }, (query, closeAfter) => removeIfEmpty(query, engine, one, closeAfter)).catch(
-        (error: unknown) => {
-          if (!(error instanceof RunStopped) || error.problem.code !== "migration.blocked") {
-            throw error;
-          }
-        },
-      );
+      await takeTurn(means, { name, isTriedOnce: true }, (query, closeAfter) =>
+        removeIfEmpty(query, engine, one, closeAfter),
+      ).catch((error: unknown) => {
+        if (!(error instanceof RunStopped) || error.problem.code !== "migration.blocked") {
+          throw error;
+        }
+      });
     }
   }
 }

@@ -21,16 +21,21 @@ type Right = typeof read | typeof add | typeof change | typeof remove;
 const all = [read, add, change, remove];
 /** A link is there or not. Nothing in it can change. */
 const ofLinks = [read, add, remove];
+/** What happened stays as it was written. Only the procedure takes a whole month away, once it is old. */
+const ofHistory = [read, add];
 
 /** Every table of the framework stands here, but for those of folded forms and of links, so that a new one gets no right that nobody thought of. */
 const own: ReadonlyMap<string, readonly Right[]> = new Map([
   // Rule 52
   ...[
-    ...["sys_member", "sys_record", "sys_counter", "sys_commit", "sys_change", "sys_change_values", "sys_change_large"],
-    ...["sys_made", "sys_request_key", "sys_trash", "sys_trash_link"],
+    ...["sys_member", "sys_record", "sys_counter", "sys_made", "sys_request_key", "sys_trash", "sys_trash_link"],
     ...["sys_member_role", "sys_access", "sys_token", "sys_token_secret", "sys_job", "sys_job_name"],
     ...["sys_job_count", "sys_schedule", "sys_taken"],
-  ].map((table) => [table, all] as const),
+  ].map((table): [string, readonly Right[]] => [table, all]),
+  ...["sys_commit", "sys_change", "sys_change_values", "sys_change_large"].map((table): [string, readonly Right[]] => [
+    table,
+    ofHistory,
+  ]),
   // Which release is the newest. Nobody forgets one of them.
   ["sys_plan", [read, add]],
   ["sys_plan_now", [read, add, change]],
