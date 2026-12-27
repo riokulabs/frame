@@ -119,18 +119,27 @@ export interface AroundRequest {
   readonly signal: AbortSignal;
   /** Called when nobody waits any more, and never if that was so before. */
   onLeft(listener: () => void): void;
+  /** The code of the failure that whoever asked has got. Nothing for a success, and if nobody waited for the answer. */
+  readonly failure: string | undefined;
   /** Fulfilled when nothing more is sent, whether all of the answer was or not. */
   readonly closed: Promise<void>;
 }
 
-const aroundOf = ({ number, exchange }: RunningRequest): AroundRequest => ({
-  number,
-  get signal() {
-    return exchange.signal;
-  },
-  onLeft: (listener) => exchange.onLeft(listener),
-  closed: exchange.closed,
-});
+const aroundOf = (running: RunningRequest): AroundRequest => {
+  const { number, exchange } = running;
+  return {
+    number,
+    get failure() {
+      const hasLeft = exchange.hasLeft && !running.isBrokenOff; // One that is broken off still gets an answer.
+      return hasLeft ? undefined : running.failure;
+    },
+    get signal() {
+      return exchange.signal;
+    },
+    onLeft: (listener) => exchange.onLeft(listener),
+    closed: exchange.closed,
+  };
+};
 
 export interface HttpServer {
   /** The same answer as over a connection. It never rejects. A signal of the request that is aborted ends the work behind it. */
@@ -228,7 +237,8 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
       if (!isGone(error, exchange.signal)) {
         report({ event: "system.unexpected", request: number, error });
       }
-      return { answer: problemOf({ code: "system.unexpected" }, { request: number }) };
+      const failure = "system.unexpected";
+      return { answer: problemOf({ code: failure }, { request: number }), failure };
     });
     if (running.isBrokenOff) {
       return;
@@ -247,6 +257,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
   async function passOn(checked: Checked<Asker, Edge>, running: RunningRequest): Promise<void> {
     const { number, exchange } = running;
     if (!("answer" in checked) && options.mayBegin?.() === false) {
+      running.failure = "system.busy";
       const full = problemOf(withReason({ code: "system.busy" }, options.whyRefused), { request: number });
       await exchange.send({ ...full, headers: { ...full.headers, ...running.headers } });
       return;
@@ -264,6 +275,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
     } else if (checked.signingIn !== undefined) {
       await signingIn?.answer(checked.signingIn, exchange, number);
     } else {
+      running.failure = checked.failure;
       await exchange.send(checked.answer);
     }
   }
