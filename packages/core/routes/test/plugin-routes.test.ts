@@ -145,7 +145,7 @@ test("(S) a rule of the app at a wide address stands around a route that a plugi
     file: "routes/0.ts",
     definition: rule,
   };
-  assert.deepEqual(aroundKind.check([entry], known), []);
+  assert.deepEqual(aroundKind.check([entry], { ...known, routes }), []);
   const [brought = assert.fail()] = routeKind.prepare(routes, known).routes;
   const rules = aroundKind.prepare([entry], known).around(brought);
   assert.deepEqual(
@@ -281,4 +281,18 @@ test("(S) the secret of a signed route of a plugin is a setting of its own, and 
   const { routes, known } = started(["a", route("POST /a", { from: "anyone", handle })]);
   const opened = [{ plugin: "a", package: "a", routes: { "POST /a": { from: "signed" } as const } }];
   assert.equal(answering(routeKind.prepare(routes, { ...known, opened }), "POST", "/a"), undefined);
+});
+
+test("a rule fits a route of a plugin also while it is closed or was replaced, and not once it is removed", () => {
+  const brought = route("GET /surveys/:id", { from: "anyone", handle });
+  const saidOf = (...changes: readonly Definition[]) => {
+    const { routes, known } = started(["app", ...changes], ["a", brought]);
+    const rule = around("/surveys/*", { limit: "5 per minute" });
+    const entry = { kind: "around", name: rule.name, owner: "app", file: "routes/9.ts", definition: rule };
+    const ofRoutes = routes.filter(({ owner }) => owner !== "app");
+    return aroundKind.notes([entry], { ...known, routes: ofRoutes, edges: [] }).map(({ code }) => code);
+  };
+  assert.deepEqual(saidOf(), []);
+  assert.deepEqual(saidOf(replace("GET /surveys/:id", { handle })), []);
+  assert.deepEqual(saidOf(remove("GET /surveys/:id")), ["around.fits_nothing"]);
 });
