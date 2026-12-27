@@ -1,11 +1,11 @@
-// Compiles, checks and runs the code of the pages about data, in one app.
+// Compiles, checks and runs the code of the pages about people and about data, each group in one app.
 import assert from "node:assert/strict";
 import { globSync } from "node:fs";
 import { cp } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { engine, startDatabase } from "./support/new-app.ts";
-import { blocksOf, does, filesOf, site, startedApp, tsc, write } from "./support/site.ts";
+import { blocksOf, does, filesOf, runPage, site, startedApp, tsc, write } from "./support/site.ts";
 
 /** What the pages say of their examples is in the fixture. */
 const answers = `import { join } from "node:path";
@@ -27,9 +27,11 @@ const more = ["offer.send", "offer.accept", "offer.decline", "offer.reopen", "of
 export const all = defineRole("all", { grants: [allow([...names, ...more])] });
 `;
 
-test(`${engine}: the pages about data are true`, { timeout: 60_000 }, async (t) => {
+test(`${engine}: the pages about people and data are true`, { timeout: 60_000 }, async (t) => {
   const app = await startedApp(t, engine);
   await startDatabase(t, app);
+  // These bring their own tests.
+  await runPage(app, ["people/members.md", "people/roles.md", "people/restrictions.md"]);
   for (const page of globSync("data/*.md", { cwd: site })) {
     await write(app, filesOf(await blocksOf(page)));
   }
