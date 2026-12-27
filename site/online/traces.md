@@ -64,7 +64,7 @@ OTEL_TRACES_SAMPLER_ARG=0.01
 
 It goes from 0 to 1, for none and for all. A request is chosen by its number, and a job by that of the request that started it. So of the usual ones, both are there or neither.
 
-A request that a limit or a rush has refused, with 429 or 503, does not count as failed here. There can be thousands of them.
+A request that a limit or a rush has refused, with 429 or 503, counts as neither failed nor slow here. The same goes for one that could not reach the database. There can be thousands of them, and the [log](./logs.md) and the [numbers](./numbers.md) show them too.
 
 ## If the tool is away
 

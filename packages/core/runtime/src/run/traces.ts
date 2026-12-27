@@ -25,6 +25,12 @@ export interface TracedJob {
   end(failed?: { readonly error: unknown }): void;
 }
 
+/**
+ * Refused by a limit or a rush, or the database cannot be reached. Then thousands of requests get the same, some after a long wait,
+ * and none of them says anything about the code of the app. They would take the place of those that do.
+ */
+const saysNothing: ReadonlySet<string> = new Set([...refusals, "workspace.unavailable"]);
+
 interface Handed {
   readonly number: string;
   readonly link: TraceLink | undefined;
@@ -86,9 +92,8 @@ export class AppTraces {
         const { "http.request.method": method, "http.route": route } = labels;
         const { failure } = request;
         const code = failure === undefined ? status : failedEvent(failure).name;
-        // One that a rush has refused says nothing about the code of the app, and there can be thousands of them.
-        const hasFailed = status !== undefined && !(failure !== undefined && refusals.has(failure));
-        const matters = hasFailed || tookMs >= this.#slowMs;
+        const matters =
+          !(failure !== undefined && saysNothing.has(failure)) && (status !== undefined || tookMs >= this.#slowMs);
         if (!matters && !this.#isChosen(number)) {
           return;
         }

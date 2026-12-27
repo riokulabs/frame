@@ -31,9 +31,16 @@ test("S-057.3 in a rush of refused requests, the slow one and the failed one kee
     } as const;
     traces.request({ number, failure, traceLink: undefined }).end(labelsOfRequest(ended, "https"), tookMs, undefined);
   };
+  // Some wait for a connection first. Without one, not even the company of the request can be looked up.
+  const refused = [
+    [429, 1, "limit.exceeded"],
+    [503, 1, "system.busy"],
+    [503, 1_500, "system.busy"],
+    [503, 100, "workspace.unavailable"],
+  ] as const;
   for (let place = 0; place < 5_000; place += 1) {
-    const isBusy = place % 2 === 0;
-    ask(numberOf(place), isBusy ? 503 : 429, 1, isBusy ? "system.busy" : "limit.exceeded");
+    const [status, tookMs, failure] = refused[place % refused.length] ?? assert.fail();
+    ask(numberOf(place), status, tookMs, failure);
   }
   const [slow, failed, quick] = ["d", "e", "f"].map((letter) => letter.repeat(32)) as [string, string, string];
   ask(slow, 200, 1_000);
