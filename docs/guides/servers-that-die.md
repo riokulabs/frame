@@ -44,7 +44,9 @@ Without the two options it takes an hour for PostgreSQL and one for MariaDB. Thr
 | ----------- | -------------------------------------------------------------------------------------------------------------- |
 | `passed`    | Nothing was lost or done twice, and the kills met enough changes, letters and jobs in the middle of their work |
 | `not shown` | Nothing was wrong, but too little was hit to prove anything. That is usual for less than an hour               |
-| `failed`    | Something was. The lists, the logs of the servers and a copy of the database stay in the folder that it names  |
+| `failed`    | Something was lost, done twice or wrong. A copy of the database stays too                                      |
+
+The lists and the logs of the servers always stay in the folder that it names, also when it passed, so that somebody else can count them. An hour makes about 120 MB.
 
 `--seed` with the number of an earlier trial kills the same servers at the same times. `--prove` plants four faults, one after the other, such as a server that says "yes" before it has saved, and shows that each is found.
 

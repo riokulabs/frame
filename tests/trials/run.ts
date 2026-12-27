@@ -1,7 +1,6 @@
 // node --run trial -- killed-servers [--database=postgres] [--minutes=60] [--seed=4711] [--prove]
 import { execFileSync } from "node:child_process";
 import { randomInt } from "node:crypto";
-import { rmSync } from "node:fs";
 import { loadavg } from "node:os";
 import { parseArgs } from "node:util";
 import { faults } from "./killed-servers/faults.ts";
@@ -49,11 +48,8 @@ async function killServers(chosen: readonly Engine[], minutes: number, seed: num
     printed(result);
     isPassed &&= result.count.result === "passed";
     results.push(`${result.database}: ${result.count.result}`);
-    if (result.count.result === "passed") {
-      rmSync(result.folder, { recursive: true, force: true });
-    } else {
-      console.log(`The lists and the logs are in ${result.folder}`);
-    }
+    // Also when it passed, so that somebody else can count a good result once more.
+    console.log(`The lists and the logs are in ${result.folder}`);
   }
   console.log(`\n${results.join(", ")}. ${minutes} minutes, seed ${seed}, commit ${commitNow()}`);
   return isPassed;
@@ -72,9 +68,7 @@ async function prove(chosen: readonly Engine[], seed: number): Promise<boolean> 
       const isFound = found.includes(fault.row);
       isProven &&= isFound;
       report(`${isFound ? "ok    " : "FAILED"} ${engine}, ${fault.name}: ${found.join("; ") || "nothing was found"}`);
-      if (isFound) {
-        rmSync(folder, { recursive: true, force: true });
-      }
+      console.log(`The lists and the logs are in ${folder}`);
     }
   }
   return isProven;
