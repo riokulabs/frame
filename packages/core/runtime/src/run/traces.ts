@@ -68,10 +68,14 @@ export class AppTraces {
   /** Each action with the plugin that has it, or nothing. */
   readonly #actions: ReadonlyMap<string, string | undefined>;
 
-  constructor(send: Telemetry["trace"], { actions, app, jobs }: Pick<PreparedApp, "actions" | "app" | "jobs">) {
+  constructor(
+    send: Telemetry["trace"],
+    { actions, app, jobs }: Pick<PreparedApp, "actions" | "app" | "jobs">,
+    share: number,
+  ) {
     this.#send = send;
     this.#slowMs = app.core.get<number>("slowMs");
-    this.#share = app.telemetry?.traces?.share ?? 0;
+    this.#share = share;
     this.#scheduled = new Set([...jobs].flatMap(([name, { schedule }]) => (schedule === undefined ? [] : [name])));
     const plugins = new Set(app.plugins.map(({ key }) => key));
     this.#actions = new Map(

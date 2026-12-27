@@ -7,15 +7,11 @@ import { AppTraces } from "../../src/run/traces.ts";
 
 test("S-057.3 in a rush of refused requests, the slow one and the failed one keep their trace, and one of ten of the others", () => {
   const sent: EndedTrace[] = [];
-  const app = {
-    plugins: [],
-    core: { get: () => 1_000 },
-    telemetry: { traces: { share: 0.1 } },
-  };
+  const app = { plugins: [], core: { get: () => 1_000 } };
   const prepared = { actions: { catalog: [] }, app, jobs: new Map() } as unknown as ConstructorParameters<
     typeof AppTraces
   >[1];
-  const traces = new AppTraces((ended) => sent.push(ended), prepared);
+  const traces = new AppTraces((ended) => sent.push(ended), prepared, 0.1);
   const numberOf = (place: number) =>
     Math.ceil((place / 5_000) * 2 ** 32)
       .toString(16)

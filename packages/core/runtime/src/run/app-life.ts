@@ -160,9 +160,8 @@ export class AppLife {
     const numbers = new AppNumbers(prepared.value, reporter);
     const found = await loadTelemetry(app, {
       release,
-      kinds: numbers.kinds,
-      onSent: (isSent) => numbers.onSent(isSent),
-      onTracesSent: tracesReport(reporter),
+      numbers: { kinds: numbers.kinds, onSent: (isSent) => numbers.onSent(isSent) },
+      traces: { onSent: tracesReport(reporter) },
     });
     if (!found.ok) {
       return failed([found.problem]);
@@ -408,16 +407,17 @@ export class AppLife {
     return this.#finished;
   }
 
-  /** Each of the two has an address of its own. */
+  /** Each of the two goes somewhere by itself, or nowhere. */
   #measureFor(telemetry: Telemetry, numbers: AppNumbers, prepared: PreparedApp): void {
-    const { telemetry: targets } = prepared.app;
+    const { wants } = telemetry;
     this.#telemetry = telemetry;
-    if (targets?.numbers !== undefined) {
+    if (wants.numbers) {
       numbers.begin(telemetry);
       this.#numbers = numbers;
     }
-    if (targets?.traces !== undefined) {
-      this.#traces = new AppTraces((ended) => telemetry.trace(ended), prepared);
+    if (wants.traces !== "none") {
+      const share = wants.traces === "all" ? 1 : (prepared.app.telemetry?.traces?.share ?? 0);
+      this.#traces = new AppTraces((ended) => telemetry.trace(ended), prepared, share);
     }
   }
 
