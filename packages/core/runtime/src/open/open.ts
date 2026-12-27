@@ -84,6 +84,13 @@ function keptForIn({ app: { core } }: Pick<PreparedApp, "app">): KeptFor {
   return { entriesMs: msOf("keepHistory"), valuesMs: msOf("keepValues") };
 }
 
+/** The same in whole days, for the database. */
+export function keptDaysIn(app: Pick<PreparedApp, "app">): { readonly entries: number; readonly values: number } {
+  const dayMs = 24 * 60 * 60 * 1000;
+  const { entriesMs, valuesMs } = keptForIn(app);
+  return { entries: entriesMs / dayMs, values: valuesMs / dayMs };
+}
+
 /** What restoring needs to know of the fields that a record had when it was deleted. */
 function pastFor(app: PreparedApp, engine: Engine): Past {
   const { model, history } = app;

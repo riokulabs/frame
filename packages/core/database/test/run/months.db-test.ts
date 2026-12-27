@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
-import { type DatabaseOptions, type Engine, openPool } from "../../src/connect/connect.ts";
+import { type DatabaseOptions, type Engine, openDatabase, openPool } from "../../src/connect/connect.ts";
+import { emptyOldMonths } from "../../src/run/old-months.ts";
 import { expand } from "../../src/run/run.ts";
 import { DatabaseError } from "../../src/transaction/transaction.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
@@ -45,6 +46,12 @@ async function rowsIn(database: DatabaseOptions, table: string): Promise<Readonl
   const rows = await askServer(database, counts.join(" UNION ALL "));
   return Object.fromEntries(rows.map(({ part, n }) => [/^\d{6}$/.test(String(part)) ? part : "rest", Number(n)]));
 }
+/** The months of a table that have a row, the oldest first. */
+const monthsWithRows = async (database: DatabaseOptions, table: string): Promise<readonly string[]> =>
+  Object.entries(await rowsIn(database, table))
+    .filter(([, count]) => count > 0)
+    .map(([part]) => part)
+    .toSorted();
 /** What the server itself said. */
 const codeOfCause = (error: unknown) => (error instanceof DatabaseError ? error.cause?.code : String(error));
 const commit = (id: string | undefined, at: string) =>
@@ -192,6 +199,81 @@ for (const engine of engines) {
       [empties, filled, young].map((day) => rows[partOf(day)]),
       [undefined, 1, 0],
     );
+  });
+
+  test(`${engine}: (S) S-049 what is older than the app keeps leaves the database, a month a night, and nothing younger does`, async (t) => {
+    const database = await madeDatabase(t, engine);
+    const name = (word: string) => (engine === "postgres" ? `"${word}"` : `\`${word}\``);
+    const [older, old, recent, now] = [month(-16), month(-15), month(-5), month(0)];
+    const [first, second, third, living] = [idOf(1), idOf(2), idOf(3), idOf(4)];
+    /** The third one is kept by its last change alone. */
+    const changes = [
+      { record: first, version: 1, day: older },
+      { record: second, version: 1, day: old },
+      { record: third, version: 1, day: old },
+      { record: third, version: 2, day: recent },
+      { record: living, version: 1, day: now },
+    ];
+    for (const { record, version, day } of changes) {
+      const at = zoned(`${day} 12:00:00`);
+      const key = `'${acme}', '${record}', ${version}, '${at}'`;
+      await askServer(
+        database,
+        ...["sys_commit", "sys_change", "sys_change_values"].map((table) => add(table, day)),
+        commit(record, at),
+        `INSERT INTO sys_change (workspace_id, record, version, at, ${name("commit")}, part, collection, kind, fields)
+         VALUES (${key}, '${record}', 0, 'app.col_ticket', 'update', '[]')`,
+        `INSERT INTO sys_change_values (workspace_id, record, version, at, ${name("values")}) VALUES (${key}, '{}')`,
+      );
+    }
+    const record = (id: string, state: string, end: string) =>
+      `INSERT INTO sys_record (workspace_id, id, collection, state, ended_at)
+       VALUES ('${acme}', '${id}', 'app.col_ticket', '${state}', ${end})`;
+    const [endedFirst, endedLater] = [older, old].map((day) => `'${zoned(`${day} 12:00:00`)}'`);
+    await askServer(
+      database,
+      record(first, "gone", String(endedFirst)),
+      ...[second, third].map((id) => record(id, "gone", String(endedLater))),
+      record(living, "live", "NULL"),
+    );
+
+    const night = async () => {
+      const server = await openDatabase(database);
+      const never = new AbortController().signal;
+      return emptyOldMonths(server, { entries: 400, values: 90 }, [], never).finally(() => server.close());
+    };
+    const left = async () => ({
+      entries: await monthsWithRows(database, "sys_change"),
+      values: await monthsWithRows(database, "sys_change_values"),
+      ids: (await askServer(database, "SELECT id FROM sys_record ORDER BY id")).map(({ id }) => id),
+    });
+    const { waiting } = await night();
+    assert.deepEqual(waiting, [
+      { table: "sys_change_values", month: partOf(old) },
+      { table: "sys_change_values", month: partOf(recent) },
+      { table: "sys_change", month: partOf(old) },
+      { table: "sys_commit", month: partOf(old) },
+    ]);
+    // The ID of the first record is free. Of the others, somebody could still read the history.
+    assert.deepEqual(await left(), {
+      entries: [old, recent, now].map(partOf),
+      values: [old, recent, now].map(partOf),
+      ids: [second, third, living],
+    });
+    // The app starts again and again, on several servers. The next month goes a day later, and not before.
+    const afterFirst = await left();
+    await Promise.all([night(), night(), night()]);
+    assert.deepEqual(await left(), afterFirst);
+    for (let day = 0; day < 2; day += 1) {
+      await askServer(database, "UPDATE sys_emptied SET at = '2026-01-01 00:00:00'");
+      await Promise.all([night(), night(), night()]);
+    }
+    assert.deepEqual((await night()).waiting, []);
+    assert.deepEqual(await left(), {
+      entries: [recent, now].map(partOf),
+      values: [partOf(now)],
+      ids: [third, living],
+    });
   });
 
   test(`${engine}: each month is made at the first try while eight connections save without a pause`, async (t) => {
