@@ -30,6 +30,43 @@ export async function statesPage(app: TestApp): Promise<void> {
   assert.deepEqual(await app.settle(), []);
 }
 
+export async function readingPage(app: TestApp): Promise<void> {
+  const ana = await allIn(await app.workspace());
+  for (const [customer, status] of [
+    ["Harbor", "open"],
+    ["Bridge", "open"],
+    ["Harbor", "paid"],
+  ]) {
+    await create(ana, "invoice", { ...invoice, customer, status, due: "2025-02-01" });
+  }
+  const get = async (path: `/${string}`) => jsonOf(await ana.get(path));
+  assert.equal(Object.keys(await get("/invoices/late")).length, 2);
+  assert.equal(Object.keys(await get("/invoices/urgent")).length, 2);
+  assert.deepEqual(await get("/invoices/old"), { weekLate: 2, madeLongAgo: 0 });
+  assert.deepEqual(Object.values(await get("/invoices/customers")), ["Bridge", "Harbor"]);
+  const first = await get("/invoices/pages?limit=2");
+  const second = await get(`/invoices/pages?limit=2&after=${encodeURIComponent(String(first["next"]))}`);
+  assert.deepEqual([(second["records"] as unknown[]).length, second["next"]], [1, undefined]);
+  assert.partialDeepStrictEqual(await get("/invoices/summary"), { count: 3, total: [{ amount: "360.0000" }] });
+}
+
+export async function relationsPage(app: TestApp): Promise<void> {
+  const ana = await allIn(await app.workspace());
+  const id = await create(ana, "invoice", invoice);
+  await create(ana, "invoice", { ...invoice, customer: "Bridge" });
+  const product = await create(ana, "product", { name: "Chair", madeBy: ana.member });
+  const body = { product, pieces: 2, price: { amount: "40", currency: "EUR" } };
+  const made = await jsonOf(await ana.post(`/invoices/${id}/lines`, { body }));
+  assert.partialDeepStrictEqual(await jsonOf(await ana.get(`/lines/${String(made["id"])}`)), {
+    ...{ pieces: 2, invoice: { customer: "Harbor" }, product: { name: "Chair" } },
+  });
+  const linesOf = async (path: `/${string}`) => (await (await ana.get(path)).json()) as unknown[];
+  assert.partialDeepStrictEqual(await linesOf(`/invoices/${id}/lines`), [{ product: { name: "Chair" } }]);
+  assert.partialDeepStrictEqual(await linesOf("/products/Chair/invoices"), [{ customer: "Harbor" }]);
+  assert.equal((await linesOf("/products/Table/invoices")).length, 0);
+  assert.equal(await (await ana.get("/invoices/without-lines")).json(), 1);
+}
+
 export async function savingPage(app: TestApp): Promise<void> {
   const ana = await allIn(await app.workspace());
   const id = await create(ana, "invoice", invoice);
@@ -46,7 +83,8 @@ export async function savingPage(app: TestApp): Promise<void> {
 }
 
 export async function deletingPage(app: TestApp): Promise<void> {
-  const ana = await (await app.workspace()).member({ roles: ["accountant"] });
+  // The page about relations has lines that go along with an invoice.
+  const ana = await (await app.workspace()).member({ roles: ["accountant", "lines"] });
   const id = await create(ana, "invoice", invoice);
   assert.equal((await ana.delete(`/invoices/${id}`)).status, 204);
   assert.deepEqual(await codeOf(await ana.get(`/api/v1/invoices/${id}`)), [404, "data.not_found"]);

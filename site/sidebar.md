@@ -24,6 +24,8 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 
 - [Collections and fields](./data/collections.md): describe your data, each type of field, names and IDs
 - [States](./data/states.md): a status that changes only in steps, and can lock a record
+- [Reading](./data/reading.md): find, count, page through and add up
+- [Relations](./data/relations.md): records that belong together, and finding one by the other
 - [Saving](./data/saving.md): create and change records, and two people at once
 - [Deleting and restoring](./data/deleting.md): the trash, and what goes along
 - [History](./data/history.md): who changed what, and when
