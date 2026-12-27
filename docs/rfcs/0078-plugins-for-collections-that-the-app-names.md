@@ -20,7 +20,7 @@ The plugin `review` notes when somebody has looked at a page, and forgets it whe
 
 ```json
 "worksOn": {
-  "pages": { "title": "What gets reviewed", "asks": ["read", "update", "fields"] },
+  "pages": { "title": "What gets reviewed", "asks": ["fields"] },
   "texts": { "title": "What a reviewer has to look at again", "types": ["string", "text"], "asks": ["read", "hooks"] }
 },
 "runsAs": { "role": "review.system", "grants": [{ "right": ["@pages.read", "@pages.update"], "fields": ["review_checkedAt"] }, "@texts.read"] },
@@ -49,7 +49,7 @@ The app, in `app.config.json`:
 ```json
 "worksOn": {
   "@example/review": {
-    "pages": { "in": ["page", "post"], "may": ["read", "update", "fields"] },
+    "pages": { "in": ["page", "post"], "may": ["fields"] },
     "texts": { "in": ["page.title", "page.body", "post.body"], "may": ["read", "hooks"] }
   }
 }
@@ -60,9 +60,7 @@ Without these lines, the app does not start, and the error shows them, ready to 
 ```text
 @example/review needs your yes: worksOn["@example/review"].pages is missing.
 What gets reviewed: name your collections under "in". Under "may" stands what the plugin then does there:
-  read    it reads records, and there the field review_checkedAt
-  update  it changes records, and there the field review_checkedAt
-  fields  it adds the field checkedAt
+  fields  it adds the field checkedAt, reads it and changes it
 ```
 
 In NestJS, such a module takes the entities when it is imported, as in `ReviewModule.forFeature([Page, Post])`. Its columns, rights and migrations are the work of the app, and nothing says what the module does with them.
@@ -87,12 +85,15 @@ In NestJS, such a module takes the entities when it is imported, as in `ReviewMo
 4. `<field>` there, and `fields` of a grant, can only be a field that the plugin itself adds. It knows no others. Such a grant has no `where` and no `check`.
 5. `asks` says what the plugin does with the stand-in. The list has to be exact: a word that is missing and one that is not used give `plugin.manifest_mismatch`.
 
-   | Word                                 | When it is needed                                    |
-   | ------------------------------------ | ---------------------------------------------------- |
-   | `read`, `create`, `update`, `delete` | A grant for it, and for the last three also `writes` |
-   | `listen`                             | An event                                             |
-   | `hooks`                              | A change hook                                        |
-   | `fields`                             | `extends`                                            |
+   | Word                         | What the plugin does                                                                       |
+   | ---------------------------- | ------------------------------------------------------------------------------------------ |
+   | `fields`                     | It adds fields (`extends`), and reads and changes these                                    |
+   | `read`                       | It reads what the app itself wrote: a grant without `fields`, or one for fields of the app |
+   | `create`, `update`, `delete` | A grant for it, or an entry in `writes`, for more than its own fields                      |
+   | `listen`                     | It hears events                                                                            |
+   | `hooks`                      | It has a change hook                                                                       |
+
+   So a plugin that goes from its own field to whole records needs another word, and with it another yes of the app.
 
 ### What the app says
 
