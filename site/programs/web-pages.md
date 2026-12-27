@@ -42,7 +42,7 @@ export async function ask<T>(address: string, body?: unknown): Promise<T> {
 
 ## Sign in
 
-The page begins with what it wants to show. If the answer is 401, nobody is signed in, and it shows the form. With React 19:
+The page begins with what it wants to show. If the answer is 401, nobody is signed in, and it shows the form. That saves a question: [`/.auth/me`](../people/signing-in.md#who-is-signed-in) is for pages that show a name. With React 19:
 
 ```tsx
 // src/App.tsx
@@ -171,7 +171,7 @@ Signing up and a new password work in the same way, with [their addresses](../pe
 - **Your page hides buttons, and the app protects the data.** Everybody can send any request without your page. So the [roles](../people/roles.md) decide, and never the code in the browser.
 - **The cookie cannot be read by your code,** and so not by a foreign script in your page either. Such a script can still send requests in the name of whoever has the page open.
 - **Write no token of the app into the page.** Everybody who opens the page can read it. [Tokens](../people/tokens.md) are for programs on a server.
-- **There is no address that says who is signed in.** Write a route for what the page needs, or begin with its first question, as above.
+- **For the name and the roles of whoever is signed in,** ask [`/.auth/me`](../people/signing-in.md#who-is-signed-in).
 
 The page cannot read the headers `ETag` and `Retry-After` of an app at another address. The `version` of a record stands in the answer too.
 

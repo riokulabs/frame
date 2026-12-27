@@ -1,5 +1,5 @@
 // The door of this folder: what is checked before an edge gets a request (RFC 36 rule 12).
-export { type OwnSites, type SiteRefusal, type Sites, sitesOf } from "./cross-site.ts";
+export { type OwnSites, type SiteRefusal, type Sites, sitesOf, twoWays } from "./cross-site.ts";
 export {
   type Checked,
   type EdgeAddresses,
@@ -19,8 +19,10 @@ export type {
   RouteOutcome,
   RouteRequest,
 } from "./route-checks.ts";
+export { type SignInAddresses, signInAddress } from "./sign-in-address.ts";
 export { type Credentials, type Nobody, twice, type Who, type WhoAsks } from "./who.ts";
 export {
+  type FindMeantWorkspace,
   type FoundWorkspace,
   type KnownAsker,
   type MeantWorkspace,

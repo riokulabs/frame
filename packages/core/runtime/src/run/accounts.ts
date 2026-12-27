@@ -8,6 +8,7 @@ import {
   readSignIn,
   removeEndedTries,
   sealSignIn,
+  shownMember,
   WorkspaceError,
 } from "@unpublished/control-plane";
 import { accountsOf, triesOf } from "@unpublished/database";
@@ -16,7 +17,7 @@ import { authProviderOf } from "@unpublished/kernel";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { togetherNow } from "./look.ts";
 import type { ServedDatabase } from "./open.ts";
-import { type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
+import { arriveAt, type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
 import { reached } from "./reached.ts";
 import type { ShownMail } from "./report.ts";
 
@@ -27,7 +28,7 @@ interface SigningIn extends NonNullable<ServerOptions<unknown>["signingIn"]> {
 
 /** Undefined when the app chose no provider, or has no database to keep people in. Then nobody can sign in. */
 export function signingInOf(
-  { app }: PreparedApp,
+  { app, roles }: PreparedApp,
   open: ServedDatabase | undefined,
   entrance: Entrance,
   tell: (mail: ShownMail) => void,
@@ -54,6 +55,14 @@ export function signingInOf(
     end: removeEndedTries(tries),
     accounts: { ...accounts, ...sealed({ ...accounts, whoAskEach }, open, entrance) },
     sendMail: async (mail) => tell(shownMail(app.config.app, mail)),
+    async seenMember(user, workspaceId) {
+      if (!(await arriveAt(workspaceId))) {
+        throw new WorkspaceError(undefined);
+      }
+      const found = await reached(open.database.read(workspaceId, (session) => shownMember(session, user, roles)));
+      heardOfCaller(found === undefined ? "not here" : "counts", workspaceId);
+      return found;
+    },
   };
 }
 
