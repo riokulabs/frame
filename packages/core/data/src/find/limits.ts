@@ -5,6 +5,8 @@ import { type AnyCollection, type ConditionFault, coreMember } from "@unpublishe
 import type { ReadQuestion } from "./read-question.ts";
 
 export const most = { limit: 200, records: 10_000, textBytes: 16_000_000, sort: 3, levels: 3 };
+/** All texts that one statement gives before it is known whether the long ones fit, in bytes. */
+export const mostAtFirst = 1_000_000;
 /** From outside, for a list without a limit. In code, such a list is complete. */
 export const usualLimit = 25;
 /** How long the server may work on all statements of one question, in milliseconds. */
@@ -39,7 +41,7 @@ function recordsIn({ limit = 0, include }: Pick<ReadQuestion, "limit" | "include
 }
 
 /** Whether a list in it is complete, so that nobody knows before how many records it has. */
-export const isOpen = ({ limit, include }: Pick<ReadQuestion, "limit" | "include">): boolean =>
+const isOpen = ({ limit, include }: Pick<ReadQuestion, "limit" | "include">): boolean =>
   limit === undefined ||
   include.some(({ isSingle, question }) => isOpen(isSingle ? { ...question, limit: 1 } : question));
 

@@ -93,6 +93,10 @@ export class ConnectionExchange implements Exchange {
     return this.#response.headersSent;
   }
 
+  get status(): number | undefined {
+    return this.hasBegun ? this.#response.statusCode : undefined;
+  }
+
   get isAnswered(): boolean {
     return this.#isGiven || this.#response.writableEnded;
   }

@@ -12,6 +12,13 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 
 - [Routes](./core/routes.md): address, input, answers, who may call, changing data
 
+## Your code
+
+- [Services](./core/services.md): code that routes and jobs share, with the rights of the caller
+- [Clients and secrets](./core/clients-and-secrets.md): what is made once for the whole app, with its key
+- [Actions](./core/actions.md): a change with a name, for routes, jobs, tests and REST
+- [Hooks](./core/hooks.md): code before an action, also one that you did not write
+
 ## Work that happens later
 
 - [Jobs](./core/jobs.md): start, retry, change data, test, and find what failed

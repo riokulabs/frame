@@ -2,21 +2,21 @@
 import type { Access, Principal } from "@unpublished/access";
 import type { Part } from "@unpublished/conditions";
 import type { FoundRecord, Page, Ref } from "@unpublished/contracts";
-import type { Session, Table } from "@unpublished/database";
+import { type Session, type Table, tryAgain } from "@unpublished/database";
 import { collectionIn, type Model, placeIn, pointsToSeveral } from "@unpublished/schema";
 import { AnswerSize, type CountedRecords, type TimesInAnswer } from "./answer-size.ts";
 import { placeOf } from "./expected.ts";
-import { isOpen, most } from "./limits.ts";
+import { most, mostAtFirst } from "./limits.ts";
 import type { LastRecord } from "./mark.ts";
 import { pageOf } from "./page.ts";
 import type { Included, ReadQuestion } from "./read-question.ts";
 import { withIds, withLists } from "./several-links.ts";
 import {
-  hasTexts,
   type Link,
   type Listed,
   readRows,
   readSeveral,
+  textsIn,
   type Unlimited,
   type Values,
   type Wanted,
@@ -52,11 +52,11 @@ interface Level {
 
 export async function listOf(session: Session, place: Place, asked: Asked, ids?: readonly string[]): Promise<Found> {
   const { include, limit, offset = 0, mark, several } = asked;
-  const size = new AnswerSize(!isOpen(asked));
+  const size = new AnswerSize();
   const listed = { ...listedOf(place, asked), ...(ids && { ids }), ...(mark && { after: mark }) };
-  const about = { place: collectionIn(place.model, asked.collection).name, timesOf: () => 1 };
+  const about = { place: collectionIn(place.model, asked.collection).name, timesOf: () => 1, isFirstFree: true };
   const taken = ({ wanted, rows }: Read) => ({ ...about, wanted, ...pageOf(wanted, rows, limit ?? rows.length) });
-  const read = await readFitting(size, listed, { most: limit, taken }, (some, rows) =>
+  const read = await readFitting(session, size, listed, { most: limit, taken }, (some, rows) =>
     readRows(session, { ...some, offset, limit: limit ?? rows - 1 }),
   );
   const page = taken(read);
@@ -152,6 +152,7 @@ async function withTargets(
   const about = { place: at, timesOf: ({ id }: FoundRecord) => timesOf.get(id) ?? 1 };
   const taken = ({ wanted, rows }: Read) => ({ ...about, wanted, records: pageOf(wanted, rows, ids.length).records });
   const read = await readFitting(
+    session,
     size,
     { ...listedOf(place, question), ids },
     { most: ids.length, taken },
@@ -210,8 +211,9 @@ async function listsOf(
   const most = limit === undefined ? undefined : limit * link.ids.length;
   // With a limit, each list gives one row more, and those stand behind all that count.
   const others = limit === undefined ? 0 : link.ids.length;
-  const read = await readFitting(size, listedOf(place, question), { most, taken, others }, (some, rows) =>
-    readSeveral(session, some, { ...link, limit, ...(!size.isLimited && { rows }) }),
+  const read = await readFitting(session, size, listedOf(place, question), { most, taken, others }, (some, rows) =>
+    // The limits of the lists see to it that no more come, if all of them together fit.
+    readSeveral(session, some, { ...link, limit, ...((most === undefined || most > size.left) && { rows }) }),
   );
   const pages = pagesIn(read);
   const inside = pages.flatMap(([, page]) => page.records);
@@ -236,23 +238,82 @@ interface HowMany {
 }
 
 /**
- * Reads a list that fits into what is left of the answer, or refuses it. If it is long and can have long texts, their sizes are
- * read first: so the server never sends more than fits. A list of 200 stays one statement.
+ * Reads a list that fits into what is left of the answer, or refuses it. Of a long text only the size comes at first. The long ones
+ * follow in a second statement once it is known that they fit, so the database never sends more than that. A list with short texts
+ * stays one statement.
  */
 async function readFitting<R extends Read>(
+  session: Session,
   size: AnswerSize,
   listed: Unlimited,
-  { most: atMost = Number.POSITIVE_INFINITY, taken, others = 0 }: HowMany,
+  { most: atMost, taken, others = 0 }: HowMany,
   read: (listed: Unlimited, rows: number) => Promise<R>,
 ): Promise<R> {
   const rows = size.left + others + 1;
-  if (size.isLimited || atMost <= most.limit || !hasTexts(listed)) {
+  const texts = textsIn(listed);
+  if (texts.length === 0) {
     return read(listed, rows);
   }
-  const first = await read(listed, most.limit + 1);
-  if (first.rows.length <= most.limit) {
-    return first;
+  const readShort = async (given: number, asked: number) => {
+    const bytes = Math.floor(mostAtFirst / (given * texts.length));
+    return { ...(await read({ ...listed, texts: { only: "short", bytes } }, asked)), bytes };
+  };
+  let found: R & { readonly bytes: number };
+  if (atMost === undefined) {
+    // Nobody knows how many there are. Most lists are short.
+    found = await readShort(most.limit + 1, most.limit + 1);
+    if (found.rows.length > most.limit) {
+      found = await readShort(rows, rows);
+    }
+  } else {
+    found = await readShort(Math.min(rows, atMost + Math.max(others, 1)), rows);
   }
-  size.check(taken(await read({ ...listed, onlySizes: true }, rows)));
-  return read(listed, rows);
+  const sized = { ...found, rows: found.rows.map((row) => withSizes(found.wanted, row)) };
+  const counted = taken(sized);
+  size.check(counted);
+  const names = counted.wanted.flatMap(({ name, size: own }) => (own === undefined ? [] : [name]));
+  const isLong = (record: FoundRecord) => names.some((name) => typeof record[name] === "number");
+  const ids = [...new Set(counted.records.filter(isLong).map(({ id }) => id))];
+  if (ids.length === 0) {
+    return sized;
+  }
+  const { where: _where, after: _after, ...rest } = listed;
+  const long = await readRows(session, {
+    ...{ ...rest, ids, select: texts, links: [], sort: [], offset: 0, limit: ids.length },
+    texts: { only: "long", bytes: found.bytes },
+  });
+  return { ...sized, rows: withLongTexts(sized, long, new Set(ids)) };
+}
+
+/** In the place of a long text stands its size. */
+const withSizes = (wanted: readonly Wanted[], row: Values): Values => ({
+  ...row,
+  ...Object.fromEntries(
+    wanted.flatMap(({ columns: [column], size }) =>
+      column !== undefined && size !== undefined && typeof row[size] === "number" ? [[column, row[size]]] : [],
+    ),
+  ),
+});
+
+/** In the place of each size its text. The rows that no answer has keep theirs. */
+function withLongTexts({ wanted, rows }: Read, long: Read, ids: ReadonlySet<string>): readonly Values[] {
+  const texts = new Map(long.rows.map((row) => [row["id"], row]));
+  const columnOf = new Map(long.wanted.map(({ name, columns }) => [name, columns[0] ?? ""]));
+  const places = wanted.flatMap(({ name, columns: [column], size }) =>
+    column === undefined || size === undefined ? [] : [{ column, from: columnOf.get(name) ?? "" }],
+  );
+  return rows.map((row) => {
+    if (!ids.has(String(row["id"]))) {
+      return row;
+    }
+    const found = texts.get(row["id"]);
+    const own = places
+      .filter(({ column }) => typeof row[column] === "number")
+      .map(({ column, from }) => [column, found?.[from] ?? null] as const);
+    // Somebody changed, hid or deleted it between the two statements. Half of the old record and half of the new one is neither.
+    if (found?.["version"] !== row["version"] || own.some(([, text]) => text === null)) {
+      throw tryAgain();
+    }
+    return { ...row, ...Object.fromEntries(own) };
+  });
 }

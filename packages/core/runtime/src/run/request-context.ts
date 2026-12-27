@@ -52,6 +52,8 @@ class RequestOfApp {
   readonly #running: RunningIn;
   /** What `perRequest` made for it. */
   readonly made = new Set<Ending>();
+  /** The log has an entry that says why it failed. */
+  isTold = false;
   #isOver = false;
   #entries = 0;
   #lastEntry = 0;
@@ -59,6 +61,10 @@ class RequestOfApp {
   constructor(running: RunningIn, report: (entry: NotAwaited) => void) {
     this.#running = running;
     this.#report = report;
+  }
+
+  get number(): string {
+    return this.#running.number;
   }
 
   get signal(): AbortSignal {
@@ -136,6 +142,9 @@ export async function inRequest<T>(
 
 export const isInRequest = (): boolean => moments.getStore() !== undefined;
 
+/** The number of the request in which this is called, for the log. Nothing may be decided by it. */
+export const requestNumber = (): string | undefined => moments.getStore()?.request.number;
+
 /** Gives the one of the request in which it is called. It is made at the first call, and ends with the request. */
 export function perRequest<T extends Ending>(make: (signal: AbortSignal) => T): () => T {
   const own = new WeakMap<RequestOfApp, T>();
@@ -152,6 +161,20 @@ export function perRequest<T extends Ending>(make: (signal: AbortSignal) => T): 
     }
     return made;
   };
+}
+
+/** The log has an entry with its number that says why it failed. */
+export function noteTold(): void {
+  const request = moments.getStore()?.request;
+  if (request !== undefined) {
+    request.isTold = true;
+  }
+}
+
+/** Whose code ran last for it. Nothing, if the log says already why it failed. */
+export function namesIfUntold(): RequestNames | undefined {
+  const moment = moments.getStore();
+  return moment?.request.isTold ? undefined : moment?.names;
 }
 
 /** For the log: whose code runs from here on. */

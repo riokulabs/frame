@@ -4,10 +4,12 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { Seen } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
-import { engine } from "../support/database.ts";
+import { engine, onceOf } from "../support/database.ts";
 import { changingDesk, refusedWith } from "./support/changing.ts";
 import { type Acting, begun, birch, idOf, member } from "./support/desk.ts";
 import { somebodyElse } from "./support/somebody-else.ts";
+
+const once = onceOf(test);
 
 const [kim, lee, gone, max, unknown, theirs, task, top] = [11, 12, 13, 14, 15, 16, 17, 18].map(idOf) as [
   ...[string, string, string, string, string],
@@ -67,21 +69,24 @@ async function desk(t: TestContext) {
   return { change, move, remove, everything, row };
 }
 
-test(`${engine}: (S) a customer who is hidden, deleted, unknown or of another workspace gives one answer`, async (t) => {
-  const { change, everything, move, row } = await desk(t);
-  const before = await everything();
-  for (const acting of [editor("task-editor-in-north"), editor("task-editor-in-north", "ticket.raise")]) {
-    for (const id of [lee, gone, unknown, theirs]) {
-      await assert.rejects(change({ customer: id }, acting), notFound("customer"), id);
-      await assert.rejects(change({ customer: kim, helper: id }, acting), notFound("helper"), id);
+once(
+  `${engine}: (S) a customer who is hidden, deleted, unknown or of another workspace gives one answer`,
+  async (t) => {
+    const { change, everything, move, row } = await desk(t);
+    const before = await everything();
+    for (const acting of [editor("task-editor-in-north"), editor("task-editor-in-north", "ticket.raise")]) {
+      for (const id of [lee, gone, unknown, theirs]) {
+        await assert.rejects(change({ customer: id }, acting), notFound("customer"), id);
+        await assert.rejects(change({ customer: kim, helper: id }, acting), notFound("helper"), id);
+      }
     }
-  }
-  assert.deepEqual(await everything(), before);
-  await move(kim, "south");
-  // It stays as it was, but whoever names it has to be allowed to read it.
-  await assert.rejects(change({ customer: kim }, editor("task-editor-in-north")), notFound("customer"));
-  assert.deepEqual((await row())[1], kim);
-});
+    assert.deepEqual(await everything(), before);
+    await move(kim, "south");
+    // It stays as it was, but whoever names it has to be allowed to read it.
+    await assert.rejects(change({ customer: kim }, editor("task-editor-in-north")), notFound("customer"));
+    assert.deepEqual((await row())[1], kim);
+  },
+);
 
 test(`${engine}: (S) RFC 24 rule 48: a customer who is deleted between the look and the row gives it too`, async (t) => {
   const { change, remove, row } = await desk(t);
@@ -90,20 +95,23 @@ test(`${engine}: (S) RFC 24 rule 48: a customer who is deleted between the look 
   assert.deepEqual(await row(), [1, kim, null, null]);
 });
 
-test(`${engine}: (S) RFC 24 rule 6: a right that goes by the customer holds for the old one and for the new one`, async (t) => {
-  const { change, everything, move, row } = await desk(t);
-  const acting = editor("task-editor-for-north");
-  const before = await everything();
-  await assert.rejects(change({ customer: lee }, acting), denied);
-  await move(kim, "south");
-  await move(lee, "north");
-  await assert.rejects(change({ customer: lee }, acting), denied);
-  await move(kim, "north");
-  await move(lee, "south");
-  assert.deepEqual(await everything(), before);
-  await move(lee, "north");
-  assert.deepEqual(await change({ customer: lee, helper: kim, parent: task }, acting), { version: 2 });
-  assert.deepEqual(await row(), [2, lee, kim, task]);
-  assert.deepEqual(await change({ helper: null, parent: top }, acting, { version: 2 }), { version: 3 });
-  assert.deepEqual(await row(), [3, lee, null, top]);
-});
+once(
+  `${engine}: (S) RFC 24 rule 6: a right that goes by the customer holds for the old one and for the new one`,
+  async (t) => {
+    const { change, everything, move, row } = await desk(t);
+    const acting = editor("task-editor-for-north");
+    const before = await everything();
+    await assert.rejects(change({ customer: lee }, acting), denied);
+    await move(kim, "south");
+    await move(lee, "north");
+    await assert.rejects(change({ customer: lee }, acting), denied);
+    await move(kim, "north");
+    await move(lee, "south");
+    assert.deepEqual(await everything(), before);
+    await move(lee, "north");
+    assert.deepEqual(await change({ customer: lee, helper: kim, parent: task }, acting), { version: 2 });
+    assert.deepEqual(await row(), [2, lee, kim, task]);
+    assert.deepEqual(await change({ helper: null, parent: top }, acting, { version: 2 }), { version: 3 });
+    assert.deepEqual(await row(), [3, lee, null, top]);
+  },
+);

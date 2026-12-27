@@ -1,21 +1,11 @@
 // The database server that `node --run test:db` starts, and what an app does with it.
-import assert from "node:assert/strict";
 import { once } from "node:events";
 import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import type { TestContext } from "node:test";
-import type { DatabaseOptions } from "@unpublished/database";
 import { atEnd } from "./at-end.ts";
+import { type TestServer, testServer } from "./test-server.ts";
 
-interface Server {
-  readonly engine: DatabaseOptions["engine"];
-  readonly host: string;
-  readonly port: number;
-  readonly user: string;
-  readonly password: string;
-}
-const given = process.env["TEST_DATABASE"];
-assert.ok(given, "TEST_DATABASE is missing. Run these tests with: node --run test:db");
-export const server: Server = JSON.parse(given);
+export const server = testServer;
 export const { engine } = server;
 /** The database that each server has from the beginning. */
 export const first = { postgres: "postgres", mariadb: "mysql" }[engine];
@@ -86,7 +76,7 @@ const asked = (sent: readonly Buffer[], what: RegExp): string[] =>
 
 /** Between the app and the server. It sees each connection, whether the client said goodbye, and what it sent. `change` can put
  * other answers in the place of those of the server. */
-export async function watched(t: TestContext, target?: Server, change = (answer: Buffer) => answer) {
+export async function watched(t: TestContext, target?: TestServer, change = (answer: Buffer) => answer) {
   const seen = { opened: 0, open: 0, goodbyes: 0 };
   const sent: Buffer[] = [];
   const sockets = new Set<Socket>();

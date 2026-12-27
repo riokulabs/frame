@@ -29,6 +29,13 @@ export class RunningRequest {
   /** What a page of another address needs to read the answer. */
   headers: Readonly<Record<string, string>> = {};
   everyActionHadKey = true;
+  /** The code of the failure that it was answered with. A caller may have got another one that says less. */
+  failure: string | undefined;
+  /** The rest is for the line that a developer sees. This is what the code of a plugin asked for, the first action before all else. */
+  asked: { readonly kind: "action" | "record" | "list"; readonly name: string } | undefined;
+  isStranger = false;
+  user: string | undefined;
+  asker: unknown;
   /** From then on, nothing more is sent or begun for it. */
   isBrokenOff = false;
   /** Those that succeeded, or have not ended. */
@@ -84,6 +91,7 @@ export class RunningRequest {
     if (exchange.hasBegun) {
       exchange.cut();
     } else if (!exchange.isCut) {
+      this.failure = this.codeIfOver;
       const answer = problemOf(
         { code: this.codeIfOver },
         { request: this.number, everyActionHadKey: this.everyActionHadKey },

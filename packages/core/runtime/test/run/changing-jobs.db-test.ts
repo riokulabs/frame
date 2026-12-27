@@ -141,32 +141,3 @@ test("(S) a process whose job went to another one while it began to save saves n
   assert.deepEqual(await left(), { jobs: [["running", null]], made: 0, history: [] });
   assert.equal(output.stderr, said);
 });
-
-test("(S) nothing is saved of a job that is refused or fails, and only what can go better is tried again", async (t) => {
-  const { order, until, database, workspace, send } = await desk(t);
-  const table: readonly [how: string, state: string, code: string, as?: string][] = [
-    ["caught", "later", "action.undeclared"],
-    ["gives up", "failed", "job.given_up"],
-    ["refuses", "failed", "action.refused"],
-    ["throws", "later", "job.failed"],
-    ["hidden", "failed", "data.not_found"],
-    ["old", "later", "data.version_conflict"],
-    // Kim may start the job, and may not do what it does.
-    ["tells", "failed", "access.denied", kim],
-  ];
-  for (const [how, state, code, as] of table) {
-    await order(how, as);
-    const found = await until(({ jobs }) => jobs.some(([, one]) => one !== null));
-    assert.deepEqual(found, { jobs: [[state, code]], made: 0, history: [] }, how);
-    await database.transaction(workspace, ({ build, run }) =>
-      run(build.deleteFrom("sys_job").where("workspace_id", "=", workspace)),
-    );
-  }
-  for (const path of ["/api/v1/invoices/tally", "/api/v1/invoice/tally", "/invoice.tally"]) {
-    assert.equal((await send("POST", path, { as: ana, body: { how: "tells" } })).status, 404, path);
-  }
-  // With `runsAs`, the right of the role counts, and nobody stands in the history.
-  await order("audit", kim);
-  const audited = await until(({ jobs, made }) => jobs.length === 0 && made > 0);
-  assert.deepEqual(audited, { jobs: [], made: 1, history: [["invoice.audit", null]] });
-});

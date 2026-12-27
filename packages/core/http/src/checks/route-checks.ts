@@ -67,8 +67,9 @@ export interface RouteCall<Asker> {
   end(how: "answered" | "left"): void;
 }
 export type RouteMatch<Asker> =
-  | { readonly isOpen: boolean; readonly asksWho?: boolean; begin(): RouteCall<Asker> }
-  | { readonly allowed: readonly string[] };
+  /** `name` is that for the log. */
+  | { readonly name: string; readonly isOpen: boolean; readonly asksWho?: boolean; begin(): RouteCall<Asker> }
+  | { readonly name?: undefined; readonly allowed: readonly string[] };
 /** Finds the route for a method and the parts of an address. Nothing if there is nothing at this address. */
 export type FindRoute<Asker> = (method: string, path: readonly string[]) => RouteMatch<Asker> | undefined;
 
@@ -88,7 +89,7 @@ export interface RouteChecks<Asker> {
   readonly maybeStranger: boolean;
   readonly ready: OwnAnswer;
   readonly headers: Readonly<Record<string, string>>;
-  readonly failed: (failure: Failure) => { readonly answer: OwnAnswer };
+  readonly failed: (failure: Failure) => Answered;
   readonly checkSite: (request: ReadRequest) => SiteRefusal | undefined;
   readonly whoIs: () => Promise<Who<Asker>>;
   readonly meantWorkspace: (
@@ -99,7 +100,15 @@ export interface RouteChecks<Asker> {
   readonly links: Links;
 }
 
-type Checked<Asker> = { readonly routed: PassedToRoute<Asker> } | { readonly answer: OwnAnswer };
+/** What a request gets in place of the code that it asked for. */
+export interface Answered {
+  readonly answer: OwnAnswer;
+  /** The code, if this answer says no. The log needs it, so nobody can leave it out without a word. */
+  readonly failure: string | undefined;
+  /** In development, whoever asked did not use the link. The answer looks like a success, so the developer is told. */
+  readonly isStranger?: true;
+}
+type Checked<Asker> = { readonly routed: PassedToRoute<Asker> } | Answered;
 
 /** `routed`, or the answer that the request gets in its place. */
 export async function checkForRoute<Asker>(checks: RouteChecks<Asker>): Promise<Checked<Asker>> {
@@ -109,11 +118,13 @@ export async function checkForRoute<Asker>(checks: RouteChecks<Asker>): Promise<
   const isForMembers = "isOpen" in match && !match.isOpen;
   const who = maybeStranger || isForMembers ? await knownFor(checks) : undefined;
   if (maybeStranger && who !== undefined && "refusal" in who) {
-    return who.refusal.code === "system.busy" ? checks.failed(who.refusal) : { answer: ready };
+    return who.refusal.code === "system.busy"
+      ? checks.failed(who.refusal)
+      : { answer: ready, failure: undefined, isStranger: true };
   }
   if ("allowed" in match) {
-    const { answer } = checks.failed({ code: "request.wrong_method" });
-    return { answer: { ...answer, headers: { ...answer.headers, allow: match.allowed.join(", ") } } };
+    const { answer, failure } = checks.failed({ code: "request.wrong_method" });
+    return { failure, answer: { ...answer, headers: { ...answer.headers, allow: match.allowed.join(", ") } } };
   }
   if (isOpen) {
     return match.asksWho

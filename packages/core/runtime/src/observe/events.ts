@@ -121,6 +121,21 @@ export interface ToldEvent {
 export const windowEvents = {
   /** Whoever has `link` gets in. */
   "window.link": { level: "info", values: { link: "text" } },
+  /** One request. `request` of the entry is its number, and `caller` who asked. Nothing in it was typed by anybody. */
+  "request.ended": {
+    level: "info",
+    values: {
+      kind: ["route", "action", "record", "list", "plugin", "framework", "no_address"],
+      ...{
+        name: "text",
+        method: "text",
+        status: "integer",
+        code: "text",
+        milliseconds: "integer",
+        stranger: "boolean",
+      },
+    },
+  },
   "app.running": { level: "info", values: { milliseconds: "integer", address: "text" } },
   /** One try of a job. `request` is the number of the request that promised it, and `run` that of this try. */
   "job.ended": { level: "info", values: { result: ["done", "again", "failed"], milliseconds: "integer" } },
@@ -132,7 +147,9 @@ type TypeOf<Type> = Type extends readonly (infer Word)[]
     ? number
     : Type extends "text"
       ? string
-      : never;
+      : Type extends "boolean"
+        ? boolean
+        : never;
 /** The values of each event for the window, by their names. */
 export type WindowValues = {
   [Name in keyof typeof windowEvents]: {

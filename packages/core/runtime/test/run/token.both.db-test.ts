@@ -1,0 +1,160 @@
+// A program that comes with a token over REST, in production (RFC 39 rules 6, 10, 20 and 27). A person stops the token
+// in one process, and the program asks another one, which nobody has told anything. Each token is made as the command line
+// does it. Over REST that needs a sign-in of the last 10 minutes: tests/fresh-sign-in.db-test.ts.
+// It runs once: what it shows does not depend on the server.
+import assert from "node:assert/strict";
+import { type TestContext, test } from "node:test";
+import { makeTokenStore, roleStore, TokenKeyRing } from "@unpublished/data";
+import { openTokenKeys, type Session, tokenKeysOf } from "@unpublished/database";
+import { partsOn, tablesFor } from "../../src/open/open.ts";
+import { prepareApp } from "../../src/prepare/prepare.ts";
+import { ana, codeOf, joined, known, type Sent, started } from "../support/app-with-rest.ts";
+import { atEnd } from "../support/at-end.ts";
+import { production } from "../support/example-app.ts";
+import { freePort, get, run } from "../support/started-app.ts";
+import { setup } from "../support/watched-server.ts";
+
+const inProduction = { ...production, APP__CORE__ENVIRONMENT: "production" };
+const tickets = "/api/v1/tickets";
+const files = {
+  "package.json": { type: "module", version: "2027.1.3" },
+  "app.config.json": {
+    app: "helpdesk",
+    plugins: ["@unpublished/edge-rest", "notes"],
+    mayUse: { notes: ["ticket.read"] },
+  },
+  "node_modules/notes/package.json": { type: "module" },
+  "node_modules/notes/plugin.manifest.json": {
+    ...{ format: 1, key: "notes", module: "./index.js", routes: [{ name: "GET /twice" }, { name: "GET /go-on" }] },
+    runsAs: { role: "notes.system", grants: ["ticket.read"] },
+  },
+  "node_modules/notes/index.js": `import { definePlugin, route } from "@unpublished/sdk";
+    const names = ({ ticket }) => ticket.find({}).then(({ records }) => records.map(({ name }) => name), ({ code }) => code);
+    let goOn;
+    export default definePlugin({ key: "notes", contributes: [
+      route("GET /twice", { async handle({ data }) {
+        const first = await names(data);
+        const told = new Promise((resolve) => { goOn = resolve; });
+        console.log("waiting");
+        await told;
+        // The transaction of the first question stays open for 20 ms, with the rights of its beginning.
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        return [first, await names(data)];
+      } }),
+      route("GET /go-on", { handle: () => { goOn(); return true; } }),
+    ] });`,
+  "routes/refund.ts": `import { route } from "@unpublished/sdk";
+    export const refund = route("POST /refund", { roles: ["agent"], handle: () => true });`,
+  "access/attributes.ts": `import { defineAttribute } from "@unpublished/sdk";
+    export const teams = defineAttribute("teams", {
+      from: "team", where: ({ record, principal }) => record.createdBy.eq(principal.member) });`,
+  "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
+    const all = ["ticket.create", "team.create", "team.read", "core.token.create"].map((right) => allow(right));
+    export const agent = defineRole("agent", { grants: [...all, allow("ticket.read")] });
+    export const guest = defineRole("guest", { grants: [...all, allow("ticket.read", {
+      where: ({ record, principal }) => record.team.in(principal.teams) })] });`,
+};
+
+/** `send` asks the process where a person signs in, and `ask` the one that knows tokens alone. */
+async function desk(t: TestContext) {
+  const app = await started(t, known, inProduction, files);
+  const port = await freePort();
+  const other = run(t, app.folder, port, { ...app.variables, ...inProduction });
+  await other.said("helpdesk is running\n");
+  const ask = async (secret: string, method = "GET", path = tickets, { body, headers }: Sent = {}) => {
+    const all = { Authorization: `Bearer ${secret}`, "Content-Type": "application/json", ...headers };
+    const answer = await get(port, path, all, method, body === undefined ? "" : JSON.stringify(body));
+    return { ...answer, json: answer.body === "" ? undefined : JSON.parse(answer.body) };
+  };
+  const prepared = await prepareApp(app.folder, { ...app.variables, ...inProduction });
+  assert.ok(prepared.ok && prepared.value.database);
+  const { database } = app;
+  const opened = { app: prepared.value, database: prepared.value.database };
+  const tokenKeys = new TokenKeyRing((isFirst) => tokenKeysOf(database, isFirst), assert.fail);
+  await tokenKeys.start();
+  const { runner } = partsOn(database, prepared.value, tablesFor(prepared.value, prepared.value.database.engine), {
+    principalsOf: roleStore.principalsOf,
+    report: () => {},
+    tokens: makeTokenStore(database, tokenKeys),
+  });
+  const make = async (member: string, scope = "everything", workspaceId = app.workspace) => {
+    const asker = { kind: "member", member } as const;
+    const request = { workspaceId, asker, action: "core.token.create", input: { name: "shop", scope } } as const;
+    const made = await runner.runAction({ ...request, cause: "command" });
+    assert.ok(made.ok, JSON.stringify(made));
+    return { id: String(made.output["id"]), secret: String(made.output["secret"]) };
+  };
+  const change = (what: (session: Session) => Promise<unknown>) => database.transaction(app.workspace, what);
+  return { ...app, opened, other, otherPort: port, ask, make, change, runner };
+}
+
+test("S-061.4 a token works until it is stopped in another process, and the history names the member and the token", async (t) => {
+  const { send, ask, make, workspace, database, output, other, otherPort } = await desk(t);
+  const member = await joined(database, workspace, ana, "agent");
+  const { id, secret } = await make(member);
+  const opened = await ask(secret, "POST", tickets, { body: { name: "Door" } });
+  assert.equal(opened.status, 201);
+  const { json } = await ask(secret, "GET", `${tickets}/${opened.json.id}`);
+  assert.deepEqual([json.name, json.createdBy], ["Door", member]);
+  const history = await database.read(workspace, ({ build, rows }) =>
+    rows(
+      build
+        .selectFrom("sys_commit")
+        .select(["member", "parts"])
+        .where("workspace_id", "=", workspace)
+        .where("action", "=", "ticket.create"),
+      { member: "id", parts: "json" },
+    ),
+  );
+  assert.equal(history.length, 1);
+  assert.equal(history[0]?.member, member);
+  assert.ok(JSON.stringify(history[0]?.parts).includes(id), "the token is in the history");
+
+  // (S) In the address it is no way in, and nothing writes it down.
+  const inAddress = await get(otherPort, `${tickets}?token=${secret}&access_token=${secret}`);
+  assert.deepEqual(codeOf({ ...inAddress, json: JSON.parse(inAddress.body) }), [401, "auth.required"]);
+
+  const held = ask(secret, "GET", "/twice");
+  await other.said("waiting\n");
+  const stopped = await send("POST", "/api/v1/core/token/stop", { as: ana, body: { token: id } });
+  assert.equal(stopped.status, 204, stopped.body);
+  // (S) A request that has begun reads nothing more, also not through a plugin that may read it.
+  assert.equal((await ask((await make(member)).secret, "GET", "/go-on")).json, true);
+  assert.deepEqual((await held).json, [["Door"], "access.denied"]);
+  assert.deepEqual(codeOf(await ask(secret)), [401, "auth.token_ended"]);
+  for (const text of [output.stdout, output.stderr, other.output.stdout, other.output.stderr]) {
+    assert.equal(text.includes(secret.slice(4, 24)), false);
+  }
+});
+
+test("(S) tokens go on while the key is replaced, and after its end at once they stop, and nobody gets one that is dead", async (t) => {
+  const { ask, make, runner, database, workspace, name, folder, variables } = await desk(t);
+  const member = await joined(database, workspace, ana, "agent");
+  const keys = await openTokenKeys({ ...setup, name });
+  atEnd(t, keys.close);
+  const old = await make(member);
+  await keys.add("later");
+  // The servers have read the keys before that. In the first minute, a new token has the old seal, which all of them know.
+  const next = await make(member);
+  for (const { secret } of [old, next]) {
+    assert.equal((await ask(secret)).status, 200);
+  }
+  assert.equal(await keys.countTokens(), 2);
+
+  await keys.add("now");
+  const request = { workspaceId: workspace, asker: { kind: "member", member }, action: "core.token.create" } as const;
+  const refused = await runner.runAction({ ...request, input: { name: "shop", scope: "read" }, cause: "command" });
+  assert.equal(refused.ok || refused.code, "system.busy");
+  assert.equal(await keys.countTokens(), 0);
+  const saved = await database.read(workspace, ({ build, rows }) =>
+    rows(build.selectFrom("sys_token").select("id").where("workspace_id", "=", workspace), { id: "id" }),
+  );
+  assert.equal(saved.length, 2, "nothing was saved");
+  // A server that has read the keys after that.
+  const port = await freePort();
+  await run(t, folder, port, { ...variables, ...inProduction }).said("helpdesk is running\n");
+  for (const { secret } of [old, next]) {
+    const { status, body } = await get(port, tickets, { Authorization: `Bearer ${secret}` });
+    assert.deepEqual(codeOf({ status, json: JSON.parse(body) }), [401, "auth.required"]);
+  }
+});

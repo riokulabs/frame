@@ -30,11 +30,16 @@ export const historyOf: ReadPast = async (place, asking, options = {}) => {
   const limit = numberIn(options, "limit", mostEntries) ?? mostEntries;
   const { reader, whenMade } = await openRecord(place, asking);
   const asked = { id, collection: `${collection.owner}.${collection.id}`, now, before, limit };
-  const { page, next } = await lookThrough(place.session, asked, (entry) => visibleIn(reader, entry));
+  const looked = await lookThrough(place.session, asked, (entry) => visibleIn(reader, entry));
+  const isText = (key: string) => reader.fields.get(key)?.field?.type === "text";
   // An append-only record has its values itself.
-  const values = reader.isAppendOnly ? new Map() : await keptValues(place.session, asked, page);
-  const valuesFor = ({ entry }: (typeof page)[number]): StoredValues | undefined =>
-    entry.kind === "create" && whenMade !== undefined ? whenMade : values.get(entry.version);
+  const { page, values } = reader.isAppendOnly
+    ? { page: looked.page, values: new Map<number, StoredValues>() }
+    : await keptValues(place.session, asked, looked.page, isText, ({ entry }) =>
+        entry.kind === "create" ? whenMade : undefined,
+      );
+  const next = page.length < looked.page.length ? page.at(-1)?.entry.version : looked.next;
+  const valuesFor = ({ entry }: (typeof page)[number]): StoredValues | undefined => values.get(entry.version);
   const isThere = await reachOf(
     place,
     bearers,
