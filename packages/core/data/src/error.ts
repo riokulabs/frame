@@ -21,6 +21,16 @@ export class RaisedDataError extends DataError {
 export const isWrongQuestion = (error: unknown): error is DataError =>
   error instanceof DataError && ["input.invalid", "data.query_too_large"].includes(error.code);
 
+/** The code of `data`, as it stands in a stack. */
+const ownFolder = import.meta.url.slice(0, import.meta.url.lastIndexOf("/") + 1);
+/** Such as `undefined` in a condition. Those that code of the app throws have their own place. */
+const isRefusedHere = (error: unknown): error is TypeError =>
+  error instanceof TypeError &&
+  String(error.stack)
+    .split("\n")
+    .find((line) => line.startsWith("    at "))
+    ?.includes(ownFolder) === true;
+
 /**
  * Call it when code asks. What it gives puts that place into the stack of a wrong question. The error is made deep in the
  * framework, later, where no line of the app stands in the stack any more.
@@ -29,7 +39,7 @@ export function noteCall(): (error: unknown) => unknown {
   const call = { stack: "" };
   Error.captureStackTrace(call, noteCall);
   return (error) => {
-    if (isWrongQuestion(error)) {
+    if (isWrongQuestion(error) || isRefusedHere(error)) {
       const frames = call.stack.split("\n").filter((line) => line.startsWith("    at "));
       error.stack = [`Error: ${error.message}`, ...frames].join("\n");
     }

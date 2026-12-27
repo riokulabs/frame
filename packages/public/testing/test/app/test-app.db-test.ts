@@ -131,6 +131,43 @@ test("(S) RFC 33 rule 7: the database that the settings of the app name is never
   assert.equal(reached, 0);
 });
 
+test("(S) S-055.3 a test prints what an error of the app says and its line, but no secret, and the caller hears neither", async (t) => {
+  const secret = "key-of-the-mail-company";
+  process.env["MAIL_KEY"] = secret;
+  t.after(() => delete process.env["MAIL_KEY"]);
+  const app = await testApp(
+    await appWith({
+      "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
+        export const reader = defineRole("reader", { grants: [allow("rental.read")] });`,
+      "services/mail.ts": `import { singleton } from "@unpublished/sdk";
+        export const mail = singleton("mail", { secrets: { key: "env:MAIL_KEY" }, create: ({ key }) => ({ key }) });`,
+      "routes/wrong.ts": `import { route } from "@unpublished/sdk"; import { mail } from "../services/mail.ts";
+        export const throws = route("GET /throws", { from: "anyone", handle() {
+          throw new Error("no letter for today"); } });
+        export const asks = route("GET /asks", { from: "anyone", runsAs: "reader",
+          handle: ({ data }) =>
+            data.rental.count({ due: undefined as never }) });
+        export const leaks = route("GET /leaks", { from: "anyone", handle({ use }) {
+          throw new Error("refused: " + use(mail).key.reveal()); } });`,
+    }),
+  );
+  let printed = "";
+  t.mock.method(process.stderr, "write", (text: string) => {
+    printed += text;
+    return true;
+  });
+  const { stranger } = await app.workspace();
+  for (const path of ["/throws", "/asks", "/leaks"] as const) {
+    const answer = await stranger.get(path);
+    assert.equal(answer.status, 500);
+    assert.doesNotMatch(await answer.text(), /letter|undefined|wrong\.ts|refused/u);
+  }
+  assert.match(printed, /routes\/wrong\.ts:3:.*\n {2}The error says: no letter for today/u);
+  assert.match(printed, /routes\/wrong\.ts:6:.*\n {2}The error says: due is undefined/u);
+  assert.match(printed, /routes\/wrong\.ts:8:/u);
+  assert.equal(printed.includes(secret), false);
+});
+
 test("RFC 33 rule 3: a setup whose database is not empty is refused, and nothing is made", async () => {
   const known = await databasesOfTheKit();
   const used = join(temporary, "used.json");

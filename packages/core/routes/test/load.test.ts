@@ -82,7 +82,7 @@ function run(definition: RouteDefinition, address: string, notes: readonly strin
       beginOutside: () => steps.push("outside"),
       links: { before: "", linkTo: (path) => `https://app.example.com${path}` },
     },
-    life: { isOver: false, askedLate: none, heldForGood: () => {} },
+    life: { isOver: false, isAnswered: false, askedLate: none, heldForGood: () => {} },
     collections: ["project"],
     services: noServices,
     asRole: none,

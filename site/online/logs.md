@@ -34,6 +34,7 @@ grep 1ac6ada0dab7a30cc48f75303550b977 app.log
 | `level`                                    | `error`: look at it. `warn`: it can become a problem. `info`: the rest, such as a mistake of a caller |
 | `event`                                    | What happened. For a request that failed, the [code](../core/routes.md#errors) of its error           |
 | `release`                                  | The version of your app, from its `package.json`                                                      |
+| `process`                                  | Which one of [several processes](./processes.md) wrote it                                             |
 | `request`, `run`                           | The number of the request, and that of the job                                                        |
 | `workspace`, `caller`                      | The ID of the company, and of who asked: `member:01a2…`                                               |
 | `route`, `action`, `job`, `hook`, `plugin` | Whose code it was                                                                                     |
@@ -118,3 +119,4 @@ assert.deepEqual(app.logged, [{ level: "info", text: "payment begins", values: {
 ## Related
 
 - [Routes](../core/routes.md#errors): the codes · [Jobs](../core/jobs.md#failed-jobs): what failed · [Is it running?](./health.md)
+- Reference: [Log events](../reference/log-events.md)

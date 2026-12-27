@@ -110,3 +110,4 @@ In development, a request from another website hears only `ready`, as everybody 
 ## Related
 
 - [Members](./members.md) · [Tokens](./tokens.md): for programs · [Tests](../data/companies.md#test-it): there, everybody is signed in
+- Reference: [Settings](../reference/settings.md)

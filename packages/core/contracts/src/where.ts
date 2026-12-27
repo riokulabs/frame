@@ -77,13 +77,31 @@ type CurrencyOf<Name extends string, Value> = Value extends { readonly amount: s
       | { readonly field: `${Name}.currency`; readonly op: "in"; readonly value: readonly string[] }
       | { readonly field: `${Name}.currency`; readonly op: "isEmpty" }
   : never;
+interface TimeWithZone {
+  readonly local: string;
+  readonly zone: string;
+}
+/** By its moment. Two appointments can have the same one, so there is no "eq" and no "in". */
+type OfTimeWithZone<Name extends string> =
+  | {
+      readonly field: Name;
+      readonly op: Exclude<OneValue, "eq">;
+      readonly value: string | TimeWithZone | AskedTime;
+    }
+  | { readonly field: Name; readonly op: "isEmpty" };
+type OfOther<Name extends string, Value> =
+  | { readonly field: Name; readonly op: OneValue; readonly value: PlainValue<Value> }
+  | { readonly field: Name; readonly op: "in"; readonly value: readonly PlainValue<Value>[] }
+  | { readonly field: Name; readonly op: OneText; readonly value: string }
+  | { readonly field: Name; readonly op: "isEmpty" }
+  | CurrencyOf<Name, Present<Value>>;
+type IsAny<T> = 0 extends 1 & T ? true : false;
 type OfField<Values extends object> = {
-  readonly [Name in keyof Values & string]:
-    | { readonly field: Name; readonly op: OneValue; readonly value: PlainValue<Values[Name]> }
-    | { readonly field: Name; readonly op: "in"; readonly value: readonly PlainValue<Values[Name]>[] }
-    | { readonly field: Name; readonly op: OneText; readonly value: string }
-    | { readonly field: Name; readonly op: "isEmpty" }
-    | CurrencyOf<Name, Present<Values[Name]>>;
+  readonly [Name in keyof Values & string]: true extends IsAny<Values[Name]>
+    ? OfOther<Name, Values[Name]>
+    : [Present<Values[Name]>] extends [TimeWithZone]
+      ? OfTimeWithZone<Name>
+      : OfOther<Name, Values[Name]>;
 }[keyof Values & string];
 /** Related records are of another collection, whose fields nothing here knows. */
 type OfRelated =

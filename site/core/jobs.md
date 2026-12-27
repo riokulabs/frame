@@ -351,3 +351,4 @@ Only `run` is needed. The name in front is a collection, a dot and a word: `"inv
 
 - [Routes](./routes.md)
 - Reference: [`job`](../reference/sdk/job.md) and [`fw-dev jobs`](../reference/cli/jobs.md)
+- Reference: [Settings](../reference/settings.md)
