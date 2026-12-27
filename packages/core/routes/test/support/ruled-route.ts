@@ -28,7 +28,7 @@ export const accountant: RouteCaller = {
   heldTo: () => assert.fail(),
   changes: { refusalFor: none, run: none, savedFor: none, isRepeatable: false, check: none },
 };
-interface Asked extends Partial<Pick<RuledRun, "counts" | "who" | "workspace" | "now">> {
+interface Asked extends Partial<Pick<RuledRun, "counts" | "who" | "workspace" | "now" | "hasRight" | "services">> {
   /** With the method in front. */
   readonly address?: string;
   readonly caller?: RouteCaller;

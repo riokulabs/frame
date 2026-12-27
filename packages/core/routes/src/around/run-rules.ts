@@ -279,6 +279,22 @@ async function checkRoles(
   }
 }
 
+/**
+ * A rule can be all that stands before a route. If it has forgotten to wait for its `can`, it has let everybody pass, and
+ * nothing behind it may run.
+ */
+async function noneForgotten({ forgotten }: CanOfCode): Promise<void> {
+  if (forgotten() === undefined) {
+    return;
+  }
+  // `Promise.all([can("invoice.read"), next()])` begins to wait only after this call.
+  await new Promise((resolve) => setImmediate(resolve));
+  const call = forgotten();
+  if (call !== undefined) {
+    throw call;
+  }
+}
+
 /** Throws what fails before `next`. */
 async function runCode(code: AroundCode, options: RuleRun, inputOf: () => Promise<GivenToRule>): Promise<RuledOutcome> {
   const { run, inner, limits } = options;
@@ -288,6 +304,7 @@ async function runCode(code: AroundCode, options: RuleRun, inputOf: () => Promis
   let hasEnded = false;
   // It never throws by itself, only through its promise: called from a timer, an error would end the whole app.
   const next = async (): Promise<AroundAnswer> => {
+    await noneForgotten(ofCode);
     if (hasEnded) {
       // The caller has an answer already, and would never hear what the route did.
       throw new TypeError(
