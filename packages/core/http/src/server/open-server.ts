@@ -126,12 +126,16 @@ export interface AroundRequest {
   ended(): EndedRequest | undefined;
   /** Fulfilled when nothing more is sent, whether all of the answer was or not. */
   readonly closed: Promise<void>;
+  /** Fulfilled when its code has ended, or when the time that it has for an answer is over. */
+  readonly over: Promise<void>;
+  /** Hears how many bytes an answer has that is sent as a whole, right before that. Not if nobody waits for it any more. */
+  onWhole(listener: (bytes: number) => void): void;
 }
 
 const aroundOf = (running: RunningRequest, ended: AroundRequest["ended"]): AroundRequest => {
-  const { number, exchange } = running;
+  const { number, exchange, over } = running;
   return {
-    number,
+    ...{ number, over },
     get failure() {
       const hasLeft = exchange.hasLeft && !running.isBrokenOff; // One that is broken off still gets an answer.
       return hasLeft ? undefined : running.failure;
@@ -142,6 +146,7 @@ const aroundOf = (running: RunningRequest, ended: AroundRequest["ended"]): Aroun
     onLeft: (listener) => exchange.onLeft(listener),
     ended,
     closed: exchange.closed,
+    onWhole: (listener) => exchange.onWhole((bytes) => (exchange.hasLeft ? undefined : listener(bytes))),
   };
 };
 

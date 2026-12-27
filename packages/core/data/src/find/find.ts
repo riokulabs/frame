@@ -2,6 +2,8 @@
 
 export { columnsOf } from "./columns.ts";
 export { amongThese, askedIn, findingIn, fixedWhere, hidden, type InCode, oneWith, withHidden } from "./in-code.ts";
+export { listOf } from "./include.ts";
+export { askedAgain } from "./loop.ts";
 export { type Asking, type BearersIn, type Finder, makeFinder, readableBy } from "./make-finder.ts";
 export { type LastRecord, type MarkFor, type MarkKey, readMark, writeMark } from "./mark.ts";
 export { namesIn, sortPart } from "./names.ts";

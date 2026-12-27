@@ -202,6 +202,8 @@ export const one = route("GET /invoices/:invoice", {
 
 **Without `limit`, a list is complete.** If it has over 10,000 records, or over 16,000,000 bytes in fields of the type `text`, your code gets the error `data.query_too_large` and no part of it, and the caller a 500. Then go through them with `each`, or let the database add up with `sum`. The limit for texts also holds with a `limit`. The texts of the first record do not count, so each record can be read by itself.
 
+**All long texts together take at most half of the memory of a server,** and those of one company half of that. If there is no room, a question with more than 100,000 bytes of texts gets `system.busy`, which the caller may send again. A loop with `each` waits up to 10 seconds for room, but not in an action.
+
 **With `limit`, up to 200, it is a page.** `more` says whether there are others, and `next` as `after` gives them.
 
 **`runsAs: "reporter"`** reads with the rights of a role in place of the caller's. A route with `from: "anyone"` needs it to read anything at all, since nobody is signed in.
