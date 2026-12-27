@@ -6,9 +6,11 @@ import { type Kill, killsIn, type TrialRequest } from "./requests.ts";
 const longestPause = 120_000;
 /**
  * A server holds its jobs for 60 seconds and says so again every 15. So nobody else can take one of them sooner than 45 seconds after
- * the kill, less a little for the clocks.
+ * the kill, less a little for a server that says so late.
  */
-const shortestPause = 44_000;
+const shortestPause = 40_000;
+/** A kill is written down before the signal goes out, so a server still does something for a moment. It is back only much later. */
+const lastMoment = 1000;
 /** The route starts the bill this long after the request. */
 const billDelay = 5000;
 const mostKillsOfJob = 2;
@@ -60,7 +62,8 @@ function repeatedIn(
       const before = all[index];
       // The first one: with a later kill, a job that waited for hours would seem to be on time.
       const kill = kills.find(
-        ({ at, server }) => before !== undefined && server === before.server && before.at < at && at < run.at,
+        ({ at, server }) =>
+          before !== undefined && server === before.server && before.at < at + lastMoment && at < run.at,
       );
       return { job, kind, pause: kill && run.at - kill.at };
     }),
@@ -82,7 +85,7 @@ export interface FirstRun {
   readonly at: number;
 }
 
-/** The first letter for each payment, and the first run for each bill. One without any run is found elsewhere. */
+/** The first letter for each payment, and the first run for each bill. A payment without a letter is found elsewhere. */
 export function firstRuns(requests: readonly TrialRequest[], { letters, servers }: TrialLists): readonly FirstRun[] {
   const firstOf = <Run extends { readonly at: number }>(runs: readonly Run[], about: (run: Run) => string) =>
     new Map(
@@ -115,6 +118,14 @@ export function lateFirstRuns(runs: readonly FirstRun[], servers: readonly Serve
   });
 }
 
+/** The draft can be there all the same. Then nobody knows how late its job came. */
+export function billsWithoutRun(requests: readonly TrialRequest[], servers: readonly ServerEntry[]): string[] {
+  const begun = new Set(startedJobs(servers).map(({ project }) => project));
+  return billRequests(requests)
+    .filter(({ about = "" }) => !begun.has(about))
+    .map(({ id, about }) => `${id}: no server says that it has begun the bill for the project ${about}`);
+}
+
 export const jobsLeft = ({ jobs }: StoredState) =>
   jobs.map(({ id, name, state, code }) => `${name} ${id} is ${state}${code === undefined ? "" : ` with ${code}`}`);
 
@@ -143,7 +154,8 @@ export function errorsInLogs(servers: readonly ServerEntry[]): string[] {
       return [];
     }
     const isExplained =
-      entry.code === "job.worker_lost" && kills.some(({ at }) => at < entry.at && entry.at - at <= longestPause);
+      entry.code === "job.worker_lost" &&
+      kills.some(({ at }) => entry.at - at >= shortestPause && entry.at - at <= longestPause);
     return isExplained ? [] : [`server ${entry.server} at ${entry.at}: ${entry.code}`];
   });
 }

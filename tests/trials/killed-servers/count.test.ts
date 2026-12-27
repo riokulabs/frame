@@ -183,10 +183,20 @@ test("what a killed server explains is no fault: another one that cannot answer 
   assert.deepEqual(wrongRows(lists), ["only the killed server fails"]);
 });
 
-test("the clock of the app may be a little behind, and a change of the second attempt still is no lost answer", () => {
+test("the clock of the app may be a little behind or ahead, and it stays clear which attempt has saved a change", () => {
   const lists = goodTrial();
-  entryWith(lists.stored.history, { record: "c2" }).at = 6095;
-  assert.deepEqual(countTrial(lists, lowest).hits, lowest);
+  entryWith(lists.stored.history, { record: "c2" }).at = 6095; // The second attempt was sent at 6,120.
+  entryWith(lists.stored.history, { record: "c1", version: 3 }).at = 5016; // The first one broke off at 5,001.
+  const { result, hits } = countTrial(lists, lowest);
+  assert.deepEqual({ result, hits }, { result: "passed", hits: lowest });
+});
+
+test("what a server does right after the kill was written down still belongs to that kill", () => {
+  const lists = goodTrial();
+  entryWith(lists.letters, { server: "one" }).at = 5002;
+  Object.assign(entryWith(lists.servers, { event: "job started", server: "one" }), { at: 5001 });
+  const { result, hits } = countTrial(lists, lowest);
+  assert.deepEqual({ result, hits }, { result: "passed", hits: lowest });
 });
 
 test("each thing that went wrong is found by the row that is meant for it", () => {
@@ -219,6 +229,20 @@ test("each thing that went wrong is found by the row that is meant for it", () =
       ({ requests }) => {
         endOf(requests, "r12").at = 6200;
         endOf(requests, "r12").server = "two";
+      },
+      ["only the killed server fails"],
+    ],
+    "a repeat that waits for long at a living server, and then hears that it has to ask again": [
+      ({ requests }) => {
+        const end = endOf(requests, "r8", 2);
+        const { status, record } = end;
+        Object.assign(end, { at: 36_100, status: 409, code: "request.in_progress", record: undefined });
+        requests.push(
+          sent("r8", 3, 36_200, "customer.change", "c1"),
+          ended("r8", 3, 36_210, "two", { status, record } as Partial<EndedEntry>),
+        );
+        entryWith(requests, { event: "sent", request: "r10" }).at = 36_300;
+        endOf(requests, "r10").at = 36_310;
       },
       ["only the killed server fails"],
     ],
@@ -407,7 +431,14 @@ test("each thing that went wrong is found by the row that is meant for it", () =
     ],
     "a job that runs twice although no server was killed": [
       ({ servers }) => {
-        entryWith(servers, { event: "job started", server: "one" }).at = 5001;
+        Object.assign(entryWith(servers, { event: "job started", server: "one" }), { server: "three" });
+      },
+      ["each job runs soon, also if its server was killed"],
+    ],
+    "a bill whose job no server has begun": [
+      ({ servers }) => {
+        without(servers, { event: "job started" });
+        without(servers, { event: "job started" });
       },
       ["each job runs soon, also if its server was killed"],
     ],
@@ -433,6 +464,10 @@ test("each thing that went wrong is found by the row that is meant for it", () =
       ({ servers }) => void servers.push({ event: "error", at: 4000, server: "two", code: "job.worker_lost" }),
       ["no server has an error in its log"],
     ],
+    "a lost job right after a kill, while the killed server still holds it": [
+      ({ servers }) => void servers.push({ event: "error", at: 5100, server: "two", code: "job.worker_lost" }),
+      ["no server has an error in its log"],
+    ],
     "an app that shows fewer records than there are": [
       ({ stored }) => {
         stored.countedByApp.customers = 1;
@@ -451,7 +486,7 @@ test("each thing that went wrong is found by the row that is meant for it", () =
     ],
     "a change that was saved between two attempts": [
       ({ stored }) => {
-        entryWith(stored.history, { record: "c2" }).at = 5300;
+        entryWith(stored.history, { record: "c2" }).at = 5560;
       },
       ["the lists fit together"],
     ],

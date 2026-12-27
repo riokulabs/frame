@@ -3,6 +3,7 @@
 import { requestKinds, type StoredState, type TrialLists } from "../support/lists.ts";
 import {
   billRequests,
+  billsWithoutRun,
   errorsInLogs,
   firstRuns,
   jobsLeft,
@@ -136,6 +137,7 @@ function rowsOf(
     row("each job runs soon, also if its server was killed", runs.length + repeated.length, [
       ...lateFirstRuns(runs, servers),
       ...wrongRepeats(repeated),
+      ...billsWithoutRun(requests, servers),
     ]),
     row("a killed server comes back", killsIn(servers).length, serversThatStayedAway(servers)),
     row("no job is left", letters.length + bills, jobsLeft(stored)),

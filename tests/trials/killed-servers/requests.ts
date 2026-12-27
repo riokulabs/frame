@@ -124,12 +124,12 @@ export function requestsWithoutEnd(requests: readonly TrialRequest[]): string[] 
 
 /** What failed or took too long at a server that lived the whole time. */
 export function failuresOfLivingServers(requests: readonly TrialRequest[]): string[] {
-  return requests.flatMap(({ id, kind, expectsRefusal, attempts }) =>
+  return requests.flatMap(({ id, kind, expectsRefusal = false, attempts }) =>
     attempts.flatMap((attempt, index) => {
       const { sent, ended, isExplained } = attempt;
       // The database may hold the change of a killed server for a while, so another one cannot say yet what became of it.
       const isWaiting = noOutcome.has(ended?.code ?? "") && attempts.slice(0, index).some((one) => one.isExplained);
-      const failure = isExplained || isWaiting ? undefined : failureOf(attempt, expectsRefusal);
+      const failure = isExplained ? undefined : failureOf(attempt, expectsRefusal || isWaiting);
       return failure === undefined
         ? []
         : [`${kind} ${id}, attempt ${sent.attempt} at server ${ended?.server}: ${failure}`];
@@ -137,14 +137,15 @@ export function failuresOfLivingServers(requests: readonly TrialRequest[]): stri
   );
 }
 
-function failureOf({ sent, ended }: Attempt, expectsRefusal = false): string | undefined {
+/** How long it took counts for every answer. */
+function failureOf({ sent, ended }: Attempt, isNoAllowed: boolean): string | undefined {
   if (ended === undefined) {
     return undefined; // Whether each request has an end is a question of its own.
   }
   if (ended.status === undefined) {
     return "no answer";
   }
-  if (ended.status >= 400 && !expectsRefusal) {
+  if (ended.status >= 400 && !isNoAllowed) {
     return `${ended.status} ${ended.code ?? ""}`.trim();
   }
   const took = ended.at - sent.at;
@@ -206,7 +207,9 @@ export function brokenRequests({ history }: StoredState, requests: readonly Tria
       return [];
     }
     const isLater = at >= next - clockDifference;
-    return [{ id: one.id, saved: at <= endedAt ? "the broken one" : isLater ? "a later one" : undefined }];
+    return [
+      { id: one.id, saved: at <= endedAt + clockDifference ? "the broken one" : isLater ? "a later one" : undefined },
+    ];
   });
 }
 
