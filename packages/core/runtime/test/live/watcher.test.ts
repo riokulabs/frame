@@ -20,17 +20,22 @@ function world(t: TestContext) {
   const saves: Save[] = [];
   const asked: ChangesAsked[] = [];
   const failures: unknown[] = [];
-  const state: { seconds: number; isAway: boolean; holds?: Promise<void> } = { seconds: 0, isAway: false };
+  const state: { seconds: number; isAway: boolean; isDeaf?: true; holds?: Promise<void> } = {
+    seconds: 0,
+    isAway: false,
+  };
   const now = () => new Date(start + state.seconds * 1000);
   const changeOf = ({ company, record, saved }: Save): SavedChange => ({
     ...{ workspaceId: company, record, version: 1, collection: "app.col_invoice", kind: "update" },
     ...{ fields: ["app.fld_total"], commit: `${record}-commit`, savedAt: start + saved * 1000 },
   });
   const watcher = makeWatcher({
-    async ask(question) {
+    async ask(question, signal) {
       asked.push(question);
+      const stopped = new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+      stopped.catch(() => {});
       const seen = saves.filter(({ saved, appears = saved }) => appears <= state.seconds && saved <= state.seconds);
-      await state.holds;
+      await (state.isDeaf ? state.holds : Promise.race([state.holds, stopped]));
       if (state.isAway) {
         throw new Error("The database is away.");
       }
@@ -62,6 +67,10 @@ function world(t: TestContext) {
     async hears(company: string) {
       const heard: string[] = [];
       const stop = await watcher.listen(company, (changes) => {
+        if (changes === "missed") {
+          heard.push(changes);
+          return;
+        }
         assert.ok(changes.every(({ workspaceId }) => workspaceId === company));
         heard.push(...changes.map(({ record }) => record));
       });
@@ -168,6 +177,18 @@ test("a slow look never runs beside the next one, and whoever stops meanwhile he
   assert.deepEqual([stays.heard, leaves.heard], [["late"], []]);
 });
 
+test("a look that takes longer than 5 seconds is given up, and whoever listens has to read again", async (t) => {
+  const { state, save, pass, hears, failures } = world(t);
+  const { heard } = await hears("acme");
+  state.holds = new Promise(() => {});
+  await pass(6);
+  assert.deepEqual([heard, failures], [["missed"], []]);
+  delete state.holds;
+  save({ company: "acme", record: "after", saved: 7 });
+  await pass(8); // The next look had begun, and is given up too.
+  assert.deepEqual(heard, ["missed", "missed", "after"]);
+});
+
 test("a listener that throws, or never ends, stops nobody else", async (t) => {
   const { save, pass, hears, watcher, failures } = world(t);
   const broken = new Error("broken");
@@ -207,6 +228,7 @@ test("if the first look fails, whoever wants to listen hears it, and the next on
 
 test("a stop waits for the look that runs, and nobody can listen after it", async (t) => {
   const { state, watcher, pass, hears, settle } = world(t);
+  state.isDeaf = true; // The database goes on for a moment, although nobody waits.
   await hears("acme");
   const { promise, resolve } = Promise.withResolvers<void>();
   state.holds = promise;

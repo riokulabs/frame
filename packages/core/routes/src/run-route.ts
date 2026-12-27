@@ -2,6 +2,8 @@
 import { byName } from "@unpublished/actions";
 import {
   type AppServices,
+  type AskedChanges,
+  Changes,
   type Data,
   eachOf,
   type Failure,
@@ -67,6 +69,16 @@ export interface RequestLife {
   /** Called when the code gets a promise that never ends, because nobody waits for its answer. So it counts as ended. */
   heldForGood(): void;
 }
+/** What a route wants its page to hear of, and with whose rights. */
+export interface ToListen extends AskedChanges {
+  readonly runsAs?: string;
+  readonly plugin?: string;
+  /**
+   * Rejects with a `RouteRefusal` if whoever listens may not call the route any more, or if a record that the request named is
+   * no longer there for them. It is asked anew each time, with who they are by then.
+   */
+  mayStillAsk(now: Pick<RouteRun, "caller" | "asRole">): Promise<void>;
+}
 export interface RouteRun {
   readonly request: ReceivedByRoute;
   readonly life: RequestLife;
@@ -76,6 +88,8 @@ export interface RouteRun {
   readonly asRole: (role: string, company?: string) => Promise<RoleRights>;
   /** A signed message that was taken. Its signature is right, and all that it says is checked. */
   readonly message?: TakenMessage;
+  /** Gives the answer that is a stream. Rejects for a question that is refused. Absent in an app without a database. */
+  readonly listen?: (asked: ToListen) => Promise<RouteAnswer>;
   /** The names of all collections. */
   readonly collections: readonly string[];
   readonly services: AppServices;
@@ -106,7 +120,7 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
   if (role !== undefined) {
     await checkNamed(route, role, { params, query, body });
   }
-  const { data, use } = readingOf(route, role, run);
+  const { data, use } = readingOf(route, role, run, mayListen(route));
   const who = route.asksWho ? await caller?.visitor() : undefined;
   if (run.life.isOver) {
     return never(run.life); // Whoever asked was told that nothing had begun.
@@ -117,15 +131,43 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
   const { loads } = route;
   const linkTo = linkToWith(request.links);
   const rounding = roundingBy(route.name, route.rounds);
-  const answer = routeAnswerFrom(
-    await orRefusal(async () => {
-      const loaded = loads && (await loadAll(loads, params, readingOf(route, role, run)));
-      return route.handle(Object.freeze({ params, query, body, data, use, who, linkTo, ...rounding, ...loaded }));
-    }),
-    request.links.before,
-  );
+  const given = await orRefusal(async () => {
+    const loaded = loads && (await loadAll(loads, params, readingOf(route, role, run)));
+    return route.handle(Object.freeze({ params, query, body, data, use, who, linkTo, ...rounding, ...loaded }));
+  });
+  const asked = Changes.askedIn(given);
+  if (asked !== undefined) {
+    return listenTo(asked, found, run, { params, query, body });
+  }
+  const answer = routeAnswerFrom(given, request.links.before);
   // It is different for each visitor, so nobody else may ever get it from a cache.
   return route.asksWho ? { ...answer, headers: { ...answer.headers, "cache-control": "private, no-store" } } : answer;
+}
+
+/** A page listens with a GET, and somebody has to be there whose rights count. */
+const mayListen = ({ isOpen, address }: FoundRoute["route"]): boolean => !isOpen && address.method === "GET";
+
+async function listenTo(
+  asked: AskedChanges,
+  { route }: FoundRoute,
+  { listen }: RouteRun,
+  sent: CheckedInputs,
+): Promise<RouteAnswer> {
+  if (listen === undefined) {
+    throw new RouteRefusal({ code: "data.not_found" }); // An app without a database has no records.
+  }
+  const { runsAs, plugin } = route;
+  return listen({
+    ...asked,
+    ...(runsAs !== undefined && { runsAs }),
+    ...(plugin !== undefined && { plugin }),
+    async mayStillAsk({ caller, asRole }) {
+      await checkCaller(route, caller);
+      if (runsAs !== undefined) {
+        await checkNamed(route, await asRole(runsAs), sent);
+      }
+    },
+  });
 }
 
 /** Throws a `RouteRefusal` for what is wrong. The body can be read only once. */
@@ -157,13 +199,13 @@ type Reading = Omit<RouteRun, "request" | "asRole">;
  * What the code of the route itself gets. That of a plugin is held to the rights of its plugin too, and finds only the
  * services of its plugin. A rule of the app around it is not: it uses `readingFor`.
  */
-function readingOf(route: FoundRoute["route"], role: RoleRights | undefined, run: Reading) {
+function readingOf(route: FoundRoute["route"], role: RoleRights | undefined, run: Reading, listens = false) {
   const { plugin, isOpen } = route;
   if (plugin === undefined) {
-    return readingWith(role?.data ?? (isOpen ? undefined : run.caller?.data), run);
+    return readingWith(role?.data ?? (isOpen ? undefined : run.caller?.data), run, listens);
   }
   const data = role?.data ?? (isOpen ? undefined : run.caller?.heldTo(plugin));
-  return readingWith(data, { ...run, services: run.services.of(plugin) });
+  return readingWith(data, { ...run, services: run.services.of(plugin) }, listens);
 }
 
 /** What code around or in this route can read, and services that can read the same. Each piece of code gets its own. */
@@ -172,14 +214,20 @@ export const readingFor = ({ isOpen }: FoundRoute["route"], run: Reading) =>
 
 const endless: RequestLife = { isOver: false, askedLate() {}, heldForGood() {} };
 
-/** Without anything to read with, each question is refused. */
+/** Without anything to read with, each question is refused. `listens`: the code can hand on changes. No service can. */
 export function readingWith(
   read: ReadAccess | undefined,
   { collections, life, services }: Pick<RouteRun, "collections" | "life" | "services">,
+  listens = false,
 ): { readonly data: object; readonly use: UseService } {
   const asked = askedIn(life);
-  const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));
-  return { data, use: makeUse(services, data as Data) }; // Its type can also change records. What a route gets cannot.
+  const reading = (canListen: boolean) =>
+    dataOf(collections, (name) => ({
+      ...(read ? onlyReading(read(name), asked) : noRecords(asked)()),
+      changes: canListen ? changesOf(name) : noChanges,
+    }));
+  const data = reading(listens);
+  return { data, use: makeUse(services, (listens ? reading(false) : data) as Data) }; // Its type can also change records. What a route gets cannot.
 }
 
 /** What the code gives, or its refusal with its own sentence. */
@@ -274,6 +322,29 @@ const noRecords = (asked: AskedIn) => (): ReadCollection => {
     sum: refuse,
     history: refuse,
   };
+};
+
+const changesOf =
+  (collection: string) =>
+  (...given: readonly unknown[]): Changes => {
+    if (collection === "core.member") {
+      throw new TypeError("Nobody can listen to changes of members. Listen to a collection of the app.");
+    }
+    const [question] = given;
+    if (given.length === 0) {
+      return new Changes({ collection });
+    }
+    const asked = typeof question === "object" && question !== null ? Object.entries(question) : undefined;
+    if (asked === undefined || asked.some(([key, value]) => key !== "where" || value === undefined)) {
+      // Without this, a filter that was forgotten would mean every record.
+      throw new TypeError("changes takes nothing, or an object with where, which has to be there.");
+    }
+    return new Changes({ collection, ...Object.fromEntries(asked) });
+  };
+const noChanges = (): never => {
+  throw new TypeError(
+    "changes works only in the code of a route with GET for members, and never in a service, a load or a rule around a route. Return what it gives as the whole answer.",
+  );
 };
 
 /** `data.invoice`. It has nothing that could change a record. */

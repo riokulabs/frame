@@ -93,6 +93,8 @@ export const events = {
   "database.keys_not_read": { level: "warn" },
   /** A key for tokens in the table `sys_token_key` is no key any more, so each token with its seal is refused. Once. */
   "database.damaged_token_key": { level: "error", values: { key: "id" } },
+  /** The app could not look for changes, so pages that listen hear of none. Once a minute while it lasts. The code is in `error`. */
+  "live.look_failed": { level: "warn" },
   /** The database was changed for a newer release, so the app stops. */
   "app.release_too_old": { level: "error" },
   /** The app was switched to many companies while this server was silent, so it stops. */

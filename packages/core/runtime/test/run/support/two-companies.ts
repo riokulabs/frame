@@ -117,7 +117,6 @@ const members = [
   ["kim", "birch", "lead"],
 ] as const;
 type Name = (typeof members)[number][1];
-type Person = (typeof members)[number][0];
 /** The projects P1 to P5 have this much, times their number. */
 export const amounts = { acme: 1, birch: 10 } as const;
 
@@ -127,17 +126,28 @@ export interface Sent {
   readonly body?: object;
   readonly headers?: Readonly<Record<string, string>>;
 }
+const headersOf = (
+  port: number,
+  own: string,
+  { cookie, token, body, headers }: Sent,
+): Readonly<Record<string, string>> => ({
+  ...{ Host: `localhost:${port}`, Origin: `http://localhost:${port}` },
+  Cookie: [own, cookie].filter(Boolean).join("; "),
+  ...(token !== undefined && { Authorization: `Bearer ${token}` }),
+  ...(body !== undefined && { "Content-Type": "application/json" }),
+  ...headers,
+});
 const askAt =
   (port: number, own: string) =>
-  async (path: string, { cookie, token, body, headers }: Sent = {}) => {
-    const all = {
-      ...{ Host: `localhost:${port}`, Origin: `http://localhost:${port}` },
-      Cookie: [own, cookie].filter(Boolean).join("; "),
-      ...(token !== undefined && { Authorization: `Bearer ${token}` }),
-      ...(body !== undefined && { "Content-Type": "application/json" }),
-      ...headers,
-    };
-    const answer = await get(port, path, all, body ? "POST" : "GET", body ? JSON.stringify(body) : "");
+  async (path: string, sent: Sent = {}) => {
+    const { body } = sent;
+    const answer = await get(
+      port,
+      path,
+      headersOf(port, own, sent),
+      body ? "POST" : "GET",
+      body ? JSON.stringify(body) : "",
+    );
     return { ...answer, json: answer.body === "" ? undefined : JSON.parse(answer.body) };
   };
 /** All that an answer sets, as a browser sends them back. */
@@ -150,11 +160,15 @@ async function emptyDatabase(t: TestContext): Promise<string> {
   return name;
 }
 
-/** `more`: settings of the app that answers. */
-export async function twoCompanies(t: TestContext, more: Readonly<Record<string, string>> = {}) {
+/** `more`: settings of the app that answers. `other`: files that it has too. */
+export async function twoCompanies(
+  t: TestContext,
+  more: Readonly<Record<string, string>> = {},
+  other: Readonly<Record<string, string>> = {},
+) {
   const [name, controlName] = [await emptyDatabase(t), await emptyDatabase(t)];
   const plugins = ["people", "@unpublished/edge-rest"];
-  const app = await appOf({ ...chosen, plugins }, undefined, files);
+  const app = await appOf({ ...chosen, plugins }, undefined, { ...files, ...other });
   const past = await readHistory(app);
   assert.ok(past.ok);
   const { history } = past;
@@ -207,10 +221,22 @@ export async function twoCompanies(t: TestContext, more: Readonly<Record<string,
   const askable = async (changed?: Readonly<Record<string, string>>) => {
     const { port, output } = await start(changed);
     const [link = assert.fail(output.stderr)] = /\/\.try\/\S+/.exec(output.stderr) ?? [];
-    return { port, output, ask: askAt(port, cookieIn(await get(port, link))) };
+    const own = cookieIn(await get(port, link));
+    return { port, output, ask: askAt(port, own), headers: (sent: Sent) => headersOf(port, own, sent) };
   };
-  const { port, output, ask } = await askable(more);
-  const signIn = async (person: Person) =>
+  const { port, output, ask, headers } = await askable(more);
+  /** A new person, in this company. */
+  const hire = async (person: string, company: Name, role: string) => {
+    const user = await accountsOf(control).transaction(async (rows) => {
+      const made = await rows.addUser(`${person}@example.com`);
+      await rows.setPassword(made, hashOf(password));
+      return made;
+    });
+    const member = await addMember(database, companies[company], { user, roles: [role], known });
+    ids.set(`${person} ${company}`, member);
+    return { user, member };
+  };
+  const signIn = async (person: string) =>
     cookieIn(await ask("/.auth/sign-in", { body: { address: `${person}@example.com`, password } }));
 
   const prepared = await prepareApp(app, { ...variables, ...development });
@@ -240,7 +266,23 @@ export async function twoCompanies(t: TestContext, more: Readonly<Record<string,
   const change = <T>(company: Name, what: (session: Session) => Promise<T>) =>
     database.transaction(companies[company], what);
   return {
-    ...{ ask, output, signIn, tokenFor, projects, companies, create, directory, inProduction, change, port },
+    ...{
+      ask,
+      headers,
+      hire,
+      control,
+      act,
+      output,
+      signIn,
+      tokenFor,
+      projects,
+      companies,
+      create,
+      directory,
+      inProduction,
+      change,
+      port,
+    },
     /** One more process of the same app. */
     another: (changed?: Readonly<Record<string, string>>) => askable(changed),
     /** Cuts every connection of the app to the control database, until it is told that it is back. */
@@ -251,7 +293,7 @@ export async function twoCompanies(t: TestContext, more: Readonly<Record<string,
       return asks(path, { body, headers: { "X-Sender": signed } });
     },
     /** The member leaves this company alone. */
-    remove: (person: Person, company: Name) =>
+    remove: (person: string, company: Name) =>
       change(company, ({ build, run: write, workspaceId }) =>
         write(
           build

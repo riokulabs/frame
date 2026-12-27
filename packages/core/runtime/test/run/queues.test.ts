@@ -94,7 +94,7 @@ test("(S) a request whose checks ask twice who is there does not wait for itself
 
 /** What the server hears of a sign-in with a seal, and what its request gets. */
 async function heardOfSignIn(t: TestContext, whoAsks: () => Promise<{ user: string } | undefined>, member?: object) {
-  t.mock.method(roleStore, "memberOf", async () => member);
+  t.mock.method(roleStore, "membersOf", async () => new Map(member && [["ana", member]]));
   const seen: unknown[] = [];
   const known: KnownCallers = {
     lineOf: ({ workspaceId: at }) => ({ queue: at, waiting: 0 }),

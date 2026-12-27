@@ -5,6 +5,7 @@ import { type Beforehand, CallerLeft } from "@unpublished/actions";
 import { WorkspaceError } from "@unpublished/control-plane";
 import { atOf, type BearersIn, type makeRecordStore, roleStore } from "@unpublished/data";
 import { type Database, readingOn, type Session } from "@unpublished/database";
+import { togetherNow } from "./look.ts";
 import { arriveAt, heardOfCaller } from "./queues.ts";
 import { reached } from "./reached.ts";
 
@@ -14,6 +15,8 @@ export interface RequestDatabase {
   /** Only `read` works. */
   readonly database: Database;
   memberOf(user: string, workspaceId: string): Promise<Asker | undefined>;
+  /** Those that count now. In a look, they are asked for once, together with those of all others. */
+  lookUp(asker: Asker, workspaceId: string): Promise<readonly Principal[]>;
   /** With the roles that count in the transaction of a question. Each transaction looks them up once. */
   bearersOf(asker: Asker): BearersIn;
   /** What an action asks before it begins, with a `store` on this database. */
@@ -29,14 +32,21 @@ export interface RequestDatabase {
 export function databaseForRequest(database: Database, signal?: AbortSignal): RequestDatabase {
   const { read, renew, end } = readingOn(database, signal);
   /** They go with the transaction in which they were read, so a right that was taken away counts in none after it. */
-  const known = new WeakMap<Session, { readonly asker: Asker; readonly bearers: readonly Principal[] }>();
+  const known = new WeakMap<Session, Map<Asker, readonly Principal[]>>();
+  const knownIn = (session: Session) => {
+    const those = known.get(session) ?? new Map<Asker, readonly Principal[]>();
+    known.set(session, those);
+    return those;
+  };
+  /** What a look has found out of each. It ends right after it, so nothing here grows old. */
+  const inLook = new Map<Asker, readonly Principal[]>();
   const bearersOf: RequestDatabase["bearersOf"] = (asker) => async (session) => {
-    const before = known.get(session);
-    if (before?.asker === asker) {
-      return before.bearers;
+    const before = knownIn(session).get(asker);
+    if (before !== undefined) {
+      return before;
     }
     const bearers = await roleStore.principalsOf(atOf(session), asker);
-    known.set(session, { asker, bearers });
+    knownIn(session).set(asker, bearers);
     return bearers;
   };
   /** The server knows this reason, whatever failed because of it. */
@@ -60,18 +70,36 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
       if (!(await arriveAt(workspaceId))) {
         throw new WorkspaceError(undefined);
       }
-      return reached(
+      const each = (users: readonly string[]) =>
         read(workspaceId, async (session) => {
-          const found = await roleStore.memberOf(atOf(session), user);
-          heardOfCaller(found === undefined ? "not here" : "counts", workspaceId);
-          if (found === undefined) {
-            return undefined;
-          }
-          const asker: Asker = { kind: "member", member: found.member };
-          known.set(session, { asker, bearers: [found] });
-          return asker;
-        }),
-      );
+          const members = await roleStore.membersOf(atOf(session), users);
+          return users.map((one): Asker | undefined => {
+            const found = members.get(one);
+            heardOfCaller(found === undefined ? "not here" : "counts", workspaceId);
+            if (found === undefined) {
+              return undefined;
+            }
+            const asker: Asker = { kind: "member", member: found.member };
+            knownIn(session).set(asker, [found]);
+            inLook.set(asker, [found]);
+            return asker;
+          });
+        });
+      const together = togetherNow();
+      return reached(together ? together.ask("member", user, each) : each([user]).then(([asker]) => asker));
+    },
+    async lookUp(asker, workspaceId) {
+      const together = togetherNow();
+      if (together === undefined) {
+        return reached(read(workspaceId, bearersOf(asker)));
+      }
+      const each = (askers: readonly Asker[]) =>
+        read(workspaceId, async (session) => {
+          const found = await roleStore.principalsOfEach(atOf(session), askers);
+          askers.forEach((one, index) => void inLook.set(one, found[index] ?? []));
+          return found;
+        });
+      return inLook.get(asker) ?? reached(together.ask("roles", asker, each));
     },
     bearersOf,
     beforehand: ({ answerOf, missing, read: readAs }, { workspaceId, asker }) => ({
