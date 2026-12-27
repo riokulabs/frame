@@ -166,3 +166,21 @@ test("the compiler lets code see a signed body only as far as it is checked, and
     },
   });
 });
+
+test("only a GET for members can hand on changes, and nothing of them can be read", () => {
+  const live = route("GET /live", { handle: ({ data }) => data.project?.changes({ where: { name: "a" } }) });
+  assert.equal(live.name, "GET /live");
+  route("GET /live", {
+    handle({ data }) {
+      const changes = data.project?.changes();
+      // @ts-expect-error: they have no records.
+      return changes?.records;
+    },
+  });
+  // @ts-expect-error: only where, as in find.
+  route("GET /live", { handle: ({ data }) => data.project?.changes({ limit: 5 }) });
+  // @ts-expect-error: nobody is there whose rights would count.
+  route("GET /live", { from: "anyone", handle: ({ data }) => data.project?.changes() });
+  // @ts-expect-error: a page listens with a GET.
+  route("POST /live", { writes: [], handle: ({ data }) => data.project?.changes() });
+});
