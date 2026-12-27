@@ -5,6 +5,7 @@ import type { ShownError } from "@unpublished/contracts";
 
 export type { ShownError };
 
+import type { AppEntry } from "./app-log.ts";
 import { type EventName, events, type LogEvent, type ToldEvent, type WindowValues, windowEvents } from "./events.ts";
 
 /** What the entry is about. A part that does not have its form, or that names nothing we know, is left out. */
@@ -61,6 +62,8 @@ export interface Log {
   add(event: EventName, about?: About): void;
   /** For an event that is stated elsewhere. `name` is a whole name, and was checked. */
   addStated(name: string, event: LogEvent, about?: About): void;
+  /** For what the code of the app or of a plugin writes. It was checked. */
+  addOfApp(entry: AppEntry, about: Omit<About, "values" | "error">): void;
   /** `dropped` counts the entries that no `log.missing` has told of yet. */
   state(): { readonly isClosed: boolean; readonly dropped: number };
   /** Waits until everything is written, but 1 second at most. Then the process may end. */
@@ -106,6 +109,11 @@ function makeBoth({ release, names, output = process.stdout, now = Date.now }: L
         ? addStated(event, events[event], about)
         : addStated("log.unknown_event", events["log.unknown_event"], about),
     addStated,
+    addOfApp(entry, about) {
+      if (!state().isClosed) {
+        write(lineOf("app.log", { level: entry.level }, about, entry));
+      }
+    },
     tell: (event, values, about) => addStated(event, windowEvents[event], { ...about, values }),
     state,
     end,
@@ -113,7 +121,7 @@ function makeBoth({ release, names, output = process.stdout, now = Date.now }: L
 }
 
 function lineMaker({ release, names, now }: Required<Omit<LogOptions, "output">>) {
-  return (name: string, { level, values: types }: ToldEvent, about: About): string => {
+  return (name: string, { level, values: types }: ToldEvent, about: About, ofApp?: AppEntry): string => {
     const { values, leftOut } = checked(types, about.values, names.name);
     const entry = {
       time: new Date(now()).toISOString(),
@@ -130,9 +138,12 @@ function lineMaker({ release, names, now }: Required<Omit<LogOptions, "output">>
       plugin: known(about.plugin, names.plugin),
       route: known(about.route, names.route ?? new Set()),
       role: known(about.role, names.role ?? new Set()),
-      error: about.error,
-      values: Object.keys(values).length === 0 ? undefined : values,
-      leftOut: leftOut === 0 ? undefined : leftOut,
+      error: ofApp?.error ?? about.error,
+      text: ofApp?.text,
+      at: ofApp?.at,
+      values: ofApp?.values ?? (Object.keys(values).length === 0 ? undefined : values),
+      shown: ofApp?.shown,
+      leftOut: ofApp?.leftOut ?? (leftOut === 0 ? undefined : leftOut),
     };
     // Shown as in RFC 8 rule 39, so a terminal cannot be made to show something else.
     const shown = (unit: string) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`;

@@ -30,6 +30,8 @@ export { lockChecked } from "./lock.ts";
 export type { AppProblem, Prepared, Step, TypesProblem } from "./prepared.ts";
 export { type AppModel, readModel } from "./read-model.ts";
 
+import { readWritten, type WrittenInCode } from "./written-texts.ts";
+
 export interface PreparedApp extends Omit<AppModel, "warnings">, Catalog, Access {
   readonly app: LoadedApp;
   readonly history: History;
@@ -41,6 +43,8 @@ export interface PreparedApp extends Omit<AppModel, "warnings">, Catalog, Access
   readonly rounds: readonly CodeRounds[];
   /** Those of the singletons by their references, and those of signed routes by `secretKey`. */
   readonly secrets: ReadonlyMap<string, FoundSecret>;
+  /** What stands in the code of the app. Without it, nothing that this code writes to the log would have its text. */
+  readonly written: WrittenInCode;
   /** What `openDatabase` takes. Absent for an app without a collection, and for one that is checked without an address. */
   readonly database?: AppDatabase;
   /** The steps that compared nothing, because the app is only checked and has nothing for them yet. */
@@ -170,6 +174,7 @@ export async function prepareApp(
     ...{ ...model.value, ...catalog.value, ...access.access, app: loaded.app, history },
     ...{ entries: access.entries, notes: access.notes, secrets },
     roles: rolesIn(own.code.entries),
+    written: await readWritten(folder),
     rounds: codeRoundsIn(access.entries.of(routeKind).routes, [
       ...own.code.entries,
       ...loaded.app.plugins.flatMap(({ entries }) => entries),

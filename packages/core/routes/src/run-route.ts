@@ -7,6 +7,7 @@ import {
   type Data,
   eachOf,
   type Failure,
+  type Log,
   makeUse,
   type Page,
   type ReadAccess,
@@ -120,7 +121,7 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
   if (role !== undefined) {
     await checkNamed(route, role, { params, query, body });
   }
-  const { data, use } = readingOf(route, role, run, mayListen(route));
+  const { data, use, log } = readingOf(route, role, run, mayListen(route));
   const who = route.asksWho ? await caller?.visitor() : undefined;
   if (run.life.isOver) {
     return never(run.life); // Whoever asked was told that nothing had begun.
@@ -133,7 +134,7 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
   const rounding = roundingBy(route.name, route.rounds);
   const given = await orRefusal(async () => {
     const loaded = loads && (await loadAll(loads, params, readingOf(route, role, run)));
-    return route.handle(Object.freeze({ params, query, body, data, use, who, linkTo, ...rounding, ...loaded }));
+    return route.handle(Object.freeze({ params, query, body, data, use, log, who, linkTo, ...rounding, ...loaded }));
   });
   const asked = Changes.askedIn(given);
   if (asked !== undefined) {
@@ -219,7 +220,7 @@ export function readingWith(
   read: ReadAccess | undefined,
   { collections, life, services }: Pick<RouteRun, "collections" | "life" | "services">,
   listens = false,
-): { readonly data: object; readonly use: UseService } {
+): { readonly data: object; readonly use: UseService; readonly log: Log } {
   const asked = askedIn(life);
   const reading = (canListen: boolean) =>
     dataOf(collections, (name) => ({
@@ -227,7 +228,8 @@ export function readingWith(
       changes: canListen ? changesOf(name) : noChanges,
     }));
   const data = reading(listens);
-  return { data, use: makeUse(services, (listens ? reading(false) : data) as Data) }; // Its type can also change records. What a route gets cannot.
+  const use = makeUse(services, (listens ? reading(false) : data) as Data);
+  return { data, use, log: services.log }; // Its type can also change records. What a route gets cannot.
 }
 
 /** What the code gives, or its refusal with its own sentence. */

@@ -52,6 +52,8 @@ class RequestOfApp {
   readonly #running: RunningIn;
   /** What `perRequest` made for it. */
   readonly made = new Set<Ending>();
+  /** In which company it is, and who asked, for the log. */
+  whose: { readonly workspace?: string; readonly caller?: string } = {};
   /** The log has an entry that says why it failed. */
   isTold = false;
   #isOver = false;
@@ -175,6 +177,20 @@ export function noteTold(): void {
 export function namesIfUntold(): RequestNames | undefined {
   const moment = moments.getStore();
   return moment?.request.isTold ? undefined : moment?.names;
+}
+
+/** For the log: in which company this request is, and who asked. Nothing may be decided by it. */
+export function nameCaller(workspace: string, caller: string): void {
+  const request = moments.getStore()?.request;
+  if (request !== undefined) {
+    request.whose = { workspace, caller };
+  }
+}
+
+/** For an entry of the log that is written here. Nothing of it outside of a request. */
+export function momentForLog(): RequestNames & RequestOfApp["whose"] & { readonly request?: string } {
+  const moment = moments.getStore();
+  return moment === undefined ? {} : { ...moment.names, ...moment.request.whose, request: moment.request.number };
 }
 
 /** For the log: whose code runs from here on. */

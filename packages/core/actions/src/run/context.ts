@@ -94,6 +94,7 @@ export function contextFor(around: Around): Context {
     },
     newId: () => open(newId),
     data: records,
+    log: services.log,
     use: (asked: unknown) => open(() => usedBy(asked, useService)),
     run: (name, input) =>
       watch.call("ctx.run", async () => {
@@ -164,6 +165,7 @@ export function readingContextFor({ id, rounds, read, collections, services, set
       return watch.now(() => settings);
     },
     data: records,
+    log: services.log,
     use: (asked: unknown) => watch.now(() => usedBy(asked, useService)),
     run: () => watch.call("ctx.run", async () => refuse("ctx.run")),
     emit: () =>
