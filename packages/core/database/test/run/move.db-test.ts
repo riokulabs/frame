@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import type { Database } from "../../src/connect/connect.ts";
 import type { History } from "../../src/plan/plan.ts";
+import { movedTables } from "../../src/run/control.ts";
 import { announce, contractWithin, expandWithin, listFits } from "../../src/run/run.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { letLeaseEnd } from "../support/history.ts";
@@ -149,6 +150,46 @@ for (const engine of engines) {
     assert.equal(signedIn?.status, "rejected", "a sign-in of nobody");
     assert.equal(await codeOf(starting), "workspace.list_elsewhere");
     assert.deepEqual([await rowsOf(control), await rowsOf(records)], [before, nothing(engine)]);
+  });
+
+  test(`${engine}: (S) a control database with which a move only began is never taken for the one that has the list`, async (t) => {
+    // Once it was only claimed, and once it has a whole copy, which is old by now.
+    for (const stop of [/COMMIT(?!TED)/, /DELETE FROM sys_try/]) {
+      const { records, control: begun, one, many, open } = await appWithOne(t, engine);
+      const proxy = await proxyTo(t, records);
+      proxy.plan({ at: stop, does: "cut" });
+      await assert.rejects(many(proxy.options), { code: "database.unavailable" });
+      proxy.plan(undefined);
+      await askServer(records, letLeaseEnd);
+      const [right, left] = [await emptyDatabase(t, engine), await rowsOf(begun)];
+      assert.deepEqual(await many(records, right.name), []);
+      // In the right one, somebody changes a password and somebody is signed out.
+      await askServer(right, "UPDATE sys_user_password SET hash = 'newer'", "DELETE FROM sys_sign_in");
+      const now = await rowsOf(right);
+
+      assert.deepEqual(await many(), ["workspace.list_elsewhere"]);
+      const database = await open();
+      const refused = await listFits(database, begun);
+      assert.equal(refused?.code, "workspace.list_elsewhere");
+      assert.ok(refused.message.includes(right.name) && refused.fix.includes(begun.name), JSON.stringify(refused));
+      assert.deepEqual(await one(), ["workspace.list_elsewhere"]);
+      assert.deepEqual([await many(records, right.name), await codeOf(database, right)], [[], undefined]);
+      assert.deepEqual([await rowsOf(begun), await rowsOf(right)], [left, now]);
+      assert.deepEqual(await rowsOf(records), nothing(engine));
+    }
+    // And a new app beside a copy that was left there gets nothing of it, also no key.
+    const { records, control, many } = await appWithOne(t, engine);
+    const proxy = await proxyTo(t, records);
+    proxy.plan({ at: /DELETE FROM sys_try/, does: "cut" });
+    await assert.rejects(many(proxy.options), { code: "database.unavailable" });
+    proxy.plan(undefined);
+    const { sys_token_key: old } = await rowsOf(control);
+    const all = movedTables(engine).map(({ name }) => `DELETE FROM ${name}`);
+    await askServer(records, letLeaseEnd, ...all.toReversed(), "DELETE FROM sys_try", "DELETE FROM sys_workspace");
+    assert.deepEqual(await many(), []);
+    const { sys_token_key: keys, ...others } = await rowsOf(control);
+    assert.deepEqual({ ...others, sys_token_key: [] }, nothing(engine));
+    assert.ok(Array.isArray(keys) && keys.length === 1 && !JSON.stringify(old).includes(keys[0].id));
   });
 
   test(`${engine}: (S) a control database of somebody else is refused, and one from the beginning has a list and one key`, async (t) => {

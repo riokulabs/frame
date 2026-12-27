@@ -68,6 +68,38 @@ for (const engine of engines) {
     assert.equal(await store.removeOld(), 1);
   });
 
+  test(`${engine}: (S) once another plan decides, a server of the old one writes nothing more, and until then the new one waits`, async (t) => {
+    const { open, runs, ask, ago, q, jobs } = await prepareSchedules(t, engine, [acme]);
+    const [old, next] = [await open(), await open()];
+    await runs(old.database, a, one.id);
+    await old.decide(one, 0);
+    await old.fill(one, times);
+    await runs(next.database, b, two.id);
+    await pause(5);
+    let hasTaken = false;
+    const taking = Promise.withResolvers<void>();
+    const { database } = old;
+    await inTransaction(engine, poolOf(database), "transaction", async (query, work) => {
+      await fillRows(tableOf(engine, query, work), one, times, start);
+      next
+        .decide(two, 0)
+        .then(() => {
+          hasTaken = true;
+        })
+        .then(taking.resolve, taking.reject);
+      await pause(300);
+      assert.equal(hasTaken, false, "It did not wait for the transaction of the old one.");
+    });
+    await taking.promise;
+    await ask(`UPDATE sys_schedule SET ${q("next")} = ${ago(1)}`);
+    const roles = new Map([["invoice.find", "robot"]]);
+    assert.deepEqual(await old.makeRuns({ plan: one, times, roles }), { made: 0, isMore: false });
+    await ask("DELETE FROM sys_schedule");
+    await old.fill(one, times);
+    assert.deepEqual([await ask("SELECT name FROM sys_schedule"), await jobs()], [[], []]);
+    assert.equal(await next.decide(two, 0), "not done");
+  });
+
   test(`${engine}: (S) who decides is worked out behind the lock, so of two that take over at once the newer one stays`, async (t) => {
     const { open, runs } = await prepareSchedules(t, engine, [acme]);
     const [store, other] = [await open(), await open()];

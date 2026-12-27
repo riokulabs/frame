@@ -1,9 +1,12 @@
 // The runs of work at fixed times on both servers (RFC 43 rules 88 to 94). The test gives the clock.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openDatabase } from "../../src/connect/connect.ts";
-import { jobStoreOf } from "../../src/jobs/jobs.ts";
+import { setTimeout as pause } from "node:timers/promises";
+import { openDatabase, poolOf } from "../../src/connect/connect.ts";
+import { jobStoreOf, tableOf } from "../../src/jobs/jobs.ts";
+import { beginRun, makeRuns } from "../../src/schedules/due.ts";
 import { scheduleStoreOf } from "../../src/schedules/schedules.ts";
+import { inTransaction } from "../../src/transaction/transaction.ts";
 import { engines } from "../support/empty-database.ts";
 import { planOf, prepareSchedules, times } from "../support/schedules.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
@@ -73,6 +76,37 @@ for (const engine of engines) {
     await away.close();
     assert.deepEqual([await rows(), await jobs()], [before, []]);
     assert.deepEqual(await store.makeRuns(runs), { made: 1, isMore: false });
+  });
+
+  test(`${engine}: (S) a time that comes while the code begins is in its run or left out, and never both`, async (t) => {
+    const { at, store, open, now, rows, run } = await desk(t);
+    const { database } = store;
+    const other = await open(now);
+    at("03-02 08:00");
+    await store.makeRuns(runs);
+    const id = await run();
+    at("03-03 08:00");
+    // The run is given one more time, and that is not saved yet. The code has to wait for it.
+    let hasBegun = false;
+    const beginning = await inTransaction(engine, poolOf(database), "transaction", async (query, work) => {
+      await makeRuns(tableOf(engine, query, work, now), runs);
+      const begins = other.begin(id).finally(() => {
+        hasBegun = true;
+      });
+      await pause(200);
+      assert.equal(hasBegun, false, "It did not wait.");
+      return { begins };
+    });
+    const due = { first: "2026-03-02T08:00:00.000Z", last: "2026-03-03T08:00:00.000Z" };
+    assert.deepEqual(await beginning.begins, due);
+    // The other way round: the code begins, and that is not saved yet. The time is looked at again a second later.
+    at("03-04 08:00");
+    await inTransaction(engine, poolOf(database), "transaction", async (query, work) => {
+      assert.deepEqual(await beginRun(tableOf(engine, query, work, now), id), due);
+      assert.deepEqual(await other.makeRuns(runs), { made: 0, isMore: false });
+    });
+    await other.makeRuns(runs);
+    assert.deepEqual(await rows(), ["invoice.find | 03-05 08:00 | 03-02 08:00 to 03-03 08:00 | began | 1"]);
   });
 
   test(`${engine}: (S) a suspended company gets nothing, and once it is active again, one run for all that it missed`, async (t) => {
