@@ -50,13 +50,13 @@ The app developer writes nothing. In NestJS, each package with tables of its own
 
 ### Two versions side by side
 
-13. A server reads `oldest` when it starts and with each sign of life. It writes the newest form that is not above `oldest` (RFC 42 rule 14).
+13. A server reads `oldest` when it starts and with each sign of life. It writes the newest form that is not above `oldest` (RFC 42 rule 14). After 60 seconds without a sign of life, it gives up its open transactions and reads `oldest` before it does anything else.
 14. Until contracting, the older version can be started again. It finds everything that was saved meanwhile, and leaves alone what it does not know.
 
 ### Contracting
 
 15. `contract` begins with a form under the conditions that hold for a migration of the app: no process that knows only an older form, and 24 hours since it was expanded (RFC 19 rule 43).
-16. It first raises `oldest`, then waits until every server that runs has given a sign of life after that, and only then makes binding and removes. So no server writes the older form any more.
+16. It first raises `oldest`. Then it waits until the row of each process in `sys_process` says in `writes` that it writes the new form, and only then fills, makes binding and removes. A process says so only when each of its transactions that began with the older form has ended. A command that writes, such as `member add` or `key new`, has a row there too while it runs.
 17. The forms come before the migrations of the app.
 18. Before it asks for the name of the database, it says that no older version can be started afterwards. If a step removes something of the app or its people, it names that and asks for a yes.
 19. The journal has both versions, what was removed and when.
@@ -69,12 +69,12 @@ The app developer writes nothing. In NestJS, each package with tables of its own
 ### How we know that it works
 
 22. Until the first release, no form but 1 exists. The tests have a form 2 of their own that no package brings: a column for jobs, a filled column for members, a new form of an entry in the history, and a column that goes.
-23. From the first release on, one database of each released version is kept for each engine, made by that version itself. It has accounts, tokens, a history, a trash, waiting jobs and things given out.
+23. From the first release on, one database of each released version is kept for each engine, made by that version itself. It has accounts, tokens, a history, a trash, waiting jobs and things given out. All of it is invented, also its keys, and used nowhere else.
 24. Each night and before each release, every kept database is upgraded, and an app finds all of it again.
 
 ## Tables and types
 
-No table changes but by the forms to come.
+`sys_process` gets `writes integer NOT NULL`, the form of rule 16, from form 1 on. No other table changes but by the forms to come.
 
 ```ts
 export interface Form {
@@ -143,5 +143,5 @@ With the form 2 of the tests, on both databases:
 
 1. `expand` is killed before, in and after each step, and goes on. Every row is still there, and the tables are those of a new database.
 2. An old and a new version write at the same time: jobs, members and changes. Each reads what the other wrote, and no job runs twice or is lost. After contracting, the same once more with the new one alone.
-3. A server of the old version runs: `contract` changes nothing.
+3. A server of the old version runs: `contract` changes nothing. And with the new version alone, an action that began before `contract` suspends a member and is saved during it: the member stays suspended.
 4. An old version after contracting: it does not start, and has written nothing.
