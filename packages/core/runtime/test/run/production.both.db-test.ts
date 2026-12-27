@@ -1,11 +1,12 @@
 // An app that answers in production, as a process of its own (RFC 47 rules 1, 2 and 4, RFC 36 rules 1 to 3 and 5).
 // It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
-import { networkInterfaces } from "node:os";
+import { hostname, networkInterfaces } from "node:os";
+import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { ana, codeOf, fromOutside, joined, known, secret, started } from "../support/app-with-rest.ts";
-import { production } from "../support/example-app.ts";
-import { connected, get } from "../support/started-app.ts";
+import { appWith, example, migrated, production } from "../support/example-app.ts";
+import { addressFor, connected, freePort, get, run } from "../support/started-app.ts";
 
 const versioned = { "package.json": { type: "module", version: "2027.1.3" } };
 const inProduction = { ...production, APP__CORE__ENVIRONMENT: "production" };
@@ -75,4 +76,77 @@ test("told to stop while a request runs, it says so, the answer arrives, and the
     ["stop.begun", 1],
     ["stop.done"],
   ]);
+});
+
+test("four processes share the connections that were set, and each has one more for its signs of life", async (t) => {
+  const app = await migrated(await appWith({ ...example, ...versioned }));
+  const { variables, sendRaw } = await addressFor(t, app);
+  const program = join(import.meta.dirname, "../../../../../tests/run-app/program.ts");
+  // Each process begins with the same file, so there has to be one.
+  const script = `process.execArgv.length = 0; process.argv.splice(1, 0, ${JSON.stringify(program)}); await import(process.argv[1]);`;
+  const more = { APP__CORE__PROCESSES: "4", APP__CORE__DATABASE_CONNECTIONS: "42", APP__CORE__JOB_PLACES: "6" };
+  const { said } = run(t, app, await freePort(), { ...inProduction, ...variables, ...more }, script);
+  await said('"event":"processes.running"');
+  const rows = await sendRaw("SELECT name, connections FROM sys_process ORDER BY name");
+  const name = hostname();
+  assert.deepEqual(
+    rows.map((row) => [row["name"], Number(row["connections"])]),
+    [
+      [`${name}/1`, 12],
+      [`${name}/2`, 12],
+      [`${name}/3`, 11],
+      [`${name}/4`, 11],
+    ],
+  );
+});
+
+/** It writes to the log in every place where code of an app runs. */
+const logsEverywhere = {
+  ...versioned,
+  "features/pay.ts": `import { around, defineAction, defineHook, job, route, service, shown, singleton } from "@unpublished/sdk";
+    export const client = singleton("client", { create({ log }) { log.info("singleton is made"); return {}; } });
+    export const counting = service("counting", ({ log, use }) => ({
+      count() { use(client); log.info("service counts", { count: 2 }); } }));
+    export const tell = job("ticket.tell", { run({ log }) { log.info("job runs"); } });
+    export const rule = around("/pay/*", async ({ log }, next) => { log.info("rule begins"); await next(); });
+    export const note = defineHook("app.note", { on: "ticket.pay", at: "before", async run({ log }) { log.info("hook looks"); } });
+    export const pay = defineAction("ticket.pay", { summary: "A test", input: {}, output: {}, risk: "low", writes: [],
+      async run({ log, later, use }) { use(counting).count(); log.info("action runs"); later(tell, {}); return {}; } });
+    export const paying = route("POST /pay/:name", { action: "ticket.paying", writes: [], calls: ["ticket.pay"],
+      async handle({ params, log, run }) {
+        log.warn("route begins", { status: params.name as never, to: shown(params.name) });
+        log.info(("paid by " + params.name) as never);
+        await run("ticket.pay", {});
+      } });`,
+  "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
+    export const agent = defineRole("agent", { grants: [allow("ticket.pay"), allow("ticket.paying")] });`,
+};
+
+test("(S) S-057.4 in production, each line that the app logs has its text, and the number of its request", async (t) => {
+  const app = await started(t, known, { ...inProduction, LEAKED: secret.join("") }, logsEverywhere);
+  const member = await joined(app.database, app.workspace, ana, "agent");
+  const { status, body } = await app.send("POST", "/pay/zebrafish", { as: ana });
+  assert.equal(status, 204, body);
+  await app.said("job runs");
+  const all = app.output.stdout.split("\n").filter((line) => line.includes('"app.log"'));
+  const entries = all.map((line) => JSON.parse(line));
+  const [{ request }] = entries;
+  assert.match(request, /^[0-9a-f]{32}$/u);
+  const whose = [request, app.workspace, `member:${member}`];
+  assert.deepEqual(
+    entries.map((one) => [one.text ?? one.at, one.request, one.workspace, one.caller]),
+    [
+      ["rule begins", ...whose],
+      ["route begins", ...whose],
+      ["features/pay.ts:13:13", ...whose],
+      ["hook looks", ...whose],
+      ["singleton is made", undefined, undefined, undefined], // It belongs to no request.
+      ["service counts", ...whose],
+      ["action runs", ...whose],
+      ["job runs", ...whose],
+    ],
+  );
+  assert.match(entries.at(-1).run, /^[0-9a-f]{32}$/u); // A second try of the job would have another one.
+  const { values, shown, leftOut } = entries[1];
+  assert.deepEqual([values, shown, leftOut], [{ to: "zebrafish" }, ["to"], 1]);
 });

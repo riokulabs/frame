@@ -103,7 +103,7 @@ npx fw-dev migrate contract
 
 **Afterwards, no older version can use this database.** Wait with it as long as you may want to go back.
 
-> **Today, `contract` cannot make a field required for good, and cannot remove anything.** Such a migration stays open, and those behind it wait too. That does no harm: your app works, `expand` goes on running new ones, and the old data just stays there. What `contract` can do is finish a [booking line](./booking.md#add-it-to-records-that-are-there).
+> **Today, `contract` cannot make a field required for good, and cannot remove anything.** Such a migration stays open, and those behind it wait too. That does no harm: your app works, `expand` goes on running new ones, and the old data just stays there. `--try` announces such a removal all the same. What `contract` can do is finish a [booking line](./booking.md#add-it-to-records-that-are-there).
 
 | `code`                         | When                                     | What to do                                       |
 | ------------------------------ | ---------------------------------------- | ------------------------------------------------ |
@@ -150,3 +150,4 @@ Your app can run behind it. `migrate expand` and `migrate contract` cannot: give
 
 - [Collections and fields](./collections.md)
 - [Getting started](../getting-started.md#add-your-data)
+- Reference: [`fw-dev migrate`](../reference/cli/migrate.md)

@@ -101,7 +101,7 @@ These fields are there in every record, and their names are taken: `id`, `versio
 | `state`         | the name of a state                                       | See [States](./states.md)                  | no       |
 
 - **Take `number` for the number of a ticket or a customer.** Nobody can enter or change it. Each company counts by itself, and it works only in a new collection.
-- **Take `datetime` for what has happened,** and `zonedDatetime` for what is planned: an appointment at 8 in Berlin stays at 8, also if the clocks change.
+- **Take `zonedDatetime` for what is planned at a place,** such as an appointment, and `datetime` for what has happened. Both can be sorted, listed after a moment and stand in an index. If a country changes its clocks, the appointment stays at 8, but until somebody changes its time it can stand an hour wrong in a list.
 - **Take `decimal` or `money` for what you add up,** never `float`.
 - **`string` counts characters, and `text` bytes.** Both can have line breaks.
 
@@ -142,3 +142,4 @@ error schema.unknown_collection
 
 - [States](./states.md) · [Amounts of money](./money.md) · [Migrations](./migrations.md)
 - [Saving](./saving.md): create and change records
+- Reference: [Types of fields](../reference/field-types.md) · [`fw-dev check`](../reference/cli/check.md)

@@ -113,7 +113,7 @@ test("a customer has three open invoices at most", async () => {
 | `optional` | `true`        | `false` | If the hook fails, the action goes on without it. Never for a hook that is there to say no |
 | `rounds`   | rules by name | none    | How `round` and `divide` round amounts                                                     |
 
-The ID in front is `app`, a dot, and small letters, digits and hyphens: `"app.open-limit"`. In a plugin, the key of the plugin stands in place of `app`.
+The ID in front is `app`, a dot, and small letters, digits and hyphens: `"app.open-limit"`. In a [plugin](../plugins/hooks-and-jobs.md), the key of the plugin stands in place of `app`.
 
 ## What `run` gets
 
@@ -124,6 +124,7 @@ The ID in front is `app`, a dot, and small letters, digits and hyphens: `"app.op
 | `input`                   | The input of the action, checked. After other hooks: theirs |
 | `ctx.data`                | The records, to read only                                   |
 | `ctx.use`                 | Gives a [service](./services.md)                            |
+| `ctx.log`                 | Writes to the [log](../online/logs.md#your-own-lines)       |
 | `ctx.now`                 | When the action began, as an ISO text                       |
 | `ctx.round`, `ctx.divide` | Exact amounts, by a rule in `rounds`                        |
 | `ctx.settings`            | In a plugin, its settings                                   |

@@ -4,10 +4,12 @@ export { scheduleTimes } from "@unpublished/jobs";
 export { describedOf } from "./api/api.ts";
 export {
   type About,
+  type AppEntry,
   type Log,
   type LogOptions,
   makeLog,
   type Output,
+  saidInWords,
 } from "./observe/observe.ts";
 export type { AppReport, OpenOptions } from "./open/open.ts";
 export {

@@ -13,15 +13,16 @@ Rioku Frame is young. Everything on the other pages works today, and this page h
 
 ## Routes
 
-| Not there                           | What you can do today                                                                |
-| ----------------------------------- | ------------------------------------------------------------------------------------ |
-| CORS: a web page on another address | Put the page and the app behind one proxy, so that both have one address             |
-| Uploads and forms                   | Send JSON. Keep a file in a storage of your own, and its address in a `string` field |
-| Compressed answers                  | Let the proxy in front compress them                                                 |
-| WebSockets                          | [Live updates](./core/routes.md#live-updates), which go from the app to the page     |
-| OpenAPI, and a client made from it  | Write the types of the answers by hand                                               |
-| API versions                        | Write the version into the address: `"GET /v2/invoices"`                             |
-| GraphQL, gRPC, MCP                  | Nothing. HTTP with JSON is the only protocol                                         |
+| Not there                                       | What you can do today                                                                                    |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Saving in a route for everybody                 | A contact form or an order needs an account: a route with `from: "anyone"` only reads, and starts no job |
+| The ID of whoever calls, in a route for members | `createdBy` of what they make, and a [condition in a role](./people/roles.md#only-some-records)          |
+| Uploads and forms                               | Send JSON. Keep a file in a storage of your own, and its address in a `string` field                     |
+| Compressed answers                              | Let the proxy in front compress them                                                                     |
+| WebSockets                                      | [Live updates](./core/routes.md#live-updates), which go from the app to the page                         |
+| OpenAPI, and a client made from it              | Write the types of the answers by hand                                                                   |
+| API versions                                    | Write the version into the address: `"GET /v2/invoices"`                                                 |
+| GraphQL, gRPC, MCP                              | Nothing. HTTP with JSON is the only protocol                                                             |
 
 ## Data
 
@@ -41,17 +42,29 @@ Rioku Frame is young. Everything on the other pages works today, and this page h
 | Search in texts                                           | `startsWith` on a field that comes first in an index, or `contains` beside a condition that narrows the list |
 | Another database than PostgreSQL and MariaDB              | Nothing                                                                                                      |
 
+## Plugins
+
+| Not there                                                                            | What you can do today                                                  |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| A plugin that listens to events, or works at fixed times                             | A job of the app that runs an action of the plugin                     |
+| A hook inside the transaction, or on a changed field                                 | A `before` hook, or a route of the plugin that makes the change itself |
+| A [common service](./plugins/capabilities.md) in a route, an action, a hook or a job | A route or an action of the plugin                                     |
+| A service of a plugin that the app can use                                           | The same                                                               |
+| A plugin that brings roles, restrictions or rules around routes                      | Write them in the app                                                  |
+| `fake` for a service of a plugin                                                     | Let the address of the other program be a setting                      |
+| Commands, a cache or a store for files from a plugin                                 | Nothing                                                                |
+
 ## Everything around it
 
-| Not there                                    | What you can do today                                                                      |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| A cache, and locks across servers            | A client of your own, such as one for Redis                                                |
-| A log for your own code, traces, metrics     | The log of the framework, which has failed requests and jobs                               |
-| Several processes on one machine             | Start the app several times, with a proxy in front                                         |
-| Web pages with components, an admin          | `html` for a simple page, and any framework in the browser beside it                       |
-| Generators for a route or a job              | Copy one from these pages                                                                  |
-| Hooks inside an action or on a changed field | [An event](./core/jobs.md#after-an-event) that starts a job, or the code of your own route |
-| A dashboard for jobs                         | [`fw-dev jobs`](./reference/cli/jobs.md)                                                   |
+| Not there                                        | What you can do today                                                                      |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| A cache, and locks across servers                | A client of your own, such as one for Redis                                                |
+| Traces and metrics                               | The [log](./online/logs.md), of the framework and of your own code                         |
+| Pages at another address that use the app (CORS) | Put both behind one address, with a [proxy](./online/proxy.md)                             |
+| Web pages with components, an admin              | `html` for a simple page, and any framework in the browser beside it                       |
+| Generators for a route or a job                  | Copy one from these pages                                                                  |
+| Hooks inside an action or on a changed field     | [An event](./core/jobs.md#after-an-event) that starts a job, or the code of your own route |
+| A dashboard for jobs                             | [`fw-dev jobs`](./reference/cli/jobs.md)                                                   |
 
 ## What comes, and what does not
 

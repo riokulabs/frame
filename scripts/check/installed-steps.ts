@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
+import { checkReference } from "../reference/reference.ts";
 import { checkDuplicates } from "./duplicates/duplicates.ts";
 import { checkExamples } from "./examples/examples.ts";
 import { readFiles, repositoryFiles } from "./files.ts";
@@ -109,6 +110,9 @@ export const readableCode = () =>
 
 export const build = () =>
   run(process.execPath, ["scripts/build.ts"], "Fix the errors above in packages/, then: node --run build");
+
+/** The pages that are made from the code. They read what was just built. */
+export const reference = () => checkReference(root);
 
 export const types = () =>
   run(bin("tsc"), ["--project", "tsconfig.json"], "Fix the type errors above in the scripts and tests.");

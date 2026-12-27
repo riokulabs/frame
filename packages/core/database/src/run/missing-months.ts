@@ -5,6 +5,7 @@ import { splitTables } from "../tables/tables.ts";
 import { inTransaction, isConflict } from "../transaction/transaction.ts";
 import { type Query, readAsApp } from "./journal.ts";
 import { addMonth, monthsAhead } from "./months.ts";
+import { monthsThere } from "./months-there.ts";
 
 export interface MonthsMade {
   /** How many are there after the one of now, without a gap. */
@@ -71,21 +72,10 @@ interface Missing {
   readonly day: string;
 }
 
-const tables = splitTables.map(({ name }) => `'${name}'`).join(", ");
-/** Each part of each table, with the month of now by the clock of the database. */
-const parts: Readonly<Record<Engine, string>> = {
-  postgres: `SELECT p.relname AS split, c.relname AS part, to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM') AS now
-    FROM pg_catalog.pg_inherits i JOIN pg_catalog.pg_class c ON c.oid = i.inhrelid
-    JOIN pg_catalog.pg_class p ON p.oid = i.inhparent JOIN pg_catalog.pg_namespace n ON n.oid = p.relnamespace
-    WHERE n.nspname = current_schema() AND p.relname IN (${tables})`,
-  mariadb: `SELECT table_name AS split, partition_name AS part, DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m') AS now
-    FROM information_schema.partitions WHERE table_schema = DATABASE() AND table_name IN (${tables})`,
-};
-
 async function look(query: Query, engine: Engine): Promise<{ missing: readonly Missing[]; ahead: number }> {
-  const { rows } = await query(parts[engine], []);
-  const there = new Set(rows.map(({ split, part }) => `${split} ${String(part).slice(-6)}`));
-  const [year = 0, month = 0] = String(rows[0]?.now).split("-").map(Number);
+  const { months, today } = await monthsThere(query, engine);
+  const there = new Set(months.map(({ table, month }) => `${table} ${month}`));
+  const [year = 0, month = 0] = today.split("-").map(Number);
   const days = Array.from({ length: monthsAhead + 1 }, (_, ahead) =>
     new Date(Date.UTC(year, month - 1 + ahead, 1)).toISOString().slice(0, 10),
   );

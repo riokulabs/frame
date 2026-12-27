@@ -1,5 +1,7 @@
 # Calculate with amounts
 
+> **There is a newer page about this:** [Amounts of money](../../site/data/money.md).
+
 A price comes to your code as a text, such as `"19.99"`. JavaScript would calculate with a number that is a little off. `Decimal` and `Money` keep all digits, and a digit is lost only where you say how.
 
 ```ts

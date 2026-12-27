@@ -107,7 +107,7 @@ export const afterCreate = on("invoice.created", ({ event, later }) => {
 
 ## At fixed times
 
-`every` is a job that starts by itself. It runs once for each time and each company, however many servers there are.
+`every` is a job that starts by itself. It runs once for each time and each company, however many servers there are. **After a pause without a server, it runs once for all the times that it missed.** [Work at fixed times](./fixed-times.md) shows how such a run finds the days between.
 
 ```ts title="jobs/remind.ts"
 import { every, id, job, lt, today } from "@unpublished/sdk";
@@ -147,7 +147,7 @@ One job looks, and one job for each invoice sends. So a mail that fails is tried
 | `"month on the last day at 23:00"`       | On the last day of each month      |
 | `["monday at 08:00", "friday at 16:00"]` | At all of them, 24 at most         |
 
-Without `zone`, the times are in UTC. `runsAs` is needed, because nobody starts it. [Work at fixed times](./fixed-times.md) says what happens after a pause, when a run takes too long, and how to test it.
+Without `zone`, the times are in UTC. `runsAs` is needed, because nobody starts it. The page about fixed times also says what happens when a run takes too long, and how to test it.
 
 ## Errors and retries
 
@@ -305,19 +305,20 @@ Only `run` is needed. The name in front is a collection, a dot and a word: `"inv
 
 ## What `run` gets
 
-| Name                   | What it is                                   | When                                                      |
-| ---------------------- | -------------------------------------------- | --------------------------------------------------------- |
-| `input`                | What `later` gave                            | Always. In `every`, `due` stands there: `{ first, last }` |
-| `data`                 | The records                                  | Always. It changes them only with `writes`                |
-| `use`                  | Gives a service                              | Always                                                    |
-| `later`                | Starts more jobs, once this one is done      | Always                                                    |
-| `job`                  | `id`, `try` from 1 on, `signal` and `giveUp` | Always                                                    |
-| `now`                  | When this try began, as an ISO text          | Always                                                    |
-| `workspace`            | The ID of the company                        | Always                                                    |
-| `linkTo`               | The whole address of a path, for a mail      | Always                                                    |
-| `settings`             | The settings of the plugin                   | In a plugin                                               |
-| `round`, `divide`      | Exact amounts, by a rule in `rounds`         | With `rounds`                                             |
-| `run`, `emit`, `newId` | Runs an action, emits an event, makes an ID  | With `writes`                                             |
+| Name                   | What it is                                                                                                | When                                                      |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `input`                | What `later` gave                                                                                         | Always. In `every`, `due` stands there: `{ first, last }` |
+| `data`                 | The records                                                                                               | Always. It changes them only with `writes`                |
+| `use`                  | Gives a service                                                                                           | Always                                                    |
+| `log`                  | Writes to the [log](../online/logs.md#your-own-lines), with the number of the request that caused the job | Always                                                    |
+| `later`                | Starts more jobs, once this one is done                                                                   | Always                                                    |
+| `job`                  | `id`, `try` from 1 on, `signal` and `giveUp`                                                              | Always                                                    |
+| `now`                  | When this try began, as an ISO text                                                                       | Always                                                    |
+| `workspace`            | The ID of the company                                                                                     | Always                                                    |
+| `linkTo`               | The whole address of a path, for a mail                                                                   | Always                                                    |
+| `settings`             | The settings of the plugin                                                                                | In a plugin                                               |
+| `round`, `divide`      | Exact amounts, by a rule in `rounds`                                                                      | With `rounds`                                             |
+| `run`, `emit`, `newId` | Runs an action, emits an event, makes an ID                                                               | With `writes`                                             |
 
 ## Limits
 
@@ -350,3 +351,4 @@ Only `run` is needed. The name in front is a collection, a dot and a word: `"inv
 
 - [Routes](./routes.md)
 - Reference: [`job`](../reference/sdk/job.md) and [`fw-dev jobs`](../reference/cli/jobs.md)
+- Reference: [Settings](../reference/settings.md)

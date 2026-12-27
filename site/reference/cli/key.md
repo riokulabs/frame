@@ -20,6 +20,8 @@ No token has to be replaced: the old key goes on for 373 days, until no token ca
 | `--help`             | no     | Show this text                                                                        |
 | `--json`             | no     | Give the answer as one JSON object                                                    |
 
+Write `tokens` behind it: `npx fw-dev key new tokens`. Without this word, the command does nothing. There is no other key that it could make.
+
 ## Related
 
 - [All commands](./all.md), exit codes and `--json`

@@ -131,6 +131,10 @@ class Times {
   #value(given: Entries, place: string, collection: AnyCollection): unknown {
     const value = given.get("value");
     const type = comparedIn(collection).find(({ name }) => name === given.get("field"))?.type;
+    // A time with its zone is a value of its own, and `readCondition` makes its moment.
+    if (type === "zonedDatetime" && !entriesOf(value)?.has("local")) {
+      return this.#time("datetime", value, place);
+    }
     if (type !== "date" && type !== "datetime") {
       return value;
     }

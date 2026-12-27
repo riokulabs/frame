@@ -1,5 +1,5 @@
 // Compiles, checks and runs the code of the first pages in site/, on each server. Getting started has a test of its own.
-import { cp } from "node:fs/promises";
+import { cp, mkdir, readFile, symlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { engine, startDatabase } from "./support/new-app.ts";
@@ -20,6 +20,23 @@ const editor = `import { allow, defineRole } from "@unpublished/sdk";
 export const editor = defineRole("editor", { grants: [allow("invoice.read"), allow("invoice.update")] });
 `;
 
+/** Those of the pages. The pages show parts of this configuration. */
+const plugins = ["board", "labels", "letters", "limits", "hello", "welcome"];
+async function enablePlugins(own: string): Promise<void> {
+  const config = JSON.parse(await readFile(join(own, "app.config.json"), "utf8"));
+  config.plugins.push(...plugins);
+  config.providers["text.greeting"] = "hello";
+  config.mayUse = { limits: ["invoice.read"] };
+  await write(own, [["app.config.json", JSON.stringify(config)]]);
+  await mkdir(join(own, "node_modules"), { recursive: true });
+  for (const plugin of plugins) {
+    await symlink(`../plugins/${plugin}`, join(own, "node_modules", plugin));
+  }
+  for (const line of ["resolve", "migrate plan", "migrate finish --name=plugins"]) {
+    await does(own, `npx fw-dev ${line}`);
+  }
+}
+
 test(`${engine}: the code of each page works`, { timeout: 120_000 }, async (t) => {
   const app = await startedApp(t, engine);
   await startDatabase(t, app);
@@ -33,9 +50,22 @@ test(`${engine}: the code of each page works`, { timeout: 120_000 }, async (t) =
       ]);
     }),
   );
-  for (const page of ["core/jobs.md", "reference/sdk/job.md", "programs/rest.md"]) {
+  for (const page of [
+    "core/jobs.md",
+    "reference/sdk/job.md",
+    "working/tests.md",
+    "working/errors.md",
+    "programs/rest.md",
+  ]) {
     await t.test(page, () => runPage(app, page));
   }
+  await t.test("plugins/", () =>
+    runPage(
+      app,
+      ["writing", "hooks-and-jobs", "capabilities", "testing"].map((page) => `plugins/${page}.md`),
+      enablePlugins,
+    ),
+  );
   await t.test("introduction.md", async () => {
     const own = join(dirname(app), "introduction");
     await does(join(dirname(app), "empty"), `npx fw-dev create '${own}' --engine=${engine}`);

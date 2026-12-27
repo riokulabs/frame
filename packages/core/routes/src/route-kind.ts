@@ -127,6 +127,11 @@ export function routeAddresses(app: RoutedApp): readonly RouteAddress[] | undefi
   return problems.length > 0 ? undefined : [...[...left, ...closed].map(({ address }) => address), ...replaced];
 }
 
+/** Those that anybody can call, and those for signed messages. One with a mistake is not among them: that is said first. */
+export function openRoutes(app: RoutedApp): readonly KnownRoute[] {
+  return settled(readAll(app.routes, app).routes, app).left.filter(({ isOpen }) => isOpen);
+}
+
 function readAll(entries: Entries, { model }: RoutedApp) {
   const routes: KnownRoute[] = [];
   const problems: EntryProblem[] = [];

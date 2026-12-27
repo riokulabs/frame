@@ -1,5 +1,5 @@
 // What the commands that bring migrations to a database have in common: the finished files of the app, and with which accounts.
-import type { Settings } from "@unpublished/contracts";
+import { type Settings, secondsOf } from "@unpublished/contracts";
 import { checkHistory, type History, lateUniqueSince, type MigrationProblem, readHistory } from "@unpublished/database";
 import { addressOf, type expandApp, readModel } from "@unpublished/runtime";
 import { asProblem, type CliProblem } from "./answer.ts";
@@ -75,7 +75,8 @@ export async function runAt<T>(
   try {
     const { controlName, ...records } = database;
     const many = controlName === undefined ? {} : { controlName };
-    return await work({ database: records, history, ...many, ...appAccount(core, database) });
+    const historyDays = (secondsOf(core.get<string>("keepHistory")) ?? Number.POSITIVE_INFINITY) / 86_400;
+    return await work({ database: records, history, historyDays, ...many, ...appAccount(core, database) });
   } catch (error) {
     return { ok: false, problems: [databaseProblem(error, isOwn ? "databaseMigration" : "database")] };
   }

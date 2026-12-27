@@ -2,6 +2,8 @@
 
 # Give something out once
 
+> **There is a newer page about this:** [Booking something once](../../site/data/booking.md).
+
 Two people see that the last tent is free, and both say yes to a customer. This page shows how your app never does that, with one line in a schema file: `takes`. You rent out tents and chairs in an example that is ready. Then you add the line to records that are there already.
 
 A test follows this page from top to bottom on PostgreSQL and on MariaDB, so it stays true.

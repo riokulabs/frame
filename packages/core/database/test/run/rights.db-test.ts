@@ -225,6 +225,10 @@ for (const engine of engines) {
     assert.equal(await may(options, make("'sys_commit'", day)), true);
     assert.equal(await may(other.options, make("'sys_commit'", day)), false);
     assert.equal(await may(options, "DROP PROCEDURE sys_add_month"), false);
+    // And an old one emptied, but only in this way.
+    const emptyOld = "CALL sys_empty_month('sys_commit', '2020-01-01')";
+    assert.equal(await may(options, emptyOld), true);
+    assert.equal(await may(other.options, emptyOld), false);
     assert.equal(await may(options, engine === "postgres" ? "TRUNCATE sys_commit_rest" : "TRUNCATE sys_commit"), false);
     // PostgreSQL only warns, so the other account is asked.
     await askServer(options, `GRANT SELECT ON ticket TO ${other.name}`).catch(() => {});

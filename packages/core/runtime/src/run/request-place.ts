@@ -1,5 +1,6 @@
 // The place that a request has among those in progress: from the moment in which its line is known until its answer is over
 // and its code has ended (RFC 64 rules 18 to 21).
+import { holdAnswer } from "@unpublished/database";
 import type { Counts, InProgress, Refusal } from "./in-progress.ts";
 import { isInRequest, perRequest } from "./request-context.ts";
 
@@ -118,8 +119,11 @@ export const refusedPlace = (): Refusal | undefined => (isInRequest() ? placeOfR
 export const duringRequest = <T>(code: () => Promise<T>, tooLong: () => void): Promise<T> =>
   placeOfRequest().place.during(code, tooLong);
 
-/** The code of this request waits for something that never comes, because whoever asked has left. */
-export const holdForGood = (): void => placeOfRequest().place.hold();
+/** The code of this request waits for something that never comes, because whoever asked has left. So it needs no memory either. */
+export function holdForGood(): void {
+  placeOfRequest().place.hold();
+  holdAnswer(0, Promise.resolve());
+}
 
 /** `closed` is fulfilled when nothing more is sent. */
 export function closeWith(closed: Promise<void>): void {

@@ -5,6 +5,7 @@ import type { ShownError } from "@unpublished/contracts";
 
 export type { ShownError };
 
+import type { AppEntry } from "./app-log.ts";
 import { type EventName, events, type LogEvent, type ToldEvent, type WindowValues, windowEvents } from "./events.ts";
 
 /** What the entry is about. A part that does not have its form, or that names nothing we know, is left out. */
@@ -41,6 +42,8 @@ export interface Output {
 
 export interface LogOptions {
   readonly release: string;
+  /** Which process writes it, if one start runs several. */
+  readonly process?: number | undefined;
   /** Every name that may stand in an entry. */
   readonly names: Readonly<Record<"action" | "job" | "plugin", ReadonlySet<string>>> & {
     readonly route?: ReadonlySet<string>;
@@ -61,6 +64,8 @@ export interface Log {
   add(event: EventName, about?: About): void;
   /** For an event that is stated elsewhere. `name` is a whole name, and was checked. */
   addStated(name: string, event: LogEvent, about?: About): void;
+  /** For what the code of the app or of a plugin writes. It was checked. */
+  addOfApp(entry: AppEntry, about: Omit<About, "values" | "error">): void;
   /** `dropped` counts the entries that no `log.missing` has told of yet. */
   state(): { readonly isClosed: boolean; readonly dropped: number };
   /** Waits until everything is written, but 1 second at most. Then the process may end. */
@@ -90,8 +95,8 @@ export function makeLog(options: LogOptions): Log {
 export const makeWindowLog = (options: LogOptions & { readonly output: Output }): WindowLog =>
   Object.freeze<WindowLog>(makeBoth(options));
 
-function makeBoth({ release, names, output = process.stdout, now = Date.now }: LogOptions): WindowLog {
-  const lineOf = lineMaker({ release, names, now });
+function makeBoth({ output = process.stdout, now = Date.now, ...about }: LogOptions): WindowLog {
+  const lineOf = lineMaker({ ...about, now });
   const { write, state, end } = writer(output, now, (dropped, seconds) =>
     lineOf("log.missing", events["log.missing"], { values: { dropped, seconds } }),
   );
@@ -106,20 +111,30 @@ function makeBoth({ release, names, output = process.stdout, now = Date.now }: L
         ? addStated(event, events[event], about)
         : addStated("log.unknown_event", events["log.unknown_event"], about),
     addStated,
+    addOfApp(entry, about) {
+      if (!state().isClosed) {
+        write(lineOf("app.log", { level: entry.level }, about, entry));
+      }
+    },
     tell: (event, values, about) => addStated(event, windowEvents[event], { ...about, values }),
     state,
     end,
   };
 }
 
-function lineMaker({ release, names, now }: Required<Omit<LogOptions, "output">>) {
-  return (name: string, { level, values: types }: ToldEvent, about: About): string => {
+function lineMaker({
+  release,
+  names,
+  now,
+  process: number,
+}: Omit<LogOptions, "output" | "now"> & { readonly now: () => number }) {
+  return (name: string, { level, values: types }: ToldEvent, about: About, ofApp?: AppEntry): string => {
     const { values, leftOut } = checked(types, about.values, names.name);
     const entry = {
       time: new Date(now()).toISOString(),
-      ...{ level, event: name, release },
-      request: fitting(about.request, number),
-      run: fitting(about.run, number),
+      ...{ level, event: name, release, process: number },
+      request: fitting(about.request, requestNumber),
+      run: fitting(about.run, requestNumber),
       workspace: fitting(about.workspace, uuid),
       caller: fitting(about.caller, caller),
       action: known(about.action, names.action),
@@ -130,9 +145,12 @@ function lineMaker({ release, names, now }: Required<Omit<LogOptions, "output">>
       plugin: known(about.plugin, names.plugin),
       route: known(about.route, names.route ?? new Set()),
       role: known(about.role, names.role ?? new Set()),
-      error: about.error,
-      values: Object.keys(values).length === 0 ? undefined : values,
-      leftOut: leftOut === 0 ? undefined : leftOut,
+      error: ofApp?.error ?? about.error,
+      text: ofApp?.text,
+      at: ofApp?.at,
+      values: ofApp?.values ?? (Object.keys(values).length === 0 ? undefined : values),
+      shown: ofApp?.shown,
+      leftOut: ofApp?.leftOut ?? (leftOut === 0 ? undefined : leftOut),
     };
     // Shown as in RFC 8 rule 39, so a terminal cannot be made to show something else.
     const shown = (unit: string) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`;
@@ -205,7 +223,7 @@ export function writer(output: Output, now: () => number, missing: (dropped: num
 /** Nobody reads it any more, and nobody will. */
 const isEnd = (error: Error): boolean => "code" in error && ["EPIPE", "ECONNRESET"].includes(String(error.code));
 
-const number = /^[0-9a-f]{32}$/;
+const requestNumber = /^[0-9a-f]{32}$/;
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const caller = /^(member|agent|token|service|user):[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$|^(?:system|nobody)$/;
 

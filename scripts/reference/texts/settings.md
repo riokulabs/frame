@@ -9,6 +9,8 @@ You can write each of them in one of two ways:
 
 If a setting stands in several places, the first of these counts: a variable, `.env`, the file that `APP_SETTINGS_FILE` names, `app.config.json`. The settings `environment` and `proxies` cannot stand in `app.config.json`, because the same file runs on every server.
 
+**In production, `.env` is not read** if a variable or the file of `APP_SETTINGS_FILE` says `production`. So a server gets its settings as variables or in that file.
+
 **A secret is never written down as it is.** Write where it stands: `APP__CORE__APP_KEY=env:APP_KEY` for a variable, or `file:/run/secrets/app-key` for a file. A list is written as JSON: `APP__CORE__PROXIES=["127.0.0.1"]`.
 
 `create` writes what an app needs for development. In production, the app also needs `host`, `publicUrl`, `appKey` and those of the database. It does not start without them, and names each one. `environment` can be missing there: then the app runs as in production.
@@ -69,7 +71,7 @@ The certificate of whoever signed that of the database, if Node.js does not know
 
 ## databaseConnections
 
-How many connections each running app opens at most. All apps together have to stay below what the database allows.
+How many connections each running app opens at most. All apps together have to stay below what the database allows. With several `processes`, they share this number. If you do not set it, each of them has 10.
 
 ## databaseStatements
 
@@ -99,6 +101,10 @@ The programs in front of the app, such as nginx. What they say about the sender 
 
 The address at which people reach the app. Links in answers begin with it. In production it has to be there, with `https://`.
 
+## allowOrigins
+
+The addresses of other websites whose pages may use the app, such as `["https://shop.example.com"]`. See [a page at another address](../people/signing-in.md#a-page-at-another-address).
+
 ## bodyLimit
 
 How many bytes the body of a request can have: 1 MiB without it, and 16 MiB at most.
@@ -113,11 +119,15 @@ Whether a request can name the company in the header `X-Workspace`. Switch it on
 
 ## jobPlaces
 
-How many jobs each running app works on at once. With 0, it works on none, and another one has to.
+How many jobs each running app works on at once. With 0, it works on none, and another one has to. With several `processes`, they share this number. If you do not set it, each of them has 5.
+
+## processes
+
+How many processes [`start`](./cli/start.md) runs behind one port, in production. Each uses one processor. See [Use every processor](../online/processes.md).
 
 ## requestsAtOnce
 
-How many requests each running app has in progress at once. The next one gets 503 `system.busy` at once.
+How many requests each running app has in progress at once. The next one gets 503 `system.busy` at once. With several `processes`, they share this number. If you do not set it, each of them has 1000.
 
 ## signUp
 

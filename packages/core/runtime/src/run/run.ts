@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { isLoadingCode, uncaughtError } from "@unpublished/kernel";
 import { type Log, makeLog, makeWindowLog, type Output, writeLast, writeNow } from "../observe/observe.ts";
+import { onlyProcess, otherProcess, type ProcessRole, severalProcesses } from "../processes/processes.ts";
 import { AppLife, type Follows } from "./app-life.ts";
 import { releaseOf } from "./release.ts";
 import { type FixOf, type LifeProblem, problemEntry, reportInWords, type Warning } from "./report.ts";
@@ -54,13 +55,27 @@ async function listenInTurn(life: AppLife, { mayListen, mayWork }: Follows, hasF
 }
 
 /** Nothing outside says who asks: no option, no setting and no plugin (RFC 36 rule 22). */
-export const runApp = (appFolder: string, options: RunOptions = {}): Promise<never> =>
-  runFor(resolve(appFolder), undefined, options);
+export async function runApp(appFolder: string, options: RunOptions = {}): Promise<never> {
+  const folder = resolve(appFolder);
+  const other = otherProcess();
+  const several = other === undefined ? await severalProcesses(folder) : undefined;
+  if (several === undefined) {
+    return runFor(folder, undefined, options, other);
+  }
+  if ("run" in several) {
+    const { release } = await releaseOf(folder, "production");
+    return process.exit(await several.run(makeLog({ release, names: noNames })));
+  }
+  const none = { mode: "production", wasSeen: false } as const;
+  await sayLast(none, { appFolder: folder, fixOf: options.fixOf, events: undefined, problems: [several.problem] });
+  return process.exit(1);
+}
 
 /** The last words name nothing that has to be compared with a list. */
 const noNames = { action: new Set<string>(), job: new Set<string>(), plugin: new Set<string>() };
 
 interface LastWords {
+  readonly process?: number | undefined;
   readonly fixOf: RunOptions["fixOf"] | undefined;
   readonly events: RunOptions["events"] | undefined;
   readonly appFolder: string;
@@ -69,7 +84,10 @@ interface LastWords {
 }
 
 /** When nothing of the app is left. After this, it says nothing more. */
-async function sayLast(life: AppLife, { appFolder, fixOf, events, problems, warnings = [] }: LastWords): Promise<void> {
+async function sayLast(
+  life: Pick<AppLife, "mode" | "wasSeen">,
+  { appFolder, fixOf, events, problems, warnings = [], process: number }: LastWords,
+): Promise<void> {
   const { release } = await releaseOf(appFolder, "development"); // Without one, it is "unknown".
   if (events !== undefined) {
     const window = makeWindowLog({ release, names: noNames, output: events });
@@ -85,15 +103,16 @@ async function sayLast(life: AppLife, { appFolder, fixOf, events, problems, warn
     return;
   }
   await writeLast(reportInWords(problems, warnings, fixOf));
-  if (life.mode === "production") {
-    const log = makeLog({ release, names: noNames });
+  // Without its settings, the app does not know where it runs. Then it is production, unless the word says otherwise.
+  if ((life.mode ?? process.env["APP__CORE__ENVIRONMENT"]) !== "development") {
+    const log = makeLog({ release, names: noNames, process: number });
     addCodes(log, "run.problem", problems);
     addCodes(log, "run.warning", warnings);
     await endLog(log, life);
   }
 }
 
-async function endLog(log: Log, { wasSeen }: AppLife): Promise<void> {
+async function endLog(log: Log, { wasSeen }: Pick<AppLife, "wasSeen">): Promise<void> {
   if (wasSeen) {
     log.add("stop.done");
   }
@@ -107,15 +126,16 @@ export async function runFor(
   appFolder: string,
   whoAsks: WhoAsks | undefined,
   { fixOf, events, follows }: RunOptions = {},
+  role: ProcessRole = onlyProcess,
 ): Promise<never> {
   const life = new AppLife(appFolder, {
-    reporterFor: (prepared) => new TerminalReporter(prepared, { fixOf, events }).open(),
+    reporterFor: (prepared) => new TerminalReporter(prepared, { fixOf, events, process: role.number }).open(),
     listensFirst: follows === undefined,
     tellsState: true,
-    ...{ whoAsks, follows },
+    ...{ whoAsks, follows, process: role.number },
   });
 
-  const said = { appFolder, fixOf, events };
+  const said = { appFolder, fixOf, events, process: role.number };
 
   function end(code: number): never {
     process.removeAllListeners("exit"); // Those of plugins could change the exit code, and ours tell of an end from outside.
@@ -144,7 +164,8 @@ export async function runFor(
     process.exit(1); // Now, because a later listener could still change the exit code.
   }
 
-  process.on("exit", onExit).on("SIGTERM", onSignal).on("SIGINT", onSignal);
+  process.on("exit", onExit);
+  role.onStop(onSignal);
   process.on("uncaughtException", onError).on("rejectionHandled", takeHandled);
   process.on("unhandledRejection", (error, promise) => {
     if (!takeRejected(error, promise)) {
@@ -159,6 +180,9 @@ export async function runFor(
       await sayLast(life, { ...said, problems: started.problems, warnings: started.warnings });
     }
     return end(1);
+  }
+  if (started.state === "running") {
+    role.tellRunning();
   }
   const turn =
     started.state === "running" && follows

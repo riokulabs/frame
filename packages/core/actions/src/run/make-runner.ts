@@ -122,6 +122,11 @@ export interface RunnerOptions {
    * Without it, nobody knows of them.
    */
   readonly inOwnContext?: <T>(names: OwnContext, run: (isClean: () => boolean) => T) => T;
+  /**
+   * The number that all entries of the log have for the request that runs now, so that they are found together with its jobs.
+   * Without it, or outside of a request, the runner makes one.
+   */
+  readonly requestNumber?: () => string | undefined;
   /** For tests, like `newIds`. Without it, the clock of the computer. */
   readonly now?: () => Date;
   /** Called once for each request, when it comes in. What it gives makes every ID of this request. */

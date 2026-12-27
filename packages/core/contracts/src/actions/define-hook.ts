@@ -8,7 +8,7 @@ import { noteDefinition } from "../noted.ts";
 /** What a before hook gets. It only reads. */
 export type BeforeContext<Names extends string = never> = Pick<
   ActionContext<Names>,
-  "now" | "settings" | "use" | "round" | "divide"
+  "now" | "settings" | "use" | "log" | "round" | "divide"
 > & { readonly data: ReadData };
 
 /** A hook says no with `refuse`, which it imports like an action. */

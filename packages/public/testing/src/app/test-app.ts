@@ -29,11 +29,13 @@ import {
 } from "@unpublished/database";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import {
+  type AppEntry,
   type AppReport,
   openApp,
   type PreparedApp,
   prepareApp,
   readModel,
+  saidInWords,
   type UnfinishedJob,
 } from "@unpublished/runtime";
 import { closeNetwork } from "../guard/guard.ts";
@@ -54,6 +56,11 @@ export interface TestApp {
    * empty.
    */
   settle(options?: { readonly after?: Duration }): Promise<readonly UnfinishedJob[]>;
+  /**
+   * What the code of the app has written to its log, in order and as production has it. So a value that is missing here is
+   * missing there too.
+   */
+  readonly logged: readonly AppEntry[];
   /** Removes the database. It also happens when the tests of the file are over. */
   close(): Promise<void>;
 }
@@ -189,12 +196,12 @@ function secretMaker(): (reference: string) => string {
   };
 }
 
-/** The error has no text of its own (RFC 30 rule 11), so this says where to look, and what the framework knows of it. */
+/** Where to look, and what the error says or the framework knows of it, as in the window of `dev`. */
 function report({ action, error, known }: AppReport): void {
   const { code = "an error", at } = error;
   const where = typeof at === "string" ? at : at.join(", ");
   const why = known === undefined ? "" : `. It ${known.what}. To repair it: ${known.fix}`;
-  process.stderr.write(`${action} failed: ${code} at ${where}${why}\n`);
+  process.stderr.write(`${action} failed: ${code} at ${where}${why}\n${known === undefined ? saidInWords(error) : ""}`);
 }
 
 /** Stands before each mark of a page that an app under test gives, so that such a mark can be told from any other text. */
@@ -235,7 +242,9 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly 
     }
     const clock = testClock();
     const ids = testIds(clock);
+    const logged: AppEntry[] = [];
     const open = await openApp(app, {
+      logged: (entry) => logged.push(entry),
       ...{ database, principalsOf: roleStore.principalsOf, report, fakes },
       ...{ now: () => new Date(clock.now), newIds: ids.newIds, markKeys: [await markKey()] },
       membersJustSignedIn: true,
@@ -245,7 +254,7 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly 
     const reached = { ...open, origin, seen };
     let closed: Promise<void> | undefined;
     return {
-      ...{ clock, prepared: app, database },
+      ...{ clock, prepared: app, database, logged },
       async workspace() {
         if (closed !== undefined) {
           throw new Error("This app is closed. Open it again with testApp.");
@@ -294,8 +303,8 @@ const afterAll = AsyncResource.bind(after);
  * programs and workers stay possible.
  */
 export async function testApp(folder: string, options: TestAppOptions = {}): Promise<TestApp> {
-  const { clock, workspace, settle, close } = await openWorld(folder, options);
-  const app: TestApp = { clock, workspace, settle, close };
+  const { clock, workspace, settle, logged, close } = await openWorld(folder, options);
+  const app: TestApp = { clock, workspace, settle, logged, close };
   if (opened.push(app) === 1) {
     afterAll(async () => {
       await Promise.all(opened.map((one) => one.close()));

@@ -181,7 +181,8 @@ export async function writeBack({ session, tables, past }: Restoring, all: reado
     return target?.value === one.id ? [] : [{ ...one, target: target?.value }];
   });
   const isLate = (id: string, field: Field) => late.some((one) => one.id === id && one.field === field);
-  const entries = build.updateTable("sys_record").set({ state: "live" }).where("workspace_id", "=", workspaceId);
+  const live = { state: "live", ended_at: null };
+  const entries = build.updateTable("sys_record").set(live).where("workspace_id", "=", workspaceId);
   const ids = all.map(({ record }) => record.id);
   await session.run(entries.where("id", "in", ids));
   const wide = past?.tables ?? tables;

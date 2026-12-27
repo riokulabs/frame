@@ -20,10 +20,10 @@ import {
   type Table,
   tablesOf,
 } from "@unpublished/database";
-import { errorShower, namesInModel, type ShownError } from "../observe/observe.ts";
+import { type AppEntry, errorShower, namesInModel, type ShownError } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 
-export { type RunningServices, servicesOf } from "./app-services.ts";
+export { type RunningServices, type ServicesOptions, servicesOf } from "./app-services.ts";
 export type { CloseProblem } from "./singletons.ts";
 
 /** `error` has the code and the places of what was thrown, and never its text (RFC 30 rule 11). */
@@ -38,6 +38,8 @@ export interface OpenOptions {
   /** Whoever asks, with the roles that they have now. */
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>;
   readonly report: (entry: AppReport) => void;
+  /** For the test of an app: each line that its code writes to the log, as production has it. */
+  readonly logged?: (entry: AppEntry) => void;
   /** Stand-ins for services and singletons, in a test. */
   readonly fakes?: readonly Fake[];
   /** For the marks of pages. Without them, no page says where the next one begins. */
@@ -46,8 +48,8 @@ export interface OpenOptions {
   readonly membersJustSignedIn?: boolean;
 }
 /** Without `tokens`, nobody can make or stop a token: `action.unknown`. */
-export type PartOptions = Omit<OpenOptions, "database" | "fakes"> &
-  Pick<RunnerOptions, "inOwnContext" | "onJobDue"> & {
+export type PartOptions = Omit<OpenOptions, "database" | "fakes" | "logged"> &
+  Pick<RunnerOptions, "inOwnContext" | "requestNumber" | "onJobDue"> & {
     readonly tokens?: TokenStore;
     /** What `use` finds. Whoever runs routes too gives them the same. */
     readonly services?: AppServices;
@@ -119,7 +121,7 @@ const unfit = (problems: readonly { readonly message: string; readonly fix: stri
   new Error(["This app cannot open.", ...problems.map(({ message, fix }) => `${message} To fix it: ${fix}`)].join(" "));
 
 function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]): Runner {
-  const { now, newIds, principalsOf, report, tokens, inOwnContext, onJobDue, services } = options;
+  const { now, newIds, principalsOf, report, tokens, inOwnContext, requestNumber, onJobDue, services } = options;
   const show = errorShower({ ...app.app, names: namesInModel(app.model) });
   const made = makeRunner({
     ...{
@@ -144,6 +146,7 @@ function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]
     ...(now && { now }),
     ...(newIds && { newIds }),
     ...(inOwnContext && { inOwnContext }),
+    ...(requestNumber && { requestNumber }),
     ...(onJobDue && { onJobDue }),
   });
   if (!made.ok) {

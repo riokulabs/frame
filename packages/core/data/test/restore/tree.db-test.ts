@@ -156,7 +156,10 @@ test(`${engine}: S-049.3: 14 generated trees are deleted and restored, also in c
       await restore(all, collection, id);
       assert.deepEqual(await standing(), before, `seed ${seed}`);
       const { sys_trash: trash, sys_trash_link: links, sys_record: entries = [] } = await rows(acme);
-      assert.deepEqual([trash, links, entries.filter(({ state: one }) => one !== "live")], [undefined, undefined, []]);
+      assert.deepEqual(
+        [trash, links, entries.filter((one) => one["state"] !== "live" || one["ended_at"] !== null)],
+        [undefined, undefined, []],
+      );
     }
   }
   assert.ok(restored > 5, String(restored));

@@ -55,7 +55,7 @@ error app.invalid_config
    passed over.
 4. For text that is not JSON, the error also names the line and the column of the first character with which it cannot be JSON any more. Both count from 1, in Unicode
    characters. It shows nothing of the text, so the message of `JSON.parse` is not passed on.
-5. The file holds an object. Its names are `app`, `plugins`, `providers`, `settings` (RFC 10), `mayWrite` (RFC 14), `mayUse` (RFC 22), `mayHold` (RFC 13), `mayOpen` (RFC 59) and `$schema`, and no others.
+5. The file holds an object. Its names are `app`, `plugins`, `providers`, `settings` (RFC 10), `mayWrite` (RFC 14), `mayUse` (RFC 22), `mayHold` (RFC 13), `mayOpen` (RFC 59), `mayHear` and `schedules` (RFC 43) and `$schema`, and no others.
 6. `app` and `plugins` are required.
 7. `app` is a text of 1 to 100 Unicode characters.
 8. `plugins` is a list of package names. It may be empty.
@@ -109,7 +109,7 @@ error app.invalid_config
 37. A capability that the manifest provides and for which `services` has no usable service (RFC 8 rule 50) gives `plugin.manifest_mismatch`, whether or not the plugin was chosen for it.
 38. A field of the code other than `key`, `provides`, `requires`, `services`, `start` and `stop` gives `plugin.manifest_mismatch`. It would otherwise have no effect, and nobody would
     hear of it.
-39. So does a field of the manifest other than `format`, `key`, `module`, `provides`, `requires`, `schema` (RFC 13), `settings` (RFC 10) and `logs` (RFC 30). A field that both have and neither may have gives one problem.
+39. So does a field of the manifest other than `format`, `framework` (rule 52), `key`, `module`, `provides`, `requires`, `schema` (RFC 13), `settings` (RFC 10) and `logs` (RFC 30). A field that both have and neither may have gives one problem.
 40. One run reports all problems of rules 28 to 39.
 
 ### The result
@@ -123,6 +123,15 @@ error app.invalid_config
 47. The text of an error is its `message`, without the name of its class. A thrown value that is no error is shown as `String` gives it. If reading either throws, the text is "an error that cannot be
     shown".
 48. No text of a problem may go into a reply to a request.
+
+### For which versions of the framework a plugin is made
+
+52. A manifest has `framework`, a range of versions such as `"^1.2"`. Without it, the plugin gets `plugin.invalid_manifest`. So does a text of more than 100 characters, one that `semver` does not read as a range, and a range that never ends, which is one that `9999.0.0` fits, such as `*` or `>=1`: nobody can promise that. So does one that fits a version and leaves out a later repair of it, such as `1.2.3`, `1.2.x || 1.4.3` or `>=1.2.0 <1.4.3`: each part between `||` has to end with `<` and a version whose last number is 0, in the form that `semver` makes of it. Otherwise one plugin could keep an app from closing a security hole.
+53. The version of the framework is that of the package `sdk`. It fits if `semver.satisfies` says so. A version before a release, such as `1.2.0-beta.1`, counts as `1.2.0`.
+54. A plugin that does not fit gets `plugin.wrong_framework`. The error names the plugin, its range and the version that is there.
+55. This is looked at first, before `format` and before every other rule about a manifest. A plugin with this problem gets no other one, and nothing is resolved, because a newer plugin may have entries that this version does not know.
+56. All plugins that do not fit are named in one run, and no code of any plugin has run.
+57. `create` for a plugin, and each example in the documentation, writes the range `^` with the version that made it, and below 0.1.0 `~`, because `^0.0.1` leaves out repair versions. Below 1.0 the range is a narrow one: `^0.4.0` fits `0.4.x` alone. This is meant, because there each second number may break something. The plugins of this repository get their range raised in the change that raises the version.
 
 ### Where it lives
 
@@ -199,6 +208,7 @@ export function loadPlugins(
 | `app.config_not_loaded`    | Rules 3 and 4             | The full path of `app.config.json`, with line and column if it is not JSON | Create the file, start in the app's folder, or repair it at that place                                                                                                                                                                                                             |
 | `app.invalid_config`       | Rules 14 and 18           | `app.config.json: <place>`, or only the file                               | What is expected there, or the suggestion                                                                                                                                                                                                                                          |
 | `plugin.invalid_manifest`  | Rules 19, 20 and 22       | `<plugin>: key` or `<plugin>: module`                                      | Tell the plugin's author                                                                                                                                                                                                                                                           |
+| `plugin.wrong_framework`   | Rules 53 to 56            | `<plugin>: framework`                                                      | Is the range newer than the framework: update the framework, or take an older version of the plugin. Is it older: look for a newer version of the plugin                                                                                                                           |
 | `plugin.duplicate_key`     | Rule 21                   | `<plugin>: key`, for each                                                  | Disable all but one                                                                                                                                                                                                                                                                |
 | `plugin.load_failed`       | Rules 28, 29 and 31 to 34 | `<plugin>: <path of its module>`                                           | By reason: file missing, outside its folder, TypeScript only, no ES module, not finished in time, no plugin in it, process ended, or its own error. It says what to do if the plugin is yours, and otherwise to tell its author                                                    |
 | `plugin.manifest_mismatch` | Rules 35 to 39            | `<plugin>: <field>`, with the name inside it                               | If the plugin is yours, write in the manifest what the code has, or the other way round. Otherwise tell its author. Both values are shown. For rule 37: the service is missing or no plain object with methods. For rule 39: this version of the framework does not know the field |

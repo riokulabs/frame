@@ -31,6 +31,9 @@ export function addToAnswers(
       get isOver() {
         return isOver;
       },
+      get isAnswered() {
+        return isOver;
+      },
       // Only a question after its end is never answered, and this code does not count any more then. Others may still run.
       heldForGood: () => {},
       askedLate: () => report({ route, error: show(new Error("asked late")), known: lateCause }),
