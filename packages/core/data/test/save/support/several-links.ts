@@ -250,7 +250,9 @@ export async function serviceDesk(t: TestContext, foreignKeys = true) {
     work: (data: ReturnType<Save["part"]>["data"], session: Session) => Promise<T>,
     ...some: Role[]
   ) => inAction({ bearers: by(...some), action: "service.sweep" }, work);
+  const place = { model, tables, access };
   return {
+    place,
     ...{ ask, reading, database, elsewhere, tables, inAction, addDevices, make, change, now: now_, entries, link, set },
   };
 }

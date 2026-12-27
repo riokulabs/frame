@@ -21,14 +21,17 @@ export interface Place {
 type Asked = Pick<ReadQuestion, "collection" | "where" | "select" | "sort" | "include" | "limit" | "offset"> & {
   /** The last record of the page before. */
   readonly mark?: LastRecord;
-  /** Somebody asked for this one record alone, so it has the IDs of all its links. */
-  readonly isOne?: boolean;
+  /**
+   * What a field with several links gives without an `include`. "ids" is for a record that somebody asked for alone. "rights"
+   * gives nothing, and names the field under `restricted` if it may not be read. Absent: the answer does not have it.
+   */
+  readonly several?: "ids" | "rights" | undefined;
 };
 /** `last` is there only if more follow. */
 export type Found = Pick<Page, "records" | "more"> & { readonly last?: LastRecord };
 
 export async function listOf(session: Session, place: Place, asked: Asked, ids?: readonly string[]): Promise<Found> {
-  const { include, limit, offset = 0, mark, isOne } = asked;
+  const { include, limit, offset = 0, mark, several } = asked;
   const { wanted, rows, last } = await readRows(session, {
     ...{ ...listedOf(place, asked), offset },
     ...(ids === undefined ? {} : { ids }),
@@ -36,7 +39,7 @@ export async function listOf(session: Session, place: Place, asked: Asked, ids?:
   });
   const page = pageOf(wanted, rows, limit);
   const brought = await withIncluded(session, place, include, page.records);
-  const alone = isOne ? idsIn(place, asked) : undefined;
+  const alone = several === "ids" ? idsIn(place, asked) : undefined;
   const records =
     alone === undefined || alone.fields.length === 0
       ? brought
@@ -62,10 +65,10 @@ export function listedOf({ model, tables, access, bearers, readable }: Place, as
   if (table === undefined) {
     throw new TypeError("The model and the tables are not of the same app.");
   }
-  const { where, select, sort, include, limit, isOne } = asked;
+  const { where, select, sort, include, limit, several } = asked;
   return {
     ...{ model, collection, tables, table, readable, sort, limit },
-    ...(isOne !== true && {
+    ...(several === undefined && {
       links: include.flatMap(({ links, relation }) => (links && "to" in relation ? [links.field] : [])),
     }),
     rule: access.ruleOf(bearers, `${collection.name}.read`),

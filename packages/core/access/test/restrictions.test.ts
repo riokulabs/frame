@@ -56,6 +56,7 @@ test("RFC 22 rules 29 and 33: the rule of the example for reading tickets, whole
     must: [{ must, message: "Only the lead of a confidential ticket can see it" }],
     where: { and: [{ or: [inMyTeams] }, must] },
     params: { [checkedParams]: { member: ids.ana } },
+    namesMember: true,
   });
 });
 

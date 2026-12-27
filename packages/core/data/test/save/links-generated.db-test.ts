@@ -97,7 +97,8 @@ async function desk(t: TestContext) {
       const place = { model, tables, access, session };
       const before: boolean[] = [];
       for (const plain of plains) {
-        const rule: Rule = { never: false, sides: [], must: [{ must: plain, message: "" }], where: plain, params };
+        const must = [{ must: plain, message: "" }];
+        const rule: Rule = { never: false, sides: [], must, where: plain, params, namesMember: true };
         before.push(holds(plain, await loadedWithLinks(place, [member("tasker")], next, rule)));
       }
       await write(session);

@@ -1,6 +1,6 @@
 # RFC 44: Drafts and languages
 
-Status: accepted
+Status: accepted as the way to store it. **Not to be built as it stands:** drafts and languages come after version 1, as plugins ([ADR 13](../decisions/adr/0013-drafts-languages-and-admin-come-later.md)). This page puts them into the core, so it is designed again first
 
 Stories: S-044.3, and S-044.1 for one record. S-026.1 without change sets, and the first two criteria of S-026.4
 
@@ -213,4 +213,5 @@ Nothing of this has been tried.
 
 ## Changes
 
+- 2026-12-26, status: nobody builds this as it stands. Drafts and languages come after version 1, as plugins (EVO-15). The rules stay as they are, as the base for the new design.
 - 2026-12-23, rule 35: what `publish` gives for a deleted record. It could be read as a conflict too, and there is no second version to compare.
