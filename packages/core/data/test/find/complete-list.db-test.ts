@@ -32,14 +32,14 @@ async function saveTickets(
   { database }: Desk,
   numbers: readonly number[],
   of: (number: number) => number,
-  payer?: number,
+  payer?: (number: number) => number,
 ) {
   const at = "2026-12-23 10:00:00";
   await database.transaction(acme, async ({ build, run, workspaceId }) => {
     const always = { workspace_id: workspaceId, version: 1, edit_version: 1, created_at: at, updated_at: at };
     const rows = numbers.map((number) => ({
       ...{ ...always, id: idOf(number), status: "st_open", title: "same", team: number % 2 === 0 ? "red" : "blue" },
-      ...{ customer_id: idOf(of(number)), payer_id: payer === undefined ? null : idOf(payer) },
+      ...{ customer_id: idOf(of(number)), payer_id: payer === undefined ? null : idOf(payer(number)) },
     }));
     for (let from = 0; from < rows.length; from += 3000) {
       await run(build.insertInto("ticket").values(rows.slice(from, from + 3000)));
@@ -50,6 +50,17 @@ const listIn = (record: FoundRecord, name: string) => {
   const { records, more } = record[name] as { readonly records: readonly FoundRecord[]; readonly more: boolean };
   return { records, numbers: numbersOf(records), more };
 };
+/** How many rows each statement gave. */
+function rowsRead() {
+  const rows: number[] = [];
+  const watched = (session: Session) =>
+    sendingBy(session, (async (query, shape) => {
+      const found = await session.rows(query, shape);
+      rows.push(found.length);
+      return found;
+    }) as Session["rows"]);
+  return { rows, watched };
+}
 const tooLarge = (place: string) => ({
   ...{ code: "data.query_too_large", fields: [place] },
   message:
@@ -141,7 +152,8 @@ test(`${engine}: \`each\` takes fewer records at a time if they bring too many a
     upTo(40, 20_001).map((number) => [number, { name: "Many" }] as const),
     "customer",
   );
-  await saveTickets(desk, upTo(12_000), (number) => 20_001 + (number % 40));
+  const owner = (number: number) => 20_001 + (number % 40);
+  await saveTickets(desk, upTo(12_000), owner, owner);
   // Read are few: these tickets, their one customer and its 300 tickets. But in the answer, they stand with each of the first ones.
   const first = { where: { customer: idOf(20_001) }, select: [] };
   const [below, wide] = ["include.customer", 'include.customer.include["ticket.customer"]'];
@@ -165,6 +177,13 @@ test(`${engine}: \`each\` takes fewer records at a time if they bring too many a
     brought,
     upTo(40, 20_001).map((number) => [number, 300]),
   );
+  // By its limit, the second list would give 40 times 201 rows. Only 1,960 records still fit, and each list has one more.
+  const { rows, watched } = rowsRead();
+  const page = { select: [], limit: 200 };
+  const include = { "ticket.customer": page, "ticket.payer": page };
+  const both = desk.asCode(all, (data) => data("customer").find({ include }), watched);
+  await assert.rejects(both, tooLarge('include["ticket.payer"]'));
+  assert.deepEqual(rows, [40, 40 * 201, 1960 + 40 + 1]);
 });
 
 test(`${engine}: a limit counts only for its own list, and what was found counts, not what could have been`, async (t) => {
@@ -197,16 +216,15 @@ test(`${engine}: (S) hidden records do not count, and no statement reads more th
   const { database } = desk;
   await desk.saveIn(acme, [[20_001, { name: "Much" }]], "customer");
   // Every second one is hidden from whoever sees only the red ones: 10,000 are left, and then one more.
-  await saveTickets(desk, upTo(20_000), () => 20_001, 20_001);
-  let most = 0;
-  const watched = (session: Session) =>
-    sendingBy(session, (async (query, shape) => {
-      const found = await session.rows(query, shape);
-      most = Math.max(most, found.length);
-      return found;
-    }) as Session["rows"]);
+  await saveTickets(
+    desk,
+    upTo(20_000),
+    () => 20_001,
+    () => 20_001,
+  );
+  const { rows, watched } = rowsRead();
   const found = await desk.asCode([member("red")], (data) => data("ticket").find({ select: [] }), watched);
-  assert.deepEqual([found.records.length, found.more, most], [10_000, false, 10_000]);
+  assert.deepEqual([found.records.length, found.more, rows], [10_000, false, [10_000]]);
   await saveTickets(desk, [20_002], () => 20_001);
   await assert.rejects(
     desk.asCode([member("red")], (data) => data("ticket").find({ select: [] }), watched),
@@ -218,7 +236,7 @@ test(`${engine}: (S) hidden records do not count, and no statement reads more th
     const place = "limit" in list ? "ticket.payer" : "ticket.customer";
     await assert.rejects(desk.asCode(all, ask, watched), tooLarge(`include["${place}"]`));
   }
-  assert.equal(most, 10_001);
+  assert.equal(Math.max(...rows), 10_001);
   // Of two lists that are too many only together, the one that is read last is named, in the order of the question.
   await database.transaction(acme, ({ build, run }) =>
     run(build.deleteFrom("ticket").where("workspace_id", "=", acme).where("id", ">", idOf(6000))),
