@@ -36,6 +36,19 @@ const files = {
     export const [late1, late2, late3] = each("late", late);
     export const caught = route("GET /caught", { handle: ({ data }) => late("mistake", data).catch(() => ["caught"]) });
     export const timer = route("GET /timer", { handle: () => (setTimeout(() => { throw new Error("thrown"); }, 1), ["sent"]) });
+    // Two questions that are refused. Nobody waits for the first, and the code catches the second.
+    export const forgets = route("GET /forgets", { handle: ({ data }) => {
+      void data.ticket!.get("019b0000-0000-7000-8000-0000000000ff"); return ["done"]; } });
+    export const catches = route("GET /catches", { handle: ({ data }) => {
+      data.ticket!.get("019b0000-0000-7000-8000-0000000000ff").catch(() => {}); return ["done"]; } });
+    export const works = route("GET /works", { handle: ({ data }) => { void data.ticket!.find({}); return ["done"]; } });
+    // A timer of the app, which belongs to no request, asks for this one.
+    const queue: (() => void)[] = [];
+    setInterval(() => { for (const next of queue.splice(0)) next(); }, 5).unref();
+    export const elsewhere = route("GET /elsewhere", { handle: ({ data }) => new Promise((goOn) => queue.push(() => {
+      void data.ticket!.get("019b0000-0000-7000-8000-0000000000ff"); goOn(["done"]); })) });
+    export const tooLate = route("GET /too-late", { handle: ({ data }) => {
+      queue.push(() => void data.ticket!.get("019b0000-0000-7000-8000-0000000000ff")); return ["done"]; } });
     let marks = 0;
     export const mark = route("GET /mark", { handle: () => (console.error("mark " + (marks += 1)), ["marked"]) });
     process.once("outside" as never, () => void Promise.reject(new Error("of no request")));`,
@@ -117,4 +130,20 @@ test("(S) a check that a before hook forgot stops its action, whenever it says n
   const entry = `error: ${forgot("the hook app.optional of the action ticket.optional", "")}`;
   assert.deepEqual((await ask("POST", "/api/v1/tickets/optional")).slice(2), [entry]);
   assert.deepEqual((await rows()).actions, ["ticket.optional"]);
+});
+
+test("a refused question that a route did not wait for is shown, and the caller still gets the answer", async (t) => {
+  const { ask, send, said } = await desk(t);
+  for (const path of ["/forgets", "/elsewhere"]) {
+    const entry = `warning: ${forgot(`the route GET ${path}`, ": data.not_found")}`;
+    assert.deepEqual(await ask("GET", path), [200, ["done"], entry]);
+  }
+  // One that the code catches is no mistake, and neither is one that would have succeeded.
+  for (const path of ["/catches", "/works"]) {
+    assert.deepEqual(await ask("GET", path), [200, ["done"]], path);
+  }
+  // The timer comes after the end of the request. Its question names the request that it is for, and ends nothing.
+  assert.equal((await send("GET", "/too-late", { as: ana })).status, 200);
+  await said("The route GET /too-late asked for records after its answer", "stderr");
+  assert.deepEqual(await ask("GET", "/works"), [200, ["done"]]);
 });

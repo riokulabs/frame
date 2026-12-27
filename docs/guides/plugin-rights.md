@@ -2,6 +2,8 @@
 
 # Write a plugin and say what it may do
 
+> **There are newer pages about this:** [Use a plugin](../../site/plugins/using.md) and [What a plugin may do](../../site/plugins/rights.md).
+
 You write a plugin for the help desk. Somebody leaves a note about a ticket that waits too long, and the ticket gets a high priority. The note belongs to the plugin, the ticket to your app. So the plugin has to say what it wants to do with tickets, and the app has to agree. At the end the plugin gets a new version that wants more.
 
 On this page you are both people: the author of the plugin and the app developer who enables it.

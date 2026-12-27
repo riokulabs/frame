@@ -2,6 +2,8 @@
 
 # A first app with plugins
 
+> **There are newer pages about this:** [Services by a common name](../../site/plugins/capabilities.md) and [Write a plugin](../../site/plugins/writing.md).
+
 You build a small app with three plugins. Two of them offer the same service, a greeting, and the third one uses it. Then you swap one for
 the other: you change one line of the app's configuration and lock the app again. No code changes. At the end, the app runs until you stop it.
 

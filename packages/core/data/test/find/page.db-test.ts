@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FoundRecord } from "@unpublished/contracts";
-import { type Database, DatabaseError } from "@unpublished/database";
+import { type Database, DatabaseError, stored } from "@unpublished/database";
 import { engine, onceOf } from "../support/database.ts";
-import { acme, agent, birch, desk, idOf, member, numbersOf, reads } from "./support/desk.ts";
+import { acme, agent, app, birch, desk, idOf, member, model, numbersOf, reads, sendingBy } from "./support/desk.ts";
 
 const once = onceOf(test);
 
@@ -123,4 +123,58 @@ once(`${engine}: S-052.2: a database that fails gives an error, and never an emp
   await assert.rejects(find([member("agent")], {}, { at: failing("database.failed") }), { code: "database.failed" });
   await database.close();
   await assert.rejects(find([member("agent")]));
+});
+
+test(`${engine}: (S) S-021 appointments in several zones are listed by their moment, so nobody misses one`, async (t) => {
+  const { find, saveIn } = await desk(t, { agent: [reads(["title", "visit"])] });
+  const visit = (time: string, zone: string, utc: string) => ({
+    ...{ visit_local: `2099-03-01 ${time}`, visit_zone: zone, visit_utc: stored("datetime", utc) },
+  });
+  await saveIn(acme, [
+    [1, visit("08:00:00", "America/New_York", "2099-03-01T13:00:00Z")],
+    [2, visit("08:00:00", "Europe/Berlin", "2099-03-01T07:00:00Z")],
+    [3, visit("09:00:00", "Asia/Tokyo", "2099-03-01T00:00:00Z")],
+    [4, {}],
+  ]);
+  const listed = async (op: string, value: unknown, more: object = {}) =>
+    numbersOf(
+      (await find([member("agent")], { where: { field: "visit", op, value, ...more }, sort: ["visit"] })).records,
+    );
+  // By the clock on the wall, all three would be at eight or later, and Tokyo the last.
+  assert.deepEqual(await listed("gte", "2099-03-01T07:00:00Z"), [2, 1]);
+  assert.deepEqual(await listed("gt", "2099-03-01T07:00:00Z"), [1]);
+  assert.deepEqual(await listed("gte", { local: "2099-03-01T08:00:00", zone: "Europe/Berlin" }), [2, 1]);
+  assert.deepEqual(await listed("lte", { local: "2099-03-01T07:00:00", zone: "Europe/London" }), [3, 2]);
+  assert.deepEqual(await listed("gte", { now: true }), [3, 2, 1]);
+  await assert.rejects(listed("eq", "2099-03-01T07:00:00Z"), { code: "input.invalid" });
+});
+
+test(`${engine}: S-021 a list of what is still to come reads its index, and not every appointment of the past`, async (t) => {
+  const [ticket, ...others] = model.collections;
+  assert.ok(ticket);
+  const indexed = { ...ticket, indexes: [[{ field: app("fld_visit") }]] };
+  const own = { ...model, collections: [indexed, ...others] };
+  const open = await desk(t, { agent: [reads(["visit"])] }, { model: own });
+  const at = (number: number) => new Date(Date.UTC(2099, 0, 1) + number * 3_600_000).toISOString();
+  const rows = range(1, 1500).map((number) => {
+    const utc = stored("datetime", at(number));
+    return [number, { visit_local: at(number).slice(0, 19), visit_zone: "UTC", visit_utc: utc }] as const;
+  });
+  await open.saveIn(acme, rows);
+  await open.renewStatistics("ticket");
+  const plans: Promise<string>[] = [];
+  const where = { field: "visit", op: "gte", value: at(1480) };
+  const { records } = await open.database.read(acme, (session) => {
+    const watched = sendingBy(session, (query, forms) => {
+      plans.push(open.planOf(acme, query));
+      return session.rows(query, forms);
+    });
+    return open.find([member("agent")], { where, sort: ["visit"] }, { at: watched });
+  });
+  assert.equal(records.length, 21);
+  const index = open.tables.find(({ name }) => name === "ticket")?.keys.find((key) => key.columns[1] === "visit_utc");
+  assert.deepEqual(index?.columns, ["workspace_id", "visit_utc", "id"]);
+  // Those without a value are asked for first, by themselves.
+  const plan = (await Promise.all(plans)).at(-1) ?? "";
+  assert.ok(plan.includes(index.name), plan);
 });

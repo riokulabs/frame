@@ -187,7 +187,9 @@ function compared(key: string, part: ComparisonPart, place: FieldPlace): object 
 function timeAs(type: Type | undefined, asked: AskedMoment): object {
   switch (asked.kind) {
     case "today":
-      return type === "datetime" ? { startOf: "day", add: asked.days } : { today: asked.days };
+      return type === "datetime" || type === "zonedDatetime"
+        ? { startOf: "day", add: asked.days }
+        : { today: asked.days };
     case "now":
       // From outside, nobody can ask for a moment beside this one.
       return asked.seconds === 0 ? (type === "date" ? { today: 0 } : { now: true }) : new MomentFromNow(asked.seconds);
@@ -205,8 +207,16 @@ function checked(field: string, value: unknown, type: Type | undefined): unknown
     return value;
   }
   const time = Moment.askedBy(value);
-  if (time !== undefined && (type === undefined || type === "date" || type === "datetime")) {
+  if (
+    time !== undefined &&
+    (type === undefined || type === "date" || type === "datetime" || type === "zonedDatetime")
+  ) {
     return timeAs(type, time);
+  }
+  if (type === "zonedDatetime" && typeof value === "object" && value !== null) {
+    // Nothing but these two: it may have come in as JSON, and must not ask for a time that is worked out.
+    const { local, zone } = value as { readonly local?: unknown; readonly zone?: unknown };
+    return { local, zone };
   }
   const kind = (type && kinds[type]) ?? "string";
   const isKnown = type !== undefined || typeof value !== "object";

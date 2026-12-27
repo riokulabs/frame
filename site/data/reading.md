@@ -56,19 +56,20 @@ data.invoice.find({ where: { total: gt({ amount: "100", currency: "EUR" }) } });
 
 Several fields together all have to fit.
 
-| Function                          | Fits                                               | For                                                            |
-| --------------------------------- | -------------------------------------------------- | -------------------------------------------------------------- |
-| a value                           | The same value                                     | All but `text`, `float`, amounts, `period` and `zonedDatetime` |
-| `not("paid")`, `not(oneOf([…]))`  | Everything else, also an empty field               | A value, or another function of this table                     |
-| `oneOf([…])`                      | One of these                                       | The same, without `boolean`                                    |
-| `lt`, `lte`, `gt`, `gte`          | Less, at most, more, at least                      | `string`, numbers, amounts, `date`, `time`, `datetime`         |
-| `both(one, other)`                | Two at once, for a range                           | Two of the others in this table                                |
-| `empty()`, `notEmpty()`           | No value, any value                                | All                                                            |
-| `startsWith("Har")`               | How a text begins                                  | `string`, `text`                                               |
-| `contains("arb")`                 | A part of a text, see below                        | `string`, `text`                                               |
-| `ieq`, `istartsWith`, `icontains` | The same three, without regard to case and accents | `string`                                                       |
+| Function                          | Fits                                               | For                                                                     |
+| --------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------- |
+| a value                           | The same value                                     | All but `text`, `float`, amounts, `period` and `zonedDatetime`          |
+| `not("paid")`, `not(oneOf([…]))`  | Everything else, also an empty field               | A value, or another function of this table                              |
+| `oneOf([…])`                      | One of these                                       | The same, without `boolean`                                             |
+| `lt`, `lte`, `gt`, `gte`          | Less, at most, more, at least                      | `string`, numbers, amounts, `date`, `time`, `datetime`, `zonedDatetime` |
+| `both(one, other)`                | Two at once, for a range                           | Two of the others in this table                                         |
+| `empty()`, `notEmpty()`           | No value, any value                                | All                                                                     |
+| `startsWith("Har")`               | How a text begins                                  | `string`, `text`                                                        |
+| `contains("arb")`                 | A part of a text, see below                        | `string`, `text`                                                        |
+| `ieq`, `istartsWith`, `icontains` | The same three, without regard to case and accents | `string`                                                                |
 
-- **A `zonedDatetime` and a `period`** take only `empty()` and `notEmpty()`. For "which are still to come", save the moment in a `datetime` beside it.
+- **A `zonedDatetime`** is compared by its moment: 8 in New York comes after 8 in Berlin. The other side is a moment, such as `gte(now())` or `lt("2027-03-01T07:00:00Z")`, or a time with its zone, `gte({ local: "2027-03-01T08:00:00", zone: "Europe/Berlin" })`. There is no "equal", because 8 in Berlin and 7 in London are one moment and two appointments. `today()` begins at midnight in UTC, and not in the zone of the appointment. And only a question can compare it, not a [role](../people/roles.md).
+- **A `period`** takes only `empty()` and `notEmpty()`.
 - **An amount** is compared only with others in the same currency.
 - **`null` is no value to look for.** Take `empty()`, and `notEmpty()` in place of `not(null)`.
 - **`not` with an amount** does not find amounts in another currency.

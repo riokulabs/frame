@@ -40,7 +40,7 @@ const fields: [name: string, has: string[], good: unknown, bad: unknown, expecte
   ["priority", equal, "low", "secret", 'one of these: "low", "high"'],
   ["cost", ["isEmpty", "lt", "lte", "gt", "gte"], euros, "100", "an object with amount and currency"],
   ["cost.currency", ["eq", "in"], "EUR", "eur", "three letters from A to Z"],
-  ["visit", ["isEmpty"], 7, 7, ""],
+  ["visit", ["isEmpty", "lt", "lte", "gt", "gte"], `${day}T10:00:00.000Z`, day, "a time in UTC"],
   ["shift", ["isEmpty"], 7, 7, ""],
   ["customer", equal, id, "secret", anId],
   ["assignee", equal, id, id.toUpperCase(), anId],
@@ -83,6 +83,23 @@ test("RFC 21 rules 2, 4 and 5: each comparison with each type", () => {
         assert.equal(isFound, has.includes("isEmpty"), `${field} ${op}: null`);
       }
     }
+  }
+});
+
+test("(S) S-021 a rule for access cannot compare a time with its zone, or list and single record could show two things", () => {
+  const value = `${day}T10:00:00.000Z`;
+  for (const op of ["lt", "lte", "gt", "gte"]) {
+    assert.deepEqual(faultsOf(read({ field: "visit", op, value }, access)), [
+      ["op", 'Expected: one of these: "isEmpty".'],
+    ]);
+  }
+  // The night in which the clocks go back has 2:30 twice, and the one that they skip has it never.
+  for (const [local, moment] of [
+    ["2027-10-31T02:30:00", "2027-10-31T00:30:00.000Z"],
+    ["2027-03-28T02:30:00", "2027-03-28T01:30:00.000Z"],
+  ]) {
+    const asked = { field: "visit", op: "gte", value: { local, zone: "Europe/Berlin" } };
+    assert.deepEqual(stored(read(asked)), { field: app("fld_visit"), op: "gte", value: moment });
   }
 });
 
