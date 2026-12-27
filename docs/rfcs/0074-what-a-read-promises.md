@@ -30,7 +30,7 @@ With TypeORM or Prisma, whoever adds a copy of the database finds out by their c
 
 ### Without a word
 
-1. A question sees each change that the same member has saved before, once they got the answer to it.
+1. A question sees each change that the same caller has saved before: from an earlier request once they got its answer, and from the same request at once. A caller is a member, a token, or somebody who is signed in without a workspace. A visitor who is not signed in is known by their browser, which sends back what the last answer gave it. A program that does not send it back has rule 2.
 2. What anybody else has saved, it sees after 5 seconds at the latest.
 3. All questions of one request that only reads see the database at one moment, as before ([RFC 58](./0058-routes.md)). A `strong` one can be newer than the others.
 4. In an action, nothing is old. It reads what is saved, by [RFC 16](./0016-connections-and-transactions.md) rule 14.
@@ -45,7 +45,7 @@ With TypeORM or Prisma, whoever adds a copy of the database finds out by their c
 ### `strong`
 
 9. A `strong` question sees everything that had been saved when the request began, by whomever. In a job, that is when the try began.
-10. It is written `strong: true`: in the question of `find` and `each`, and in the options of `findOne`, `get`, `count`, `sum` and `history`, beside `certain`. Any other value than `true` or `false` throws a `TypeError`.
+10. It is written `strong: true`: in the question of `find` and `each`, and in the options of `findOne`, `get`, `count`, `sum` and `history`, beside `certain`. Any other value than `true` or `false` is refused like every wrong value in that place: `input.invalid` in a question ([RFC 27](./0027-finding-records.md) rule 1), `request.invalid` in an address ([RFC 37](./0037-rest-and-its-description.md) rules 20 and 22), and in an option of code like a wrong `certain`.
 11. `exists` is always `strong`, as it is always `certain`: it is there to decide something.
 12. In an action, `strong` is allowed and changes nothing.
 13. If the transaction of the request cannot promise rule 9 any more, the question gets one of its own. It gives back the first connection before it takes another one.
@@ -58,7 +58,12 @@ With TypeORM or Prisma, whoever adds a copy of the database finds out by their c
 
 ### In tests
 
-17. `testApp(folder, { oldReads: true })` gives the oldest answer that is allowed: a question without `strong` does not see what another member has saved in the last 5 seconds, by the clock of the test. So an app can find its mistakes before there is a copy.
+17. `testApp(folder, { oldReads: true })` gives the oldest answer that is allowed, so an app can find its mistakes before there is a copy. A question without `strong` sees what had been saved up to one moment, in the order in which it was saved, and nothing after it. This moment is the latest of these:
+    - 5 seconds ago, by the clock of the test (rule 2)
+    - the last change of the same caller (rule 1)
+    - for a job, or work after an event, what had been saved when it was promised (rule 5)
+    - the last change of which this caller heard, and the moment of the page before (rules 6 and 7)
+    - the last change of what this caller may do (rule 18)
 
 ### When a right changes
 
@@ -81,11 +86,10 @@ export function testApp(folder: string, options?: { readonly oldReads?: boolean 
 
 ## Errors
 
-| Code                  | When                                                    | What to do              |
-| --------------------- | ------------------------------------------------------- | ----------------------- |
-| `TypeError`           | Rule 10                                                 | Write `true` or `false` |
-| `input.invalid`       | The same from outside, such as over REST                | The same                |
-| `data.query_too_slow` | A cluster did not get there in the time of the question | Try again               |
+| Code                               | When                                                    | What to do              |
+| ---------------------------------- | ------------------------------------------------------- | ----------------------- |
+| `input.invalid`, `request.invalid` | Rule 10                                                 | Write `true` or `false` |
+| `data.query_too_slow`              | A cluster did not get there in the time of the question | Try again               |
 
 ## Security and tenancy
 
@@ -117,5 +121,5 @@ export function testApp(folder: string, options?: { readonly oldReads?: boolean 
 ## How to test it
 
 1. Each of the forms in rule 10 with `strong`, in a route, in an action and over REST: the same answer as without. A text in its place throws.
-2. With `oldReads`: Ana saves and reads her change at once. Ben does not see it, sees it with `strong`, and sees it when the clock is 5 seconds later.
+2. With `oldReads`: Ana saves and reads her change at once, and the job of this change finds it. Ben does not see it, sees it with `strong`, and sees it when the clock is 5 seconds later.
 3. (S) With `oldReads`: a role that was taken away a moment ago. The next request is refused.
