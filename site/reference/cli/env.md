@@ -1,4 +1,4 @@
-<!-- Made from the code by: node --run reference. Change the code or scripts/reference/texts/, and run it. -->
+<!-- Made from the code by: node scripts/reference/write.ts. Change the code or scripts/reference/texts/, and run it. -->
 
 # fw-dev env
 

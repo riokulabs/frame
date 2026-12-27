@@ -1,4 +1,4 @@
-// Whether the pages in site/reference/ say what the code does. A step of `check`, after the build.
+// Whether the pages in site/reference/ say what the code does. It needs the built packages.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { explain, type Result } from "../check/result.ts";
@@ -31,4 +31,6 @@ export const oldPages = (root: string, pages: Made["pages"]): string[] =>
       const file = join(root, pagesFolder, path);
       return !existsSync(file) || readFileSync(file, "utf8") !== page;
     })
-    .map(([path]) => `${pagesFolder}/${path} is not what the code says. Write it anew: node --run reference`);
+    .map(
+      ([path]) => `${pagesFolder}/${path} is not what the code says. Write it anew: node scripts/reference/write.ts`,
+    );

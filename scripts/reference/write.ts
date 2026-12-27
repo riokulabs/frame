@@ -1,4 +1,4 @@
-// Writes the pages in site/reference/ that are made from the code: node --run reference
+// Writes the pages in site/reference/ that are made from the code: node scripts/reference/write.ts
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { makeReference, pagesFolder } from "./reference.ts";

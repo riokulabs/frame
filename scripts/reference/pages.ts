@@ -109,7 +109,7 @@ const ownWords = (path: string, page: string): string[] =>
   });
 
 const made =
-  "<!-- Made from the code by: node --run reference. Change the code or scripts/reference/texts/, and run it. -->";
+  "<!-- Made from the code by: node scripts/reference/write.ts. Change the code or scripts/reference/texts/, and run it. -->";
 
 function tableOf(entries: readonly Entry[], { start, byName }: Written, heads: readonly string[]): string {
   const rows = entries.map(({ name, cells }) => [`\`${name}\``, ...cells, oneLine(byName.get(name) ?? "")]);

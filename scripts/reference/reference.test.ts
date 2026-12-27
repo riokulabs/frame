@@ -64,7 +64,7 @@ test("a page that somebody has changed, and one that is missing, are problems", 
     ["none.md", "x"],
   ]);
   assert.deepEqual(oldPages(folder, only), [
-    "site/reference/none.md is not what the code says. Write it anew: node --run reference",
+    "site/reference/none.md is not what the code says. Write it anew: node scripts/reference/write.ts",
   ]);
   writeFileSync(join(folder, pagesFolder, "settings.md"), `${settings}Changed by hand.\n`);
   assert.equal(oldPages(folder, only).length, 2);
