@@ -8,9 +8,14 @@ const shortMs = 10_000;
 /** A save that takes long appears with an ID from when it was made. So now and then a look goes back further. */
 const longMs = 90_000;
 const everyLongMs = 15_000;
+/** For a whole look. If so much was saved that it takes longer, whoever listens has to read again. */
+const mostMs = 5000;
 
-/** What was saved in one company since the last time. Nobody waits for what it returns. */
-export type Heard = (changes: readonly SavedChange[]) => unknown;
+/**
+ * What was saved in one company since the last time. `missed`: so much that nobody knows what. Nobody waits for what it
+ * returns.
+ */
+export type Heard = (changes: readonly SavedChange[] | "missed") => unknown;
 /** A second call does nothing. */
 export type StopListening = () => void;
 
@@ -51,9 +56,14 @@ export function makeWatcher({ ask, clock, onFailure }: WatcherOptions): Watcher 
 
   const which = (isKnown: boolean) => [...companies].filter(([, company]) => company.isKnown === isKnown);
   /** What none of these companies has found before. */
-  const newIn = async (some: readonly (readonly [string, Company])[], since: number, now: Date) => {
+  const newIn = async (
+    some: readonly (readonly [string, Company])[],
+    since: number,
+    now: Date,
+    until: AbortSignal = signal,
+  ) => {
     const workspaceIds = some.map(([id]) => id);
-    const changes = await ask({ workspaceIds, since: new Date(since), now }, signal);
+    const changes = await ask({ workspaceIds, since: new Date(since), now }, until);
     const byCompany = Map.groupBy(changes, ({ workspaceId }) => workspaceId);
     return some.map(([id, company]) => {
       const fresh = (byCompany.get(id) ?? []).filter((change) => !company.found.has(keyOf(change)));
@@ -98,13 +108,12 @@ export function makeWatcher({ ask, clock, onFailure }: WatcherOptions): Watcher 
     const isLong = began - last.long >= everyLongMs;
     // From the last one that succeeded, so nothing is missing after the database was away.
     const since = isLong ? Math.min(last.long, began) - longMs : Math.min(last.any, began) - shortMs;
-    const all = await newIn(some, since, now);
+    const all = await inTime((until) => newIn(some, since, now, until), signal);
     last = { any: began, long: isLong ? began : last.long };
-    for (const { company, fresh } of all) {
-      if (fresh.length > 0) {
-        tell(company, fresh, onFailure);
-      }
-      if (isLong) {
+    const told = all ?? some.map(([, company]) => ({ company, fresh: "missed" as const }));
+    for (const { company, fresh } of told) {
+      tell(company, fresh, onFailure);
+      if (isLong && all !== undefined) {
         forgetBefore(company, since);
       }
     }
@@ -172,6 +181,22 @@ export function makeWatcher({ ask, clock, onFailure }: WatcherOptions): Watcher 
 const newCompany = (): Company => ({
   ...{ listeners: new Set(), found: new Map(), first: Promise.withResolvers(), isKnown: false },
 });
+/** Nothing if it takes too long. Then it was broken off. */
+async function inTime<Found>(look: (until: AbortSignal) => Promise<Found>, signal: AbortSignal) {
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), mostMs).unref();
+  try {
+    return await look(AbortSignal.any([signal, limit.signal]));
+  } catch (error) {
+    if (limit.signal.aborted && !signal.aborted) {
+      return undefined;
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** No two changes of a record have the same version. */
 const keyOf = ({ record, version }: SavedChange) => `${record} ${version}`;
 
@@ -180,7 +205,10 @@ async function timeOf(clock: WatcherOptions["clock"]): Promise<Date> {
   return clock.now();
 }
 
-function tell({ listeners }: Company, changes: readonly SavedChange[], onFailure: (error: unknown) => void): void {
+function tell({ listeners }: Company, changes: Parameters<Heard>[0], onFailure: (error: unknown) => void): void {
+  if (changes.length === 0) {
+    return;
+  }
   for (const { heard } of listeners) {
     // Neither one that throws nor one that takes long stops the others.
     new Promise((resolve) => resolve(heard(changes))).catch(onFailure);

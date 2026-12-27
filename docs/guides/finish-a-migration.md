@@ -72,6 +72,8 @@ A program such as PgBouncer can share a few connections of PostgreSQL between ma
 
 The app sends its settings with each transaction. A migration sets them for a whole connection, such as how long it waits for a table. In between, they would get lost, and stay on a connection that others get.
 
+Both commands warn with `migration.shared_connection` if such a program stands in between. They stop with the same code once they notice that it shares their connection. What was finished stays, and the next run goes on there. **If they do not stop, that is no proof that all is well:** while the program has little to do, a command can get the same connection each time.
+
 ## What does not work yet
 
 - **Making a rule binding,** such as a field that becomes required.

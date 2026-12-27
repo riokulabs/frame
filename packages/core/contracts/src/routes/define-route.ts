@@ -4,7 +4,7 @@
 import type { Kinds } from "../action.ts";
 import type { ActionContext } from "../action-context.ts";
 import type { NoRounds, RoundingCode, Rounds } from "../amounts/amounts.ts";
-import type { Data, ReadData } from "../data-access.ts";
+import type { Data, ListenData, ReadData } from "../data-access.ts";
 import type { Shapes, Values } from "../define-action.ts";
 import { noteDefinition } from "../noted.ts";
 import type { UseService } from "../services/services.ts";
@@ -67,6 +67,12 @@ type MayRead<Of extends RouteTypes> = Of["from"] extends "anyone" | SignedBy
     : false
   : true;
 type Reading = `GET ${string}` | `QUERY ${string}`;
+/** Only a GET for members can answer with a stream of changes. */
+type WhatItReads<Of extends RouteTypes> = Of["address"] extends `GET ${string}`
+  ? Of["from"] extends "anyone" | SignedBy
+    ? RouteData
+    : ListenData
+  : RouteData;
 
 /** What is saved with an answer has to be known before it is sent, and nobody knows that of a `Response`. */
 type NoResponse =
@@ -86,7 +92,7 @@ export interface RouteInput<Of extends RouteTypes> extends RoundingCode<keyof Of
   readonly query: RouteValues<Of["query"]>;
   readonly body: RouteValues<Of["body"]>;
   /** What the caller may see, or with `runsAs` what that role may see. An open route without a role reads no records. */
-  readonly data: MayRead<Of> extends true ? Changes<Of, Data, RouteData> : never;
+  readonly data: MayRead<Of> extends true ? Changes<Of, Data, WhatItReads<Of>> : never;
   /** With `writes`, as in the `ctx` of an action. */
   readonly run: Changes<Of, ActionContext["run"], undefined>;
   readonly later: Changes<Of, ActionContext["later"], undefined>;

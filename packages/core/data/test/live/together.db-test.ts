@@ -11,8 +11,8 @@ import {
   now as rightNow,
   startOf,
 } from "@unpublished/contracts";
-import type { SavedChange, Session } from "@unpublished/database";
-import { heardBy, heardByEach, type Listener } from "../../src/live/live.ts";
+import { DatabaseError, type SavedChange, type Session } from "@unpublished/database";
+import { heardApart, heardBy, heardByEach, type Listener } from "../../src/live/live.ts";
 import { outOfReach } from "../../src/save/reach.ts";
 import type { NamedRecord } from "../../src/save/save.ts";
 import { acme, desk, idOf, model } from "../find/support/desk.ts";
@@ -85,6 +85,11 @@ function randomFrom(seed: number) {
   };
 }
 
+const shown = (answer: { readonly heard: readonly { readonly id: string }[] } | { readonly error: unknown }) =>
+  "heard" in answer
+    ? answer.heard.map(({ id }) => id).toSorted()
+    : ((answer.error as { readonly code?: string }).code ?? (answer.error as Error).name);
+
 /** 100 tickets and 12 customers of three people. */
 async function listening(t: TestContext, access = accessWith()) {
   const { database, tables, saveIn } = await desk(t, {}, { foreignKeys: false });
@@ -117,12 +122,8 @@ async function listening(t: TestContext, access = accessWith()) {
       });
       return { found: await run(counting(session)), statements };
     });
-  const shown = (answer: { readonly heard: readonly { readonly id: string }[] } | { readonly error: unknown }) =>
-    "heard" in answer
-      ? answer.heard.map(({ id }) => id).toSorted()
-      : ((answer.error as { readonly code?: string }).code ?? (answer.error as Error).name);
   return {
-    next,
+    ...{ next, database, place },
     /** And how many statements it took. So does the next one. */
     async together(listeners: readonly Listener[], company = acme) {
       const { found, statements } = await counted((session) => heardByEach(session, place, listeners), company);
@@ -286,4 +287,40 @@ test(`${engine}: (S) which of the named records is gone is the same for many at 
     readers: [{ kind: "member", member: idOf(2000 + index), roles: ["all"] }] satisfies Principal[],
   }));
   assert.deepEqual(await missing(many), { missing: [], statements: 1 });
+});
+
+test(`${engine}: one question that takes too long is refused alone, and all others hear`, async (t) => {
+  const { database, place, alone } = await listening(t);
+  const changes = Array.from({ length: 100 }, (_, index) => changeOf(index + 1, ["title"]));
+  const asking = (who: number, title: string, role: Name = "all"): Listener => ({
+    ...{ from: "ticket", bearers: [member(who, role)], where: { title }, changes },
+  });
+  const listeners = [asking(0, "t1"), asking(1, "t3"), asking(1, "t1"), asking(2, "t2", "own"), asking(2, "t3")];
+  let transactions = 0;
+  /** The question for this title never ends in time. */
+  const slowed = (whole: Session): Session => ({
+    ...whole,
+    within: (ms) => slowed(whole.within(ms)),
+    async rows(query, shape) {
+      if (query.compile().parameters.includes("t3")) {
+        throw new DatabaseError("database.too_slow", "Too slow.");
+      }
+      return whole.rows(query, shape);
+    },
+  });
+  const answers = await heardApart(
+    (run) => {
+      transactions += 1;
+      return database.read(acme, (session) => run(slowed(session)));
+    },
+    place,
+    listeners,
+  );
+  const slow = "data.query_too_slow";
+  const [first, , third, fourth] = await Promise.all(listeners.map(alone));
+  assert.ok(first !== undefined && first.length > 0);
+  assert.deepEqual(answers.map(shown), [first, slow, third, fourth, slow]);
+  assert.equal(transactions, 1 + 3);
+  const away = () => Promise.reject(new DatabaseError("database.unavailable", "Away."));
+  await assert.rejects(heardApart(away, place, listeners), { code: "database.unavailable" });
 });

@@ -105,7 +105,7 @@ Problem: 1 of 4 parts
    When a database cannot be reached any more, there is the entry `database.lost` with the code, and `database.back` with how long it took when it works again. Each comes once for each process, beside the entries of the requests (S-052.3).
 
 10. An entry of the framework has only values of the types of rule 14. The names are in one table in the code, `events.ts`, with the type of each. An event that is not there does not compile.
-11. `error` shows a thrown error by its code and its places. Its text, its name and its other properties never stand there, also in development: a driver or a plugin can put a customer's address into any of them (S-014, S-057.4). In development, RFC 11 rules 46 and 47 show the message beside the entry, never in it.
+11. `error` shows a thrown error by its code and its places. Its text, its name and its other properties never stand there, also in development: a driver or a plugin can put a customer's address into any of them (S-014, S-057.4). Only for a wrong question of the code (RFC 23 rule 34) there are `fields` too, such as `where.and[0].field`: those that have nothing but words of a question, names in the model and positions, such as the `[0]`, right behind a list. Any other is left out as a whole and counted in `leftOut` beside them, because code can pass on a key that a caller sent. In development, RFC 11 rules 46 and 47 show the message beside the entry, never in it.
     - `code` is its own property `code`, if it is one of the framework's own codes. Any other is left out: code of a plugin can put anything there. The code of a database server comes from `database`, which knows its form.
     - `at` has up to 10 places outside Node.js, found as in RFC 11 rule 26. Each is a path, a line and a column, without the name of a function. A path is shown from the folder of the app on, or from that of its package. If none is left after rule 12, `at` is `"not known"`.
     - Up to 3 causes stand below it, in the same form.
@@ -392,4 +392,6 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 - 2026-12-26, rule 7: `actions`, which RFC 36 rule 41 asks for. Rule 36: schedules, by RFC 43.
 - 2026-12-26, rules 33 to 36 and 39, from building the state: when `since` begins anew, a full server, companies that are not active, and that nobody looks at `survives` yet.
 - 2026-12-26, rules 34, 45, 46 and 48, from building the command `state`: the order of the looks and when they go out, a `.run` that is a link, 12 seconds, and what of an answer counts.
+- 2026-12-26, rule 11: the fields of a wrong question.
 - 2026-12-26, rules 7, 13, 15 and the new 53 to 72: the code of the app writes to the log without stating it before. A text gets in only with `shown`.
+- 2026-12-26, by [RFC 72](./0072-times-numbers-and-traces.md): rules 25 to 31 are the work of the package `@riokulabs/frame-telemetry`, no longer of the core. The table of rule 26 gets four more.
