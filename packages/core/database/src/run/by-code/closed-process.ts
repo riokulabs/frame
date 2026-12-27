@@ -1,7 +1,7 @@
 // Runs the code of a migration in a process of its own, which reaches no file, no network and no password.
 import { type ChildProcess, spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { extname } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -245,6 +245,13 @@ async function memoryOf(pid: number | undefined): Promise<number> {
   return Number(/^VmRSS:\s+(\d+) kB$/mu.exec(status)?.[1] ?? 0) * 1024;
 }
 
+/**
+ * Between two looks, the process can take more than a small container has. Then Linux has to end something, and with this it takes
+ * the closed process first and not the run. Where that cannot be said, all goes on without it.
+ */
+const endFirst = (pid: number | undefined): Promise<void> =>
+  writeFile(`/proc/${pid}/oom_score_adj`, "1000").catch(() => {});
+
 /** The most that an answer can be: each text of a group can come back, and longer than it was. */
 const mostAnswer = 64_000_000;
 
@@ -271,6 +278,7 @@ class ClosedChild {
       cwd: path,
       stdio: ["pipe", "pipe", "pipe", "pipe"],
     });
+    void endFirst(this.#child.pid);
     const { stdin, stdout, stderr, stdio } = this.#child;
     this.#input = stdin as Writable;
     this.#input.on("error", () => this.end());
