@@ -26,7 +26,7 @@ test("(S) S-108.6: whoever signed out, or lost the token, the role, the seat or 
   const page = async (path: string, sent: Parameters<typeof headers>[0]) =>
     listening(t, port, `/w/${sent.token === birch.token ? "birch" : "acme"}${path}`, headers(sent));
   const pays = async (amount: number) => String((await act("acme", "payment.create", { name: "P", amount }))["id"]);
-  const people = ["out", "changed", "removed", "bare", "demoted", "named"] as const;
+  const people = ["out", "changed", "removed", "bare", "demoted", "named", "again"] as const;
   const hired = new Map<string, { readonly user: string; readonly member: string }>();
   const cookies = new Map<string, string>();
   for (const person of people) {
@@ -44,6 +44,7 @@ test("(S) S-108.6: whoever signed out, or lost the token, the role, the seat or 
     "the token ended": await page("/live/payments", { token: over.token }),
     "the token replaced": await page("/live/payments", { token: replaced.token }),
     "the member removed": await page("/live/payments", cookieOf("removed")),
+    "a new member since then, with the same sign-in": await page("/live/payments", cookieOf("again")),
     "the role lost": await page("/live/payments", cookieOf("bare")),
     "a role of the route lost, although another one reads": await page("/live/leads", cookieOf("demoted")),
     "the project in the address lost, although another one reads": await page(`/live/of/${project}`, cookieOf("named")),
@@ -91,6 +92,16 @@ test("(S) S-108.6: whoever signed out, or lost the token, the role, the seat or 
     await lose("named");
   });
   await place.remove("removed", "acme");
+  await change("acme", ({ build, run, workspaceId }: Session) =>
+    run(
+      build
+        .updateTable("sys_member")
+        .set({ user_id: "019b0000-0000-7000-8000-0000000000ff" })
+        .where("workspace_id", "=", workspaceId)
+        .where("id", "=", memberIs("again")),
+    ),
+  );
+  assert.notEqual((await hire("again", "acme", "lead", hired.get("again")?.user)).member, memberIs("again"));
 
   const second = await pays(7);
   await haveHeard(second, [...Object.values(going), filtered]);

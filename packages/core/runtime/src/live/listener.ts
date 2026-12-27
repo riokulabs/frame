@@ -123,6 +123,7 @@ class Listener {
   #send(text: string): void {
     this.#controller.enqueue(Buffer.from(text));
     this.#isTaken = false;
+    clearTimeout(this.#late); // A sign of life can still be on its way, and the browser takes both at once.
     this.#late = setTimeout(() => this.end(), takingMs).unref();
   }
 

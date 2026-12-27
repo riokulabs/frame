@@ -244,3 +244,30 @@ test("a page whose question is too slow is not asked about again, and ends at it
   await pass(1);
   assert.deepEqual([state.asked.length, state.isOver], [length, true]);
 });
+
+test("a page that takes a sign of life and the change behind it, both at once, goes on", async (t) => {
+  const { state, world, save, pass, settle, read, texts } = await page(t);
+  const { promise, resolve } = Promise.withResolvers<void>();
+  world.holds = promise;
+  await save("a");
+  await pass(14);
+  state.reads = false;
+  await pass(1);
+  resolve();
+  await settle();
+  state.reads = true;
+  void read();
+  await pass(120);
+  assert.deepEqual([texts().slice(1), state.isOver], [[changed("a")], false]);
+});
+
+test("what changes while it is asked about something else is told after it", async (t) => {
+  const { world, save, settle, texts } = await page(t);
+  const { promise, resolve } = Promise.withResolvers<void>();
+  world.holds = promise;
+  await save("a");
+  await save("b");
+  resolve();
+  await settle();
+  assert.deepEqual(texts().slice(1), [changed("a"), changed("b")]);
+});

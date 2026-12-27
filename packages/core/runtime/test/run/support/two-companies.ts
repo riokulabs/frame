@@ -225,13 +225,15 @@ export async function twoCompanies(
     return { port, output, ask: askAt(port, own), headers: (sent: Sent) => headersOf(port, own, sent) };
   };
   const { port, output, ask, headers } = await askable(more);
-  /** A new person, in this company. */
-  const hire = async (person: string, company: Name, role: string) => {
-    const user = await accountsOf(control).transaction(async (rows) => {
-      const made = await rows.addUser(`${person}@example.com`);
-      await rows.setPassword(made, hashOf(password));
-      return made;
-    });
+  /** A new person, in this company. With `knownUser`, a new member for somebody who can sign in already. */
+  const hire = async (person: string, company: Name, role: string, knownUser?: string) => {
+    const add = () =>
+      accountsOf(control).transaction(async (rows) => {
+        const made = await rows.addUser(`${person}@example.com`);
+        await rows.setPassword(made, hashOf(password));
+        return made;
+      });
+    const user = knownUser ?? (await add());
     const member = await addMember(database, companies[company], { user, roles: [role], known });
     ids.set(`${person} ${company}`, member);
     return { user, member };
