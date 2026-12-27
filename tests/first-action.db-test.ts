@@ -19,6 +19,7 @@ const recordRow = {
   turn: 0,
   leads_to: null,
   marks: null,
+  ended_at: null,
 };
 const commitRow = { workspace_id: acme, at: now, cause: "request", member: anaId, events: [], form: 1 };
 

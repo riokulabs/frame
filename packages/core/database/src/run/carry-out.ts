@@ -49,6 +49,8 @@ export interface Task {
   readonly name: string;
   /** Others read and write the table meanwhile, so it waits longer, and is tried once (rule 25). */
   readonly isQuiet?: boolean;
+  /** If somebody holds the table, the next run does it. */
+  readonly isTriedOnce?: boolean;
   /** Looks what is there, and does what is missing. After `closeAfter`, nobody else gets this connection. */
   readonly run: (query: Query, closeAfter: () => void) => Promise<void>;
 }
@@ -139,7 +141,7 @@ export async function untilFree<T>(
   waits: Waits,
   signal: AbortSignal | undefined,
 ): Promise<T> {
-  const pauses = task.isQuiet ? [] : waits.pausesMs;
+  const pauses = task.isQuiet || task.isTriedOnce ? [] : waits.pausesMs;
   for (let tries = 0; ; tries += 1) {
     const pauseMs = pauses[tries];
     try {

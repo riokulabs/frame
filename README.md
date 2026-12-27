@@ -1,25 +1,34 @@
 # Rioku Frame
 
-An early-stage TypeScript framework. Parts of the core are written and tested, and some packages are still empty.
+A TypeScript framework for the server side of business apps: many customers, records in a database, roles, and work that goes on in the background. You write routes, services and jobs. Transactions, rights, history and retries are already there, on PostgreSQL or MariaDB.
 
-- **An app** starts on your own computer, keeps its records in PostgreSQL or MariaDB, and answers over HTTP.
-- **People** sign up and in with a password. Whoever runs the app makes them members, and roles say what they may do.
-- **Later changes:** a new field gets its place in the database, and the records from before stay.
-- **A command line** locks an app, checks it, plans and runs its migrations, and starts it. It works only inside a clone.
-- **Not yet:** nobody can sign in outside of development, and an app has no pages.
+This route marks an invoice as paid, once, and only for somebody with the right to it:
 
-**Begin here:** [start the help desk](./tests/support/first-start/README.md), sign up, and open a ticket.
+```ts
+import { id, refuse, route } from "@unpublished/sdk";
 
-More, step by step:
+export const settle = route("POST /invoices/:invoice/settle", {
+  params: { invoice: id("invoice") },
+  action: "invoice.settle",
+  writes: ["invoice"],
+  async handle({ params, data }) {
+    const { status } = await data.invoice.get(params.invoice, { lock: true });
+    if (status === "paid") {
+      refuse("This invoice is paid already.");
+    }
+    await data.invoice.update(params.invoice, { status: "paid" });
+  },
+});
+```
 
-- [Your first own route](./docs/guides/your-first-route.md)
-- [An example product, for sending invoices](./examples/invoicing/README.md)
-- [A first app with plugins](./docs/guides/first-app.md)
-- [Describe your data](./docs/guides/describe-your-data.md)
-- [Say who may do what](./docs/guides/who-may-do-what.md)
-- [Write and run an action](./docs/guides/write-an-action.md)
-- [Call your app over REST](./docs/guides/call-your-app-over-rest.md), with the help desk
-- [Write a plugin and say what it may do](./docs/guides/plugin-rights.md)
+**Begin here:**
+
+- [Introduction](./site/introduction.md): what it is for, and the same small app in NestJS and here
+- [Getting started](./site/getting-started.md): from nothing to an app with data, a route and a test
+- [What is not there yet](./site/not-there-yet.md): read it before you plan something with it
+- [All pages](./site/sidebar.md)
+
+**It is early.** Nothing is published on npm, so an app runs only inside a clone of this repository. Nobody can sign in outside of development yet, and names can still change.
 
 There is no license yet, so you may read this code but not use it. Issues are welcome. Code from outside cannot be
 accepted until there is a license.
@@ -43,10 +52,13 @@ You need git and Node.js 26.15.1 or a later 26.x. `.node-version` names the exac
 
 ## Layout
 
-- `packages/core/`: the fifteen packages of the core. They share one version and are not published.
-- `packages/public/`, `packages/capabilities/`, `packages/plugins/`: what others install, the services that a plugin can
-  provide, and our own plugins. So far there are `sdk`, what apps and plugins are written with, `testing`, and two
-  plugins: `edge-rest` answers over REST, and `auth-better` makes and checks passwords.
+- `site/`: the documentation for whoever builds an app.
+- `docs/`: the plan, the decisions and the designs behind the framework.
+- `examples/`: whole apps to read and run.
+- `packages/core/`: the sixteen packages of the core. They share one version and are not published.
+- `packages/public/`: what others install. `sdk` is what apps and plugins are written with, `testing` is for their tests,
+  and `app` runs an app inside a program of yours.
+- `packages/plugins/`: our own plugins. `edge-rest` answers over REST, and `auth-better` makes and checks passwords.
 - `scripts/check/`: the checks behind `node --run check`.
 - `tests/`: tests that look at all packages together.
 - `identity.json`: the product name, the npm scope and the command. The check fails when a file shows another one.
