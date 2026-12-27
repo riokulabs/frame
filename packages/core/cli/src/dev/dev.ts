@@ -1,11 +1,12 @@
 // Runs an app, and runs it again after each saved file. Until the new one is ready, the old one answers (RFC 55).
 import { randomBytes } from "node:crypto";
 import inspector from "node:inspector";
-import { safeText } from "@unpublished/contracts";
+import { safeText, type WindowEvent } from "@unpublished/contracts";
 import { inWords } from "@unpublished/kernel";
 import { asProblem, type CliAnswer, type CliProblem, failed } from "../answer.ts";
 import { modeIn } from "../mode.ts";
 import { program } from "../program.ts";
+import { nameOfTarget } from "../target.ts";
 import { inWordsOf, type Said, Terminal } from "../window/window.ts";
 import { aloneIn } from "./alone.ts";
 import { AppProcess, type StopTimes } from "./app-process.ts";
@@ -36,7 +37,7 @@ const clockTime = () => new Date().toTimeString().slice(0, 8);
 const mostShown = 5;
 
 /** Ends when somebody stops it, or when the app is not in development any more. */
-export async function follow(folder: string): Promise<CliAnswer<never>> {
+export async function follow(folder: string, isPersonThere: boolean): Promise<CliAnswer<never>> {
   const read = await modeIn(folder);
   if (read.ok && !read.isDevelopment) {
     return failed([production]);
@@ -46,7 +47,7 @@ export async function follow(folder: string): Promise<CliAnswer<never>> {
     return failed([busy]);
   }
   inspector.close(); // The debugger is for the app, which gets the same port.
-  const follower = new Follower(folder);
+  const follower = new Follower(folder, isPersonThere);
   const onSignal = () => follower.stop();
   const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
   for (const signal of signals) {
@@ -58,6 +59,7 @@ export async function follow(folder: string): Promise<CliAnswer<never>> {
 
 class Follower {
   readonly #folder: string;
+  readonly #isPersonThere: boolean;
   readonly #terminal = new Terminal();
   readonly #link = { link: newSecret(), cookie: newSecret() };
   readonly #pace = new Pace();
@@ -67,12 +69,16 @@ class Follower {
   readonly #all = new Set<AppProcess>();
   /** The one that answers. */
   #running: AppProcess | undefined;
-  #shownLink: string | undefined;
+  /** What was said last of each thing that has started. */
+  readonly #shown = new Map<string, string>();
   #hasRun = false;
+  /** The name of the database, if somebody is there to read it. */
+  #target: string | undefined;
   exitCode = 0;
 
-  constructor(folder: string) {
+  constructor(folder: string, isPersonThere: boolean) {
     this.#folder = folder;
+    this.#isPersonThere = isPersonThere;
     this.#watch = new Watch(new AppFiles(folder, process.env["APP_SETTINGS_FILE"]), this.#pace);
   }
 
@@ -119,6 +125,7 @@ class Follower {
     if (!read.isDevelopment) {
       return false;
     }
+    this.#target = await nameOfTarget(this.#folder, this.#isPersonThere);
     await this.#startNext(read.app, change, turn);
     return true;
   }
@@ -180,11 +187,8 @@ class Follower {
       isBesideAnother: this.#running !== undefined,
       onWait: () => this.#tellWhoAnswers(),
       say: (event): Said | undefined => {
-        const { link: shown } = event.values ?? {};
-        if (event.event === "window.link") {
-          const isNew = shown !== this.#shownLink; // With another port, it is another one.
-          this.#shownLink = String(shown);
-          return isNew ? inWordsOf(event, app) : undefined;
+        if (/^(?:start\.|window\.link$|security\.)/u.test(event.event)) {
+          return this.#isNew(event) ? inWordsOf(event, app, this.#target) : undefined;
         }
         if (event.event !== "app.running" || change === undefined || !this.#hasRun) {
           return inWordsOf(event, app);
@@ -196,6 +200,14 @@ class Follower {
     this.#all.add(next);
     next.ended.then(() => this.#all.delete(next));
     return next;
+  }
+
+  /** Whether it differs from the last start, such as the link with another port, or a plugin with another version. */
+  #isNew({ event, plugin, values }: WindowEvent): boolean {
+    const [name, now] = [`${event} ${plugin ?? values?.["hook"] ?? ""}`, JSON.stringify([values, this.#target])];
+    const isNew = this.#shown.get(name) !== now;
+    this.#shown.set(name, now);
+    return isNew;
   }
 
   #tellOf({ files, since }: Change): void {

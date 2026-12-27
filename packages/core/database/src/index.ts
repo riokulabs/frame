@@ -23,6 +23,7 @@ export {
   type Refused,
   refusedOfNow,
   refuseNow,
+  serverVersionOf,
   standIn,
   strangers,
   withPlace,

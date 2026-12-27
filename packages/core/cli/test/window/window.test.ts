@@ -60,6 +60,7 @@ async function started(
   return { code, stdout: plain(stdout), stderr: plain(stderr), processes: readFileSync(seen, "utf8").length };
 }
 const linkShown =
+  "helpdesk, without a version, framework 0.0.0, in development\nPlugin: survey, without a version\nSigning up is off: core.signUp\n" +
   "This app runs in development. It answers only this computer, and only through this link:\n  http://localhost:<port>/.try/<secret>\n";
 const isRunning = "helpdesk is running at http://localhost:<port>, after <time> seconds\n";
 
@@ -72,7 +73,7 @@ suite("the window of an app in development", { concurrency: 4 }, () => {
     assert.deepEqual(await started(folder), {
       ...{ code: 0, processes: 2 },
       stdout: `starting\n${isRunning.replace("helpdesk", '"help\\ndesk"')}no \u001b[1mend`,
-      stderr: `careful\n${linkShown}\ufffd\u0000A`,
+      stderr: `careful\n${linkShown.replace("helpdesk", '"help\\ndesk"')}\ufffd\u0000A`,
     });
   });
 

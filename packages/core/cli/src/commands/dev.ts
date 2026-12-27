@@ -12,6 +12,6 @@ export const dev: Command<never> = {
   ],
   options: {},
   goesOn: true,
-  run: ({ folder }) => follow(folder),
+  run: ({ folder, isPersonThere }) => follow(folder, isPersonThere),
   inWords: () => [],
 };

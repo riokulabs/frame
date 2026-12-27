@@ -199,7 +199,7 @@ export class AppLife {
   }
 
   async #serve(prepared: PreparedApp, reporter: Reporter): Promise<ListenProblem | undefined> {
-    await reporter.openLog();
+    await reporter.openLog(this.#database?.database);
     const { whoAsks, follows } = this.#options;
     this.#server = serve(prepared, this.#database, reporter, {
       jobs: reporter,
