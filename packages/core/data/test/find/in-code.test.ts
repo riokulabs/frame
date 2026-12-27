@@ -42,7 +42,7 @@ test("`each` asks for fewer records only where that helps, and not for a conditi
   const endless: { not?: unknown } = {};
   endless.not = endless;
   assert.equal(await mayHelp({ where: endless }), false);
-  const theirs = { customer: { include: { "ticket.customer": { limit: 200 } } } };
+  const theirs = { customer: { include: { "task.customer": { limit: 200 } } } };
   assert.equal(await mayHelp({ limit: 200, include: theirs }), true);
   assert.equal(await mayHelp({ limit: 200, include: theirs, where: endless }), false);
 });
