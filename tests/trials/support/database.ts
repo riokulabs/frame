@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
-import type { Container, Ended, TrialContainers } from "./containers.ts";
+import type { Container, ContainerWanted, Ended, TrialContainers } from "./containers.ts";
 import { podman } from "./containers.ts";
 import type { StoredState } from "./lists.ts";
 
@@ -185,20 +185,31 @@ export class TrialDatabase {
   }
 }
 
-/** With 2 processors, and its files on the disk, as a small company would have it. `app` is the folder of the app. */
-export async function startDatabase(containers: TrialContainers, engine: Engine, app: string) {
+/** As a small company would have it. */
+const small = { processors: 2, memory: "1536m" };
+
+/** Its files are on the disk. `app` is the folder of the app. */
+export async function startDatabase(
+  containers: TrialContainers,
+  engine: Engine,
+  app: string,
+  size: Pick<ContainerWanted, "processors" | "boundTo" | "memory"> = small,
+) {
   const { image, accounts, password, command } = kinds[engine];
   const passwords = { app: newPassword(), migrations: newPassword() };
   const container = containers.start({
-    ...{ name: "database", image, command, processors: 2, memory: "1536m" },
+    ...{ name: "database", image, command },
+    ...size,
     environment: {
       [password]: newPassword(),
       DATABASE_NAME: name,
       DATABASE_APP_PASSWORD: passwords.app,
       DATABASE_MIGRATION_PASSWORD: passwords.migrations,
+      // Some examples have an account for their tests too.
+      ...{ DATABASE_TESTS_NAME: "tests", DATABASE_TESTS_PASSWORD: newPassword() },
     },
     volumes: [`${join(app, accounts)}:/docker-entrypoint-initdb.d/accounts.sh:ro`],
   });
   const database = new TrialDatabase(engine, container, passwords);
-  return { database, version: await database.untilReady() };
+  return { database, container, version: await database.untilReady() };
 }
