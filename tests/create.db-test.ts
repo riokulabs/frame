@@ -36,7 +36,7 @@ test("RFC 26 rule 44: the printed commands alone lead to a running app and a fir
   }
   const { id } = JSON.parse(outputs.at(-3) ?? "");
   assert.match(id, /^[0-9a-f-]{36}$/u, outputs.join("\n"));
-  assert.match(outputs.at(-2) ?? "", /Now they also have: "owner"/u);
+  assert.match(outputs.at(-2) ?? "", /Now they also have: "core.owner"/u);
   assert.match(await newcomer.does(commands.at(-2) ?? ""), /Nothing has changed/u);
 
   // The next one who signs up may work with tickets too, and is no owner.

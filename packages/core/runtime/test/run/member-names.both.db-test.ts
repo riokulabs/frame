@@ -22,7 +22,7 @@ async function desk(t: TestContext, other: object = {}) {
   const { database, workspace, send } = app;
   const [anaId, tomId] = [
     await joined(database, workspace, ana, "agent", "Ana Silva"),
-    await joined(database, workspace, tom, "owner", "Tom Berg"),
+    await joined(database, workspace, tom, "core.owner", "Tom Berg"),
   ];
   const rename = async (as: string, id: string, body: object, version = 1, more = "") => {
     const headers = { "If-Match": `"${version}"` };

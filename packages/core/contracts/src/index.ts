@@ -212,6 +212,7 @@ export { type AskedChanges, Changes } from "./live/live.ts";
 export type { LockCode, LockDifference, LockFile, LockOutcome, LockProblem } from "./lock.ts";
 export type { FieldRef, Form, Forms, Ref, SystemField } from "./model.ts";
 export { type Defined, watchDefinitions } from "./noted.ts";
+export { fixForCodeAsOwner, fixForOwner, ownerRole } from "./owner-role.ts";
 export { definePlugin, type ManifestHook, type ManifestRead, type PluginCode, type PluginManifest } from "./plugin.ts";
 export { PluginError } from "./plugin-error.ts";
 export { type Contribution, type PluginKind, pluginKinds } from "./plugin-kinds.ts";

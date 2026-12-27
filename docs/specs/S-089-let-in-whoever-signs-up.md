@@ -44,7 +44,7 @@ Acceptance criteria:
 
 - Given no role is named, when somebody signs up, then they are no member, and each request gets the answer for a workspace that they may
   not see (S-024), except for what is open to everybody (S-091.1)
-- Given I name `owner`, or a role that the app does not have, when the app starts, then it fails with `settings.invalid_value`, which
+- Given I name `core.owner`, or a role that the app does not have, when the app starts, then it fails with `settings.invalid_value`, which
   names the setting. A plugin or a member can neither set nor change it
 - Given I name a role and signing up is turned off (S-033.4), when a stranger tries, then it still fails with `access.denied`: the role
   opens no door by itself

@@ -23,7 +23,7 @@ async function desk(t: TestContext) {
   const directory = await openDirectory({ ...setup, name });
   const [{ id: workspace } = assert.fail()] = await directory.list().finally(directory.close);
   const known = ["agent"];
-  await addMember(database, workspace, { user, roles: ["owner", "agent"], known });
+  await addMember(database, workspace, { user, roles: ["core.owner", "agent"], known });
   const tom = await addMember(database, workspace, { roles: ["agent"], known });
 
   type Browser = typeof ana;
@@ -61,7 +61,7 @@ async function desk(t: TestContext) {
 
 test("(S) RFC 66 rules 1 to 4: for 10 minutes after signing in, somebody gives roles and makes tokens, and no program ever does", async (t) => {
   const { ana, tom, another, send, signedInBefore, saved } = await desk(t);
-  const role = { member: tom, role: "owner" };
+  const role = { member: tom, role: "core.owner" };
   // She has only chosen her password, which is a sign-in too.
   const { heard, json: token } = await send(ana, "/token/create", { name: "shop", scope: "everything" });
   assert.deepEqual(heard, [201, undefined]);

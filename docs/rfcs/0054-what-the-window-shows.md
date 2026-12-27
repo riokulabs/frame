@@ -112,12 +112,12 @@ His assistant starts it with `start --json`. In place of the line about the data
 21. `start.next` comes only if no workspace has an active member, and the app has a database. If the question for it fails, there is none.
 22. The first line that fits counts. `command` begins with the name of the program:
 
-    | When                                           | `do`             | `command`                                     | `needs`     | Words                                                             |
-    | ---------------------------------------------- | ---------------- | --------------------------------------------- | ----------- | ----------------------------------------------------------------- |
-    | `core.workspaces` is `many`, and there is none | `make_workspace` | Absent, until there is a command for it       | Empty       | Make the first workspace                                          |
-    | Somebody has an account                        | `add_member`     | `["fw", "member", "add", "--roles", "owner"]` | `--address` | Make yourself a member, with the address with which you signed up |
-    | `core.signUp` is `true`                        | `sign_up`        | Absent                                        | Empty       | Open the link, and sign up                                        |
-    | Otherwise                                      | `add_member`     | `["fw", "member", "add", "--roles", "owner"]` | Empty       | Make the first member                                             |
+    | When                                           | `do`             | `command`                                          | `needs`     | Words                                                             |
+    | ---------------------------------------------- | ---------------- | -------------------------------------------------- | ----------- | ----------------------------------------------------------------- |
+    | `core.workspaces` is `many`, and there is none | `make_workspace` | Absent, until there is a command for it            | Empty       | Make the first workspace                                          |
+    | Somebody has an account                        | `add_member`     | `["fw", "member", "add", "--roles", "core.owner"]` | `--address` | Make yourself a member, with the address with which you signed up |
+    | `core.signUp` is `true`                        | `sign_up`        | Absent                                             | Empty       | Open the link, and sign up                                        |
+    | Otherwise                                      | `add_member`     | `["fw", "member", "add", "--roles", "core.owner"]` | Empty       | Make the first member                                             |
 
 23. `needs` names each option whose value only the person knows. With `many`, `add_member` also needs `--workspace`. The address of an account is in no event.
 24. `database.waiting` comes at each change of the reason (RFC 20 rule 40), and again whenever 60 seconds have passed since the last one.

@@ -6,7 +6,7 @@ import { runBeside } from "./support/program.ts";
 const files = {
   "routes/a.ts": `import { around, route } from "@unpublished/sdk";
 export const second = around("*", (_, next) => next());
-export const first = around("/internal/*", { roles: ["owner"] });
+export const first = around("/internal/*", { roles: ["core.owner"] });
 export const list = route("GET /:area/list", { handle: () => "" });
 export const hello = route("GET /hello", { from: "anyone", runsAs: "reporter", handle: () => "" });
 export const plain = route("GET /plain", { from: "anyone", handle: () => "" });`,
