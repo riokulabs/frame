@@ -12,7 +12,7 @@ export const page = route("GET /projects/:project/page", {
       <body data-project="${project.id}">
         <h1>${project.name}</h1>
         <ul></ul>
-        <script type="module" src="/pages/project.js"></script>
+        <script src="/pages/project.js"></script>
       </body>`;
     // Only the scripts of this app may run, and they may ask only this app.
     const rules = ["default-src 'none'", "script-src 'self'", "connect-src 'self'"];
