@@ -16,5 +16,5 @@ test("a stop is not lost while the other processes still load their code", { tim
   app.child.kill("SIGTERM");
   assert.deepEqual(await app.ended, [0, null], app.text);
   assert.deepEqual(processes.filter(isThere), []);
-  assert.doesNotMatch(app.text, /with 4 processes/u);
+  assert.doesNotMatch(app.text, /"event":"processes\.running"/u);
 });

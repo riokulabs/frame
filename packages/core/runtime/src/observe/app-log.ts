@@ -2,6 +2,7 @@
 // code and its model. Everything else could be what a customer typed, so it is left out and counted.
 import { isProxy } from "node:util/types";
 import { type Log, type ShownError, textOfShown } from "@unpublished/contracts";
+import { forWindow } from "./for-window.ts";
 
 export interface AppEntry {
   readonly level: "info" | "warn" | "error";
@@ -13,6 +14,11 @@ export interface AppEntry {
   readonly shown?: readonly string[];
   readonly leftOut?: number;
   readonly error?: ShownError;
+}
+/** In development, for whoever sits before the window: what the entry had to leave out. It never gets into an entry. */
+export interface OnlyForWindow {
+  readonly text?: string;
+  readonly values: readonly { readonly name: string; readonly value: string }[];
 }
 export interface KnownToApp {
   /** Every text and every word in its code. */
@@ -29,7 +35,8 @@ export interface KnownToApp {
 }
 export interface AppLogOptions {
   readonly known: KnownToApp;
-  readonly write: (entry: AppEntry) => void;
+  readonly write: (entry: AppEntry, leftOut?: OnlyForWindow) => void;
+  readonly isDevelopment: boolean;
   /** For a plugin. What it wants to show counts for nothing, because nobody who runs the app has read its code. */
   readonly mayShow: boolean;
 }
@@ -44,10 +51,11 @@ const tooLarge = 1e13;
 /** Without half a character at its end. */
 const cut = (text: string) => text.slice(0, longestText).replace(/[\uD800-\uDBFF]$/u, "");
 
-export function makeAppLog({ known, write, mayShow }: AppLogOptions): Log {
+export function makeAppLog({ known, write, mayShow, isDevelopment }: AppLogOptions): Log {
   const writeAt = (level: AppEntry["level"]) => (text: unknown, values?: unknown) => {
     try {
-      write({ level, ...textIn(known, text), ...valuesIn(known, values, mayShow) });
+      const entry = { level, ...textIn(known, text), ...valuesIn(known, values, mayShow) };
+      write(entry, isDevelopment ? leftOutOf(known, entry, text, values) : undefined);
     } catch {
       // Whatever the code gives, a line of the log is no reason to fail.
     }
@@ -122,4 +130,23 @@ function plainValue({ words, holdsSecret }: KnownToApp, value: unknown): Plain |
     default:
       return value === null ? null : undefined;
   }
+}
+
+function leftOutOf({ holdsSecret }: KnownToApp, entry: AppEntry, text: unknown, given: unknown): OnlyForWindow {
+  const shownIn = (value: unknown) => forWindow(value, holdsSecret);
+  const isObject = typeof given === "object" && given !== null && !isProxy(given);
+  const all = isObject ? Object.entries(Object.getOwnPropertyDescriptors(given)) : [];
+  const missing = all.filter(
+    ([name, { value }]) =>
+      value !== undefined &&
+      !Object.hasOwn(entry.values ?? {}, name) &&
+      !(name === "error" && entry.error !== undefined),
+  );
+  return {
+    ...(entry.text === undefined && { text: shownIn(text) }),
+    values: missing.slice(0, mostValues).map(([name, { value }]) => ({
+      name: holdsSecret(name) ? "[not shown]" : cut(name),
+      value: shownIn(value),
+    })),
+  };
 }

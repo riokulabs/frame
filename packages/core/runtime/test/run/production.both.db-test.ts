@@ -86,7 +86,7 @@ test("four processes share the connections that were set, and each has one more 
   const script = `process.execArgv.length = 0; process.argv.splice(1, 0, ${JSON.stringify(program)}); await import(process.argv[1]);`;
   const more = { APP__CORE__PROCESSES: "4", APP__CORE__DATABASE_CONNECTIONS: "42", APP__CORE__JOB_PLACES: "6" };
   const { said } = run(t, app, await freePort(), { ...inProduction, ...variables, ...more }, script);
-  await said("helpdesk is running, with 4 processes\n");
+  await said('"event":"processes.running"');
   const rows = await sendRaw("SELECT name, connections FROM sys_process ORDER BY name");
   const name = hostname();
   assert.deepEqual(
@@ -146,6 +146,7 @@ test("(S) S-057.4 in production, each line that the app logs has its text, and t
       ["job runs", ...whose],
     ],
   );
+  assert.match(entries.at(-1).run, /^[0-9a-f]{32}$/u); // A second try of the job would have another one.
   const { values, shown, leftOut } = entries[1];
   assert.deepEqual([values, shown, leftOut], [{ to: "zebrafish" }, ["to"], 1]);
 });

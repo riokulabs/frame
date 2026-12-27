@@ -53,7 +53,7 @@ export async function started(t: TestContext, count = 4) {
   const app = await begun(t, count);
   await so(app, "it runs", () => {
     assert.equal(app.child.exitCode, null, app.text);
-    return app.text.includes(`helpdesk is running, with ${count} processes\n`);
+    return app.text.includes('"event":"processes.running"');
   });
   const processes = [...app.text.matchAll(/^app=(\d+)\.$/gmu)].map(([, id]) => Number(id));
   assert.equal(processes.length, count);

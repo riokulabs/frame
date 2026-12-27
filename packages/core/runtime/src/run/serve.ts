@@ -8,8 +8,8 @@ import { type HttpServer, makeServer, type ServerOptions, type ServerSettings } 
 import type { Worker, WorkerOptions } from "@unpublished/jobs";
 import { routeKind } from "@unpublished/routes";
 import { makeLiveUpdates } from "../live/live.ts";
-import { type AppEntry, errorShower, namesInModel, type ShownError } from "../observe/observe.ts";
-import { type OpenOptions, type RunningServices, servicesOf } from "../open/open.ts";
+import { errorShower, namesInModel, type ShownError } from "../observe/observe.ts";
+import { type OpenOptions, type RunningServices, type ServicesOptions, servicesOf } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { signingInOf } from "./accounts.ts";
 import { addToAnswers } from "./added-answers.ts";
@@ -196,8 +196,8 @@ export function serve(
     }
   };
   const failed = (singleton: string, error: ShownError) => failure({ singleton }, error);
-  const logged = (entry: AppEntry, plugin?: string) =>
-    reporter.appLogged(entry, { ...momentForLog(), ...(plugin !== undefined && { plugin }) });
+  const logged: ServicesOptions["logged"] = (entry, { leftOut, ...whose }) =>
+    reporter.appLogged(entry, { ...momentForLog(), ...whose }, leftOut);
   const services = given ?? servicesOf(prepared, { outsideRequests, failed, logged });
   const { ways, runner, reading } = edgesOf(
     prepared,

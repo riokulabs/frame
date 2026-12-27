@@ -136,7 +136,7 @@ Rules 26 to 30 hold for an app that never ran, also while it stops after a faile
 ### The program
 
 31. `runApp` loads the app, starts it, and prints one line on standard output when it is running: the name of the app and "is running". The name
-    is shown in the form of RFC 9 rule 45.
+    is shown in the form of RFC 9 rule 45. In production, the entry `app.running` takes the place of this line (RFC 30 rule 24).
 32. SIGTERM and SIGINT ask for a stop. With several processes, only the first one listens to them ([RFC 73](./0073-several-processes.md) rule 15).
 33. A signal before the first `start` ends the process at once, with exit code 0: there is nothing to stop. The guard of
     RFC 9 rule 34 does not take that for the doing of a plugin that is being loaded. An error that nobody caught does so with `app.uncaught_error`, unless a plugin is being loaded

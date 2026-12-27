@@ -65,11 +65,6 @@ export class Lines {
     );
   }
 
-  /** A whole line of the first process itself. */
-  say(line: string): void {
-    this.#write(Buffer.from(line));
-  }
-
   /** Waits until everything has arrived, but 1 second at most. */
   async end(): Promise<void> {
     const all = Promise.all(this.#ended).then(

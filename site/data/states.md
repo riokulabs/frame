@@ -78,6 +78,8 @@ export const accept = route("POST /offers/:offer/accept-by-phone", {
 
 The step stands in `calls`, and not in `writes`. Whoever calls the route needs both rights.
 
+**With the right to the step, they can also take it over REST, and pass by your route.** If your route does more than the step, such as sending a letter, that must not happen. Then give the route `runsAs` with a role that no person has, and only that role gets the right to the step. The [invoicing example](../examples/invoicing.md) sends its invoices in this way.
+
 A step can take values for the fields in its `require`:
 
 ```ts

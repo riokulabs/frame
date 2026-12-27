@@ -18,8 +18,8 @@ One process uses one processor. With one setting, `start` runs several of them b
 APP__CORE__PROCESSES=4 npx fw-dev start
 ```
 
-```text
-helpdesk is running, with 4 processes
+```json
+{"time":"2026-12-27T14:02:11.482Z","level":"info","event":"processes.running","release":"1.0.0","values":{"count":4}}
 ```
 
 In NestJS, one writes the part with `node:cluster` by hand, or installs PM2. Then each process has limits, timers and connections of its own, and nobody divides anything.
@@ -34,7 +34,7 @@ In NestJS, one writes the part with `node:cluster` by hand, or installs PM2. The
 4. At first there is one. The others start when it runs, which it tells the first process, so a mistake in the app is said once. If it ends before it ever ran, all of it ends, with its exit code, and with 1 if a signal ended it.
 5. Each has a row of its own in `sys_process`. If there are several, `name` ends with a slash and a number from 1 on, such as `web-1/2`. A long name is cut before the slash, never after it. One that takes the place of another gets its number.
 
-   If one start runs several, only the first process writes that the app is running, once all of them are, and only number 1 says the warnings of the start.
+   If one start runs several, the entry `processes.running` of the first process says once that all of them run, and only number 1 says the warnings of the start.
 
 ### What a setting counts for
 

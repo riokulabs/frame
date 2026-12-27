@@ -1,6 +1,6 @@
 // The process that starts the others, passes on what they write and each stop, and ends when all of them have ended.
 import cluster, { type Worker } from "node:cluster";
-import { safeText } from "@unpublished/contracts";
+import type { Log } from "../observe/observe.ts";
 import { Lines } from "./lines.ts";
 import { isState, type ProcessState, type StopSignal, variableFor } from "./other-process.ts";
 
@@ -8,11 +8,11 @@ import { isState, type ProcessState, type StopSignal, variableFor } from "./othe
 const longestStop = 45_000;
 
 interface Start {
-  readonly app: string;
   /** Those of each process, so there are as many processes. */
   readonly variables: readonly Readonly<Record<string, string>>[];
   /** Of Node.js. */
   readonly options: readonly string[];
+  readonly log: Log;
 }
 
 /** Gives the exit code, once all of them have ended. */
@@ -86,7 +86,7 @@ class FirstProcess {
 
   #runs(worker: Worker): void {
     this.#running.add(worker);
-    const { app, variables } = this.#start;
+    const { log, variables } = this.#start;
     if (!this.#hasRun && !this.#isStopping) {
       for (let number = 2; number <= variables.length; number += 1) {
         this.#begin(number);
@@ -94,7 +94,7 @@ class FirstProcess {
     }
     this.#hasRun = true;
     if (this.#running.size === variables.length) {
-      this.#output.say(`${safeText(app)} is running, with ${variables.length} processes\n`);
+      log.add("processes.running", { values: { count: variables.length } });
     }
   }
 

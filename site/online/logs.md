@@ -98,6 +98,14 @@ Everything else is left out, and `leftOut` in the line says how many values that
 
 A line is written at once, also if the change is not saved in the end. What `console.log` prints goes to the same output, without a number, and hides nothing.
 
+**In development, the window of `dev` shows what is left out,** each value with "not in production" behind it. So you see at once when a value needs `shown`, or a text has to be written out. A secret is not shown there either.
+
+In a [test](../working/tests.md), `app.logged` has all lines that your code wrote, as production has them:
+
+```ts
+assert.deepEqual(app.logged, [{ level: "info", text: "payment begins", values: { invoice: id, status: "sent" } }]);
+```
+
 ## Coming from NestJS
 
 | NestJS                                         | Here                                                  |

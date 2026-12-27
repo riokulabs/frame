@@ -6,8 +6,10 @@ One process of Node.js uses one processor. On a server with several, let one `st
 APP__CORE__PROCESSES=4 npx fw-dev start
 ```
 
-```text
-helpdesk is running, with 4 processes
+When all of them run, the log says so once:
+
+```json
+{"time":"2026-12-27T14:02:11.482Z","level":"info","event":"processes.running","release":"1.0.0","values":{"count":4}}
 ```
 
 They answer at the same port, and nothing in your code changes. In development there is always one.

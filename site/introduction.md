@@ -30,13 +30,79 @@ Here they are part of the framework, so there is nothing to forget:
 | CRUD over REST                           | A file that describes the data            | Addresses to list, read, create, change, delete and restore      |
 | Checked input                            | `body: { due: date({ required: true }) }` | A 422 that names each wrong field, and types in your editor      |
 
-## The same app in NestJS and here
+## The same app here and in NestJS
 
 One route: an accountant marks an invoice as paid. It has to be an invoice of their own company, and only one that is still open.
 
+### Rioku Frame
+
+The data:
+
+```json title="schema/invoice.json"
+{
+  "format": 1,
+  "id": "col_invoice",
+  "name": "invoice",
+  "plural": "invoices",
+  "scope": "workspace",
+  "fields": [
+    {
+      "id": "fld_invoice_customer",
+      "name": "customer",
+      "type": "string",
+      "max": 120,
+      "required": true,
+      "personal": true
+    },
+    { "id": "fld_invoice_total", "name": "total", "type": "money", "required": true, "personal": false },
+    {
+      "id": "fld_invoice_status",
+      "name": "status",
+      "type": "enum",
+      "options": ["open", "paid"],
+      "default": "open",
+      "personal": false
+    }
+  ]
+}
+```
+
+The `id` of a field never changes. So you can rename the field later, and the framework knows that its data stays. `personal` says whether it is about a person: such a value never stands in an address or a log.
+
+The role:
+
+```ts title="access/accountant.ts"
+import { allow, defineRole } from "@unpublished/sdk";
+
+export const accountant = defineRole("accountant", {
+  grants: [allow("invoice.read"), allow("invoice.settle")],
+});
+```
+
+The right to settle is enough: `invoice.update` is not in the list, so the accountant can change an invoice only in this way.
+
+The route:
+
+```ts title="routes/settle.ts"
+import { id, refuse, route } from "@unpublished/sdk";
+
+export const settle = route("POST /invoices/:invoice/settle", {
+  params: { invoice: id("invoice") },
+  action: "invoice.settle",
+  writes: ["invoice"],
+  async handle({ params, data }) {
+    const { status } = await data.invoice.get(params.invoice, { lock: true });
+    if (status === "paid") {
+      refuse("This invoice is paid already.");
+    }
+    await data.invoice.update(params.invoice, { status: "paid" });
+  },
+});
+```
+
 ### NestJS
 
-With TypeORM. The sign-in is left out: `JwtAuthGuard` is a guard of your own that puts the user on the request.
+The same with TypeORM: an entity in place of the schema, a guard in place of the role, and a controller, a service and a module in place of the route. The sign-in is left out: `JwtAuthGuard` is a guard of your own that puts the user on the request.
 
 ```ts title="nestjs/src/invoices/invoice.entity.ts"
 import { Column, Entity, PrimaryGeneratedColumn } from "typeorm";
@@ -141,71 +207,7 @@ import { InvoicesService } from "./invoices.service.js";
 export class InvoicesModule {}
 ```
 
-### Rioku Frame
-
-The data, in place of the entity:
-
-```json title="schema/invoice.json"
-{
-  "format": 1,
-  "id": "col_invoice",
-  "name": "invoice",
-  "plural": "invoices",
-  "scope": "workspace",
-  "fields": [
-    {
-      "id": "fld_invoice_customer",
-      "name": "customer",
-      "type": "string",
-      "max": 120,
-      "required": true,
-      "personal": true
-    },
-    { "id": "fld_invoice_total", "name": "total", "type": "money", "required": true, "personal": false },
-    {
-      "id": "fld_invoice_status",
-      "name": "status",
-      "type": "enum",
-      "options": ["open", "paid"],
-      "default": "open",
-      "personal": false
-    }
-  ]
-}
-```
-
-The role, in place of the guard:
-
-```ts title="access/accountant.ts"
-import { allow, defineRole } from "@unpublished/sdk";
-
-export const accountant = defineRole("accountant", {
-  grants: [allow("invoice.read"), allow("invoice.settle")],
-});
-```
-
-The right to settle is enough: `invoice.update` is not in the list, so the accountant can change an invoice only in this way.
-
-The route, in place of the controller, the service and the module:
-
-```ts title="routes/settle.ts"
-import { id, refuse, route } from "@unpublished/sdk";
-
-export const settle = route("POST /invoices/:invoice/settle", {
-  params: { invoice: id("invoice") },
-  action: "invoice.settle",
-  writes: ["invoice"],
-  async handle({ params, data }) {
-    const { status } = await data.invoice.get(params.invoice, { lock: true });
-    if (status === "paid") {
-      refuse("This invoice is paid already.");
-    }
-    await data.invoice.update(params.invoice, { status: "paid" });
-  },
-});
-```
-
-Both answer 204, 404 for an invoice of somebody else, and 409 for one that is paid. The second also writes down who settled it, and a client that sends the same request twice with an `Idempotency-Key` gets the first answer again.
+Both answer 204, 404 for an invoice of somebody else, and 409 for one that is paid. Ours also writes down who settled it, and a client that sends the same request twice with an `Idempotency-Key` gets the first answer again.
 
 ## How it differs from NestJS
 

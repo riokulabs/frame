@@ -63,7 +63,8 @@ export async function runApp(appFolder: string, options: RunOptions = {}): Promi
     return runFor(folder, undefined, options, other);
   }
   if ("run" in several) {
-    return process.exit(await several.run());
+    const { release } = await releaseOf(folder, "production");
+    return process.exit(await several.run(makeLog({ release, names: noNames })));
   }
   const none = { mode: "production", wasSeen: false } as const;
   await sayLast(none, { appFolder: folder, fixOf: options.fixOf, events: undefined, problems: [several.problem] });
@@ -85,7 +86,7 @@ interface LastWords {
 /** When nothing of the app is left. After this, it says nothing more. */
 async function sayLast(
   life: Pick<AppLife, "mode" | "wasSeen">,
-  { appFolder, fixOf, events, problems, warnings = [], process }: LastWords,
+  { appFolder, fixOf, events, problems, warnings = [], process: number }: LastWords,
 ): Promise<void> {
   const { release } = await releaseOf(appFolder, "development"); // Without one, it is "unknown".
   if (events !== undefined) {
@@ -102,8 +103,9 @@ async function sayLast(
     return;
   }
   await writeLast(reportInWords(problems, warnings, fixOf));
-  if (life.mode === "production") {
-    const log = makeLog({ release, names: noNames, process });
+  // Without its settings, the app does not know where it runs. Then it is production, unless the word says otherwise.
+  if ((life.mode ?? process.env["APP__CORE__ENVIRONMENT"]) !== "development") {
+    const log = makeLog({ release, names: noNames, process: number });
     addCodes(log, "run.problem", problems);
     addCodes(log, "run.warning", warnings);
     await endLog(log, life);
