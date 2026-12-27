@@ -56,7 +56,7 @@ export function tries(call: Ready, signal: AbortSignal): Tries {
   const { dueJobs, waits } = call;
   const { asker, cause } = request;
   const id = makeId();
-  const number = request.job?.request ?? randomBytes(16).toString("hex");
+  const number = request.job?.request ?? world.requestNumber?.() ?? randomBytes(16).toString("hex");
   const { job } = request;
   const from = job && { name: action.name, chain: chainOf(action.name, job.chain), job };
   const ids: string[] = [];

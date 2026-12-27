@@ -27,9 +27,10 @@ import type { ShownError } from "../observe/observe.ts";
 import { contextsOf } from "../open/open.ts";
 import type { AppJob, PreparedApp } from "../prepare/prepare.ts";
 import { runChangeOfJob } from "./change-of-job.ts";
+import { loggedCaller } from "./logged-caller.ts";
 import { namingWrites } from "./only-reads.ts";
 import type { ServedDatabase } from "./open.ts";
-import { inRequest, type NotAwaited, nameRequest } from "./request-context.ts";
+import { inRequest, type NotAwaited, nameCaller, nameRequest } from "./request-context.ts";
 import { type RequestRecords, readingAs, recordsOn } from "./routes.ts";
 import { scheduleWork } from "./schedules.ts";
 
@@ -140,6 +141,7 @@ function runJobWith(
     const role = roleOf(known);
     const own = records();
     const asker = role === undefined ? personIn(taken) : undefined;
+    nameCaller(workspaceId, asker === undefined ? "system" : loggedCaller(asker));
     const bearers = asker === undefined ? ofRole(role) : ofAsker(own.bearersOf, asker, taken.secret);
     // Before any code of the job runs. Without a connection, this is no try yet.
     await own.database.read(workspaceId, bearers);
@@ -166,8 +168,8 @@ function runJobWith(
         runner,
         { taken: { ...taken, input: saved }, running, asker: by, before, begins },
         (ctx, input) => {
-          const { data, use, run, emit, later, newId, settings, now, round, divide } = ctx;
-          const own = { data, use, run, emit, later, newId, settings, now, round, divide };
+          const { data, use, log, run, emit, later, newId, settings, now, round, divide } = ctx;
+          const own = { data, use, log, run, emit, later, newId, settings, now, round, divide };
           return known.run(Object.freeze({ ...about, ...givenWith(input), ...own }) as never);
         },
       ),
@@ -254,10 +256,11 @@ function readingJobs(app: PreparedApp, services: AppServices) {
       // Nobody waits for an answer here, so the code and the row get the code of the database.
       const reading = readingAs(reader, records, (work) => work);
       const own = owner === "app" ? services : services.of(owner);
-      const { data, use } = readingWith(reading, { collections, life, services: own });
+      const { data, use, log } = readingWith(reading, { collections, life, services: own });
       const all = {
         data: namingWrites(name, data),
         use,
+        log,
         ...roundingBy(name, rounds as Rounds),
         settings: contextOf(owner).settings,
         ...given,
