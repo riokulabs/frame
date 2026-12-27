@@ -1,6 +1,6 @@
 // Gives services to one piece of code: one run of a route, one try of an action, or one hook.
 import { roundingBy } from "../amounts/amounts.ts";
-import { type Log, noLog } from "../app-log.ts";
+import { type Log, type Measure, noLog, noMeasure } from "../app-log.ts";
 import { safeText, safeValue } from "../safe-text.ts";
 import type { ServiceDefinition, ServiceInput, UseService } from "./define-service.ts";
 import type { SingletonDefinition } from "./define-singleton.ts";
@@ -13,6 +13,7 @@ export interface AppServices {
   give(singleton: SingletonDefinition): object | undefined;
   /** Where the code that has these services writes. A plugin has one of its own. */
   readonly log: Log;
+  readonly measure: Measure;
   /**
    * What the code of this owner finds, `app` or the key of a plugin: its own alone. Those of a plugin are private to it, and
    * so are those of the app.
@@ -23,6 +24,7 @@ export const noServices: AppServices = {
   find: () => undefined,
   give: () => undefined,
   log: noLog,
+  measure: noMeasure,
   of: () => noServices,
 };
 
@@ -62,6 +64,7 @@ export function makeUse(services: AppServices, data: ServiceInput["data"], round
             data,
             use,
             log: services.log,
+            measure: services.measure,
             ...rounding(`The service ${safeText(found.name)}`, found.rounds ?? {}),
           }),
         ),

@@ -1,7 +1,7 @@
 // What the code of an app can get into its log, and what not.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Log, shown } from "@unpublished/contracts";
+import { type Log, noMeasure, shown } from "@unpublished/contracts";
 import { type AppEntry, makeAppLog } from "../../src/observe/observe.ts";
 import { addTexts } from "../../src/prepare/written-texts.ts";
 
@@ -139,4 +139,12 @@ test("a file with one long text and many quotes in it does not hold up the start
   addTexts(`JSON.parse("${'{\\"a\\":1}'.repeat(100_000)}"); log.info("paid")`, texts);
   assert.ok(performance.now() - began < 5_000);
   assert.ok(texts.has("paid"));
+});
+
+test("the methods that a client adds to its promise do not compile behind `measure`, because they are gone there", async () => {
+  const client = () => Object.assign(Promise.resolve("paid"), { json: () => "paid" });
+  const given = noMeasure("bank", client);
+  // @ts-expect-error The whole call belongs into the function.
+  void given.json;
+  assert.equal(await given, "paid");
 });

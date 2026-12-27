@@ -1,6 +1,6 @@
 // What `use` finds in one running app: its services, and what it has made once. Routes, actions and hooks get the same.
 import { type AppServices, type Fake, serviceKind, singletonKind, withFakes } from "@unpublished/contracts";
-import { type AppEntry, errorShower, makeAppLog, type OnlyForWindow } from "../observe/observe.ts";
+import { type AppEntry, errorShower, makeAppLog, makeMeasure, type OnlyForWindow } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { knownToApp, type LoggingApp } from "./known-to-app.ts";
 import { makeSingletons, type SingletonOptions, type Singletons } from "./singletons.ts";
@@ -21,6 +21,7 @@ export function servicesOf(
   const { app } = prepared;
   const show = errorShower(app);
   const known = knownToApp(prepared, show);
+  const measure = makeMeasure(known);
   const logOf = (owner: string) =>
     makeAppLog({
       ...{ known, mayShow: owner === "app", isDevelopment: app.mode.mode === "development" },
@@ -32,7 +33,7 @@ export function servicesOf(
     fakes.flatMap((fake) => ("service" in fake ? [fake] : [])),
   );
   const singletons = makeSingletons({
-    ...{ known: entries.of(singletonKind), secrets, outsideRequests, failed, show, logOf },
+    ...{ known: entries.of(singletonKind), secrets, outsideRequests, failed, show, logOf, measure },
     fakes: fakes.flatMap((fake) => ("singleton" in fake ? [fake] : [])),
     settingsOf: (key) => app.contextOf(app.plugins.find((plugin) => plugin.key === key)?.name ?? key).settings,
   });
@@ -40,12 +41,19 @@ export function servicesOf(
     ...services,
     ...singletons,
     log: logOf("app"),
+    measure,
     of(owner) {
       if (owner === "app") {
         return running;
       }
       const { find } = services.of(owner);
-      return { find, give: (singleton) => singletons.give(singleton, owner), log: logOf(owner), of: running.of };
+      return {
+        find,
+        give: (singleton) => singletons.give(singleton, owner),
+        log: logOf(owner),
+        measure,
+        of: running.of,
+      };
     },
   };
   return running;

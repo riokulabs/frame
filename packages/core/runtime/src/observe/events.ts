@@ -7,9 +7,9 @@ import { nightReasons } from "@unpublished/database";
 export type ValueType = "integer" | "number" | "boolean" | "id" | readonly string[];
 /**
  * Only the framework has these. `version` and `server_code` have a form that leaves no room for a sentence, and a `name` is
- * one that was fixed when the app started.
+ * one that was fixed when the app started. A `text_in_code` is written out in the code of the app.
  */
-type OwnType = ValueType | "version" | "server_code" | "name";
+type OwnType = ValueType | "version" | "server_code" | "name" | "text_in_code";
 
 export interface LogEvent {
   readonly level: "error" | "warn" | "info";
@@ -95,13 +95,13 @@ export const events = {
   /**
    * It took `core.slowMs` or longer until the beginning of its answer. `waited`, `database`, `measured` and `rest` are the parts of
    * `ms`. For so long as `busy` the process was computing, for this request or for others. `questions` is how often it asked
-   * `data`. `route` is what stands in the code, or `none`.
+   * `data`. `longest` is the name of the `measure` with the largest part of `measured`. `route` is what stands in the code, or `none`.
    */
   "request.slow": {
     level: "warn",
     values: {
       ...{ ms: "integer", route: "name", waited: "integer", database: "integer" },
-      ...{ questions: "integer", measured: "integer", rest: "integer", busy: "integer" },
+      ...{ questions: "integer", measured: "integer", rest: "integer", busy: "integer", longest: "text_in_code" },
     },
   },
   /** So many more were slow in the same second. */

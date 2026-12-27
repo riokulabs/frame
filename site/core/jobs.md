@@ -311,6 +311,7 @@ Only `run` is needed. The name in front is a collection, a dot and a word: `"inv
 | `data`                 | The records                                                                                               | Always. It changes them only with `writes`                |
 | `use`                  | Gives a service                                                                                           | Always                                                    |
 | `log`                  | Writes to the [log](../online/logs.md#your-own-lines), with the number of the request that caused the job | Always                                                    |
+| `measure`              | Runs a function, and changes nothing in a job                                                             | Always                                                    |
 | `later`                | Starts more jobs, once this one is done                                                                   | Always                                                    |
 | `job`                  | `id`, `try` from 1 on, `signal` and `giveUp`                                                              | Always                                                    |
 | `now`                  | When this try began, as an ISO text                                                                       | Always                                                    |

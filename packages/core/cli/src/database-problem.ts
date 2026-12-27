@@ -1,5 +1,5 @@
 // What a command says when the database cannot be used. Never an address, an account or a text of the server.
-import { DatabaseError } from "@unpublished/database";
+import { DatabaseError, hasNoRights, noRights } from "@unpublished/database";
 import type { CliProblem } from "./answer.ts";
 
 const goesOn = "Then run this again: it goes on where it stopped.";
@@ -33,4 +33,13 @@ export function databaseProblem(error: unknown, account: "database" | "databaseM
     where,
     fix: `check that it runs, and that ${settings.map((name) => `"${name}"`).join(", ")} and "databaseTls" are right. ${again}`,
   };
+}
+
+/** For a command that uses the database with the account of the app, and changes no tables. */
+export function appProblem(error: unknown, again: string): CliProblem {
+  if (!hasNoRights(error)) {
+    return databaseProblem(error, "database", again);
+  }
+  const { code, message, otherReason, fix } = noRights;
+  return { code, message: `${message} ${otherReason}`, where: ['settings["core"]'], fix };
 }

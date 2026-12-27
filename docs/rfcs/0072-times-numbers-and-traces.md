@@ -51,7 +51,7 @@ In NestJS, one installs the SDK of OpenTelemetry with its instrumentations, writ
 
 ### What is measured
 
-1. `measure(name, run)` stands beside `log`, wherever that is (RFC 30 rule 53). It calls `run` once and gives what `run` gives, or throws what it throws.
+1. `measure(name, run)` stands beside `log`, wherever that is (RFC 30 rule 53). It calls `run` once and gives what `run` gives, or throws what it throws. For a promise, it gives a promise of the same value.
 2. The name has to be written out in the code, by RFC 30 rules 54 and 66, and has 60 characters at most. While the app runs, one that is not there or is longer becomes `other`.
 3. `measure` never throws by itself, and changes nothing about transactions, limits and rights.
 4. The time of a request begins when its head has arrived and it is its turn (RFC 64 rule 24). It ends at the beginning of its answer, or when whoever asked is gone. The time in which the server waits for the sender does not count: from asking for the body until all of it is there. So a slow sender, a slow reader and an open stream make no request slow, and a slow check before a large body does.
