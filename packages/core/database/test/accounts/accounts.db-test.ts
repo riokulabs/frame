@@ -150,6 +150,9 @@ for (const engine of engines) {
     assert.deepEqual(await hoursLeft("sys_sign_in"), [1], "using it does not move its end");
     await end("sys_link", -1);
     await end("sys_sign_in", -1);
+    await accounts.addSignIn(user, secretOf("four"));
+    const alone = await accounts.findSignIn(secretOf("four"));
+    assert.deepEqual(await accounts.findSignIns([two, secretOf("four"), two]), [undefined, alone, undefined]);
     assert.equal(await accounts.findLink(one), undefined);
     assert.equal(await accounts.useLink(one), undefined);
     assert.equal(await userIn(accounts, two), undefined);
@@ -222,7 +225,10 @@ for (const engine of engines) {
       uses += 1;
       return undefined;
     });
+    const each = async () => (await accounts.findSignIns([two, "n".repeat(43), one, two])).map((found) => found?.user);
+    assert.deepEqual(await each(), [second, undefined, first, second]);
     await others.removeSignIn(one);
+    assert.deepEqual(await each(), [second, undefined, undefined, second]);
     assert.equal(uses, 1);
     // Signed out again, and with a secret that nobody has: no error. It asks twice, and no third time.
     await others.removeSignIn(one);
