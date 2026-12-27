@@ -110,6 +110,8 @@ export interface Reporter extends JobReporter {
   unknownSender(): void;
   /** Requests that got no answer of their own: they took too long, or a stop had no more time for them. */
   requestsBrokenOff(entry: RequestsBrokenOff): void;
+  /** Nobody hears of changes while this lasts. */
+  lookFailed(error: ShownError): void;
   listening(server: HttpServer): void;
   running(server: HttpServer): void;
   /** Somebody may ask now. Called for each request that a program hands in. */
@@ -200,6 +202,13 @@ const nightEntry = ({ reason, code, months }: NightProblem) => ({
   error: { code, at: "not known" as const },
 });
 
+const lookFailedInWords = ({ code }: ShownError): string =>
+  inWords({
+    code: "live.look_failed",
+    message: `The app could not look for changes, so pages that listen hear of none: ${code}.`,
+    where: ['settings["core"]'],
+    fix: "look whether the database runs, and into its log. The app tries again each second.",
+  });
 function slowClockInWords(tookMs: number): string {
   const message = `The database took ${Math.round(tookMs)} milliseconds to say what time it is. The times that the app saves can be wrong by half of that.`;
   const fix = "look why the database or the network to it is so slow. The app asks again every 15 seconds.";
@@ -469,6 +478,14 @@ export class TerminalReporter implements Reporter {
 
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void {
     this.#errors.write(failureInWords(code, error, known));
+  }
+
+  lookFailed(error: ShownError): void {
+    if (this.#log === undefined) {
+      this.#errors.write(lookFailedInWords(error));
+    } else {
+      this.#log.add("live.look_failed", { error });
+    }
   }
 
   requestsBrokenOff({ requests, actions }: RequestsBrokenOff): void {
@@ -771,6 +788,15 @@ export class ProgramReporter implements Reporter {
       const { job, field } = known ?? {};
       const about = { ...(job !== undefined && { job }), ...(field !== undefined && { field }) };
       this.#log.add(code.action === undefined ? "system.unexpected" : "action.failed", { ...code, ...about, error });
+    }
+  }
+
+  lookFailed(error: ShownError): void {
+    if (this.#writesText) {
+      this.#errors.write(lookFailedInWords(error));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("live.look_failed", { error });
     }
   }
 

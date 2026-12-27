@@ -31,7 +31,7 @@ export function findIn({ model, ruleOf, everywhere, kept, reader }: Given, input
       read.faults.map(({ field }) => String(field)),
     );
   }
-  const { where, select, limit, include, sort, after } = read.question;
+  const { where, select, limit = kept.length, include, sort, after } = read.question;
   const { offset, count } = input as { offset?: unknown; count?: unknown };
   if (include.length + sort.length > 0 || [after, offset, count].some((part) => part !== undefined)) {
     throw new Error("The records in memory cannot do this: include, sort, after, offset and count.");

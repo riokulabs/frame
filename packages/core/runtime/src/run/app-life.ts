@@ -351,6 +351,7 @@ export class AppLife {
 
   async #leave(): Promise<void> {
     this.#server?.end();
+    await this.#server?.stopLive();
     const telling = await this.#telling?.catch(() => undefined);
     await telling?.socket?.close();
     await telling?.watched.stop(); // Before the database is closed.
