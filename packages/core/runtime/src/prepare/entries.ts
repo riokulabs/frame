@@ -87,6 +87,7 @@ export function entriesOf(options: EntryOptions): EntriesResult {
   const all = [...own.entries.filter((entry) => !entry.isDerived), ...broughtIn(app)];
   const known: RoutedApp & AppWithSecrets = {
     services: all.filter((entry): entry is Service => entry.kind === serviceKind.kind),
+    routes: routesIn(all),
     isSecretReference,
     secrets,
     workspaces: app.core.get<"one" | "many">("workspaces"),

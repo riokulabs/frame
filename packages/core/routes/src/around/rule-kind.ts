@@ -10,9 +10,10 @@ import {
 import { readRouteAddress, requestShapeOf } from "../address.ts";
 import { pluginRoutesIn } from "../changes/changes.ts";
 import type { KnownRoute } from "../read-route.ts";
-import { type RoutedApp, unknownRoles } from "../route-kind.ts";
+import { type RoutedApp, routeAddresses, unknownRoles } from "../route-kind.ts";
 import { type KnownRule, readRouteRule } from "./read-rule.ts";
 import { canCover, reachOver } from "./rule-address.ts";
+import { unfitRules } from "./unfit-rules.ts";
 
 export interface RouteRules {
   /** The rules that can hold for a request of this route, from the outside in. */
@@ -30,9 +31,13 @@ export const aroundKind = defineKind<AroundDefinition, RouteRules, RoutedApp>({
       ...problems,
       ...rules.flatMap((rule) => unknownRoles({ ...rule, what: "rule" }, app.roles)),
       ...rules.flatMap((rule) => refusedAtPlugins(rule, edgesFor(rule, app))),
+      ...unfitIn(rules, app).problems,
     ];
   },
-  notes: (entries, app) => readAll(entries).rules.flatMap((rule) => notRunFor(rule, edgesFor(rule, app))),
+  notes(entries, app) {
+    const { rules } = readAll(entries);
+    return [...rules.flatMap((rule) => notRunFor(rule, edgesFor(rule, app))), ...unfitIn(rules, app).notes];
+  },
   prepare(entries) {
     const { rules } = readAll(entries);
     return { around: (route) => rules.filter((rule) => canCover(rule.address, route.address)) };
@@ -55,6 +60,11 @@ function readAll(entries: readonly RegistryEntry<AroundDefinition>[]) {
     }
   }
   return { rules, problems };
+}
+
+function unfitIn(rules: readonly KnownRule[], app: RoutedApp) {
+  const routes = routeAddresses(app);
+  return routes === undefined ? { problems: [], notes: [] } : unfitRules(rules, { routes, edges: app.edges });
 }
 
 type Edges = RoutedApp["edges"];

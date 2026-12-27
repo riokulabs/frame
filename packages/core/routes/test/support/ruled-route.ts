@@ -9,7 +9,7 @@ import {
   type RuledRun,
   runWithRules,
 } from "@unpublished/routes";
-import { app, foundIn, routerFor } from "./routed-app.ts";
+import { app, entriesFor, foundIn, routerFor } from "./routed-app.ts";
 
 const none = async () => assert.fail();
 export const accountant: RouteCaller = {
@@ -48,7 +48,7 @@ export async function ask(
     file: "routes/around.ts",
     definition: rule,
   }));
-  assert.deepEqual(aroundKind.check(entries, { ...app, edges: [] }), []);
+  assert.deepEqual(aroundKind.check(entries, { ...app, routes: entriesFor(definition), edges: [] }), []);
   const [method = "", path = ""] = address.split(" ");
   const found = foundIn(routerFor(definition), method, path);
   const errors: unknown[] = [];
