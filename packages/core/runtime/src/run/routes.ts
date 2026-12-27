@@ -15,7 +15,16 @@ import {
   safeText,
   safeValue,
 } from "@unpublished/contracts";
-import { type BearersIn, DataError, fixedWhere, heardApart, type Listener, makeRecordStore } from "@unpublished/data";
+import {
+  type BearersIn,
+  DataError,
+  fixedWhere,
+  heardApart,
+  isWrongQuestion,
+  type Listener,
+  makeRecordStore,
+  noteCall,
+} from "@unpublished/data";
 import {
   type FindRoute,
   RefusedAnswer,
@@ -468,7 +477,7 @@ export function whatFailed(error: unknown, route?: string): Failed {
     const message = `${route ?? "This route"} ${what}. Tell the operator the number of this request.`;
     return { failure: { code: error.code, message }, isFault: true };
   }
-  const failure = failureOf(error);
+  const failure = isWrongQuestion(error) ? undefined : failureOf(error);
   return { failure: failure ?? { code: "system.unexpected" }, isFault: failure === undefined };
 }
 
@@ -585,8 +594,14 @@ export function readingAs(
   records: RequestRecords,
   through: <T>(work: Promise<T>) => Promise<T> = reached,
 ): ReadAccess {
-  const ask = async <T>(name: string, question: (collection: ReadCollection) => Promise<T>): Promise<T> =>
-    through(question(records.store.read(workspaceId, bearers, asker)(name)));
+  const ask = async <T>(name: string, question: (collection: ReadCollection) => Promise<T>): Promise<T> => {
+    const withPlace = noteCall();
+    try {
+      return await through(question(records.store.read(workspaceId, bearers, asker)(name)));
+    } catch (error) {
+      throw withPlace(error);
+    }
+  };
   const collectionOf = (name: string): ReadCollection => {
     const find: ReadCollection["find"] = (question, options) =>
       ask(name, (collection) => collection.find(question, options));

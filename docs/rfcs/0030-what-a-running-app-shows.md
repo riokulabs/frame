@@ -12,7 +12,7 @@ Decisions added or changed: none
 
 Whoever runs the app gets three things. The **log** has one entry for each thing that went wrong, with a number that the person on the phone can read out. The **state** answers one question: is all well, and if not, since when and what to do. The **numbers** go to the tools that the operator has already.
 
-None of them holds what a customer typed. That is not a matter of searching for secrets and taking them out: a value gets in only if its name was stated beforehand and its type cannot hold a sentence.
+None of them holds what a customer typed by accident. That is not a matter of searching for secrets and taking them out: a value gets in only if its type cannot hold a sentence. The code of the app can put a text in on purpose, with `shown`.
 
 ## Example
 
@@ -42,15 +42,29 @@ The operator searches for it. One line in the log, shown here on several:
 }
 ```
 
+The code of the app writes what it wants to find later. `log` is there beside `data`:
+
+```ts
+export const mailing = service("mailing", ({ log }) => ({
+  async send(letter: Letter) {
+    const answer = await fetch(address, { method: "POST", body: JSON.stringify(letter) });
+    log.info("letter sent", { invoice: letter.invoice, status: answer.status });
+    if (!answer.ok) log.warn("the mail company said no", { invoice: letter.invoice, to: shown(letter.to) });
+  },
+}));
+```
+
+Each line has the number of the request, the workspace and the caller by itself. In NestJS, `new Logger(MailingService.name)` writes the line, and the number of the request comes with a package for it or with code of one's own.
+
 A plugin states what it records, in its manifest:
 
 ```json
-"logs": { "sent": { "level": "info", "values": { "attempt": "integer", "result": ["accepted", "refused"] } } }
+"logs": { "sent": { "values": { "attempt": "integer", "result": ["accepted", "refused"] } } }
 ```
 
 ```ts
-ctx.log("sent", { attempt: 2, result: "accepted" }); // the event is "mail.sent"
-ctx.log("sent", { attempt: 2, to: "ana@example.com" }); // "to" is left out, and the entry says so
+log.info("sent", { attempt: 2, result: "accepted" }); // the event is "mail.sent"
+log.info("sent", { attempt: 2, to: "ana@example.com" }); // "to" is left out, and the entry says so
 ```
 
 And the question whether all is well, with a command on the server:
@@ -79,7 +93,7 @@ Problem: 1 of 4 parts
 
 5. An entry is one line of JSON on standard output, made by `JSON.stringify`. In development it goes to the window, as RFC 54 says. A line break in a value is `\n` there.
 6. The characters that RFC 8 rule 38 shows as a code are written as `\u` with 4 digits. So a terminal cannot be made to show something else.
-7. An entry has `time` in UTC, `level` (`error`, `warn` or `info`), `event` and `release`, and, if there is one, `request`, `run`, `workspace`, `caller`, `action`, `actions`, `job`, `plugin`, `role`, `error`, `values` and `leftOut`. `actions` says for each action by its name in how many requests it had begun (RFC 36 rule 41). `caller` is the kind and the ID. For a person or an agent of theirs it is an ID of a member or agent, never a name or an address. A system role has no ID, so there it is `system` alone. `action`, `job` and `plugin` are names from the catalog, `role` is one of the roles of the app, and `workspace` is an ID that the app has looked up. If somebody asks for one that does not exist, the field is absent: what they typed may be an address. `release` is the `version` in the `package.json` beside `app.config.json`, 1 to 64 of the characters `A-Za-z0-9.+-`. It is read once at the start. Without one, or with any other, it is `unknown`. In production, a warning then says so at the start, `app.release_missing` (RFC 20 rule 47), and the app runs.
+7. An entry has `time` in UTC, `level` (`error`, `warn` or `info`), `event` and `release`, and, if there is one, `request`, `run`, `workspace`, `caller`, `action`, `actions`, `job`, `plugin`, `role`, `error`, `text`, `values`, `shown` and `leftOut`. `actions` says for each action by its name in how many requests it had begun (RFC 36 rule 41). `caller` is the kind and the ID. For a person or an agent of theirs it is an ID of a member or agent, never a name or an address. A system role has no ID, so there it is `system` alone. `action`, `job` and `plugin` are names from the catalog, `role` is one of the roles of the app, and `workspace` is an ID that the app has looked up. If somebody asks for one that does not exist, the field is absent: what they typed may be an address. `release` is the `version` in the `package.json` beside `app.config.json`, 1 to 64 of the characters `A-Za-z0-9.+-`. It is read once at the start. Without one, or with any other, it is `unknown`. In production, a warning then says so at the start, `app.release_missing` (RFC 20 rule 47), and the app runs.
 8. Each request that fails gives one entry, with its code as `event`. Its level is `error` if the fault is ours, and otherwise `info`. Ours are `action.failed`, `action.hook_failed`, `action.undeclared`, `action.too_deep`, `action.too_slow`, `system.busy`, `system.unexpected`, `workspace.unavailable`, `system.outcome_unknown`, each code of `database.`, and every code that is not in the list of codes. Such a code is not written: `event` is then `code.unknown`.
 9. A request that succeeds gives no entry of its own. In development, the window has a line for each request, which is no entry (RFC 54 rule 27). The numbers count it. What went wrong inside it still gives an entry, with the level `warn`, the number of the request and the name of the action or hook:
 
@@ -91,7 +105,7 @@ Problem: 1 of 4 parts
    When a database cannot be reached any more, there is the entry `database.lost` with the code, and `database.back` with how long it took when it works again. Each comes once for each process, beside the entries of the requests (S-052.3).
 
 10. An entry of the framework has only values of the types of rule 14. The names are in one table in the code, `events.ts`, with the type of each. An event that is not there does not compile.
-11. `error` shows a thrown error by its code and its places. Its text, its name and its other properties never stand there, also in development: a driver or a plugin can put a customer's address into any of them (S-014, S-057.4). In development, RFC 11 rules 46 and 47 show the message beside the entry, never in it.
+11. `error` shows a thrown error by its code and its places. Its text, its name and its other properties never stand there, also in development: a driver or a plugin can put a customer's address into any of them (S-014, S-057.4). Only for a wrong question of the code (RFC 23 rule 34) there are `fields` too, such as `where.and[0].field`: those that have nothing but words of a question, names in the model and positions, such as the `[0]`, right behind a list. Any other is left out as a whole and counted in `leftOut` beside them, because code can pass on a key that a caller sent. In development, RFC 11 rules 46 and 47 show the message beside the entry, never in it.
     - `code` is its own property `code`, if it is one of the framework's own codes. Any other is left out: code of a plugin can put anything there. The code of a database server comes from `database`, which knows its form.
     - `at` has up to 10 places outside Node.js, found as in RFC 11 rule 26. Each is a path, a line and a column, without the name of a function. A path is shown from the folder of the app on, or from that of its package. If none is left after rule 12, `at` is `"not known"`.
     - Up to 3 causes stand below it, in the same form.
@@ -99,13 +113,36 @@ Problem: 1 of 4 parts
 
 ### What a plugin records
 
-13. `logs` in the manifest names each event: a word of lowercase letters, digits and `-`, with `level` and `values`. At most 50 events with 20 values each. A wrong one gives `plugin.invalid_manifest`.
+13. `logs` in the manifest names each event: a word of lowercase letters, digits and `-`, with its `values`. At most 50 events with 20 values each. A wrong one gives `plugin.invalid_manifest`.
 14. A value has one of these types: `integer`, `number`, `boolean`, `id` (a UUID), or a list of 1 to 50 words of at most 64 characters each. There is none for text. An entry of the framework can also have a name from a list that is fixed at the start, such as that of a server (RFC 48). The log compares it with the list, and leaves out any other. It can also have a version, and the code of a database server (RFC 54 rule 17). `logs` in a manifest can have none of these three types. The guide for plugins says that numbers are for counts and times: a phone number fits the type too.
-15. `ctx.log(event, values)` is in every context of a plugin, and in `ctx` of the app's own code, whose events stand in `app.config.json` under `logs`. The event in the entry is `<key>.<event>`, for the app `app.<event>`. The entry of a plugin always has `plugin`, and one of the framework about no plugin never has it. So `job.failed` of a plugin with the key `job` can be told from ours.
+15. A plugin has the same `log` as the code of an app, with `info`, `warn` and `error`: in every context, and in the object that its routes, services and jobs get. In place of a text, it gives the name of an event that its manifest states: `log.info("sent", { attempt: 2 })`. The event in the entry is `<key>.<event>`. The entry of a plugin always has `plugin`, and one of the framework about no plugin never has it. So `job.failed` of a plugin with the key `job` can be told from ours.
 16. A value whose name was not stated, or that does not fit its type, is left out. The entry has the number of these values as `leftOut`, and not their names: a name can be made of what somebody typed. An event that was not stated gives the entry `log.unknown_event`, with the plugin.
 17. In development, both throw `log.not_stated`, with the name and not the value.
-18. `ctx.log` never throws in production, and gives nothing back.
+18. `log` never throws for a plugin in production, and gives nothing back.
 19. A `Secret` (RFC 10) fits no type. So it is always left out.
+
+### What the code of the app records
+
+53. `log` stands beside `data` in the object that code of the app gets: in a route, a rule around it, a service, a singleton and a job, and as `ctx.log` in an action and a hook. It has `info`, `warn` and `error`, each with a text and values. Nothing is stated before, so `app.config.json` has no `logs`, and rules 13 to 19 are about plugins alone.
+54. The text has to be written out in the code. One that is put together while the app runs does not compile, and neither does a variable of which TypeScript knows only that it is a text. In the entry it is `text`, cut after 200 characters, and `event` is `app.log`.
+55. A value is a number, `true` or `false`, `null`, an ID as the framework makes them (a UUID of version 7), or a word of the app: the name of a collection, a field, a state, an option of an `enum`, a role, an action or a job. So `status: invoice.status` is there, and the name of a customer is not. An object, a list and a date are none of these.
+56. `shown(text)` puts any other text in. It takes one text, never an object, and stands directly at a name. Its first 200 characters are there. The entry has the names of these values under `shown`, so whoever keeps the log can find each entry that may hold something about a person.
+57. No text that holds a secret of the app is ever there, also not with `shown`: the whole text is compared before anything is cut, and left out as a whole. So is a `Secret` itself.
+58. At most 20 values, each with a name of up to 40 letters and digits that begins with a small letter. With more, the first 20 are there. The names have to be written out in the code, as the text has: `{ [input.key]: 1 }` does not compile.
+59. What does not fit rules 55 to 58, 66, 67 and 70 to 72 is left out, and counted in `leftOut` without its name, because a name can be made of what somebody typed. It is never turned into something else. A value that is `undefined` counts as if it was not given, and is not counted.
+60. In development, the window shows the values that production leaves out, each with its name and with "not in production". They go to the window alone, never into an entry, a file or what is sent, and rule 57 holds there too. If the mode is not known, it is production.
+61. A value with the name `error` can be anything that was thrown. It is shown as rule 11 says, and nothing of its text. In development, the text stands beside it.
+62. An entry is written at once, also if the change around it is not saved in the end, and for each try of an action again.
+63. Outside of a request, such as in a singleton that is made or in a timer, the entry has no number.
+64. `log` never throws and gives nothing back, whatever it gets, and it runs no getter of what it gets.
+65. In the kit for tests, `app.logged` has the entries that the code of the app wrote, in their order and as production would have them. The type stands below.
+66. **Types alone do not keep rules 54 and 58:** after `any`, everything compiles. So the text of rule 54 counts only if the app's own code has it as a text of its own, in any of the three kinds of quotes and read as JavaScript reads it, with `\n` and `\"`. The whole text is compared, before it is cut. A name counts only if it is a word there. At the start, the app reads the files with code in its folder once for that, without `node_modules`. A text that is not there is left out, and the entry has `at`, the place of the call, in its place. A text that stands in a package beside the app is not found, and the window says so in development.
+67. A value whose name is that of a field with `personal: true` is left out, of whatever kind it is: a salary is a number, and `pregnant: true` says something about a person too. With `shown` it is there, as a text. The guide says that numbers are for counts and times.
+68. For a plugin, `shown` does nothing: what it gives fits no type of rule 14.
+69. The guide says what gets around these rules with good intent: `shown(error.message)`, because a driver writes the address of a customer into it.
+70. A word that is an option or a state of a field with `personal: true` is left out, also if another field has the same word: `health: "pregnant"` says something about a person as a sentence does. With `shown` it is there.
+71. A number has at most 15 digits before its point. That leaves out the number of a card, and no measured time.
+72. A `bigint` is written as a number. `NaN` and `Infinity` are left out, because JSON has none of them.
 
 ### Nothing waits for the log
 
@@ -174,7 +211,7 @@ Problem: 1 of 4 parts
 ### Who may ask
 
 42. The action `core.state.read` gives the state. It is a question without a record, and exists in every workspace. Its right counts only in the system workspace: a role elsewhere that names it gives `access.invalid_rule`, and everybody there, also an owner, gets `access.denied`. It is built with the design that makes the system workspace. Until then, the command of rule 46 is the only way.
-43. A stranger gets `ready` or `not ready` and nothing else. A server is ready from the moment that the plugins have started until a stop is asked for. A database that is down does not change that (OPS-04), or every server would be taken away at once.
+43. A stranger gets `ready` or `not ready`, and `live` (RFC 36 rule 42), and nothing else. A server is ready from the moment that the plugins have started until a stop is asked for. A database that is down does not change that (OPS-04), or every server would be taken away at once.
 44. A request over the network gets no more for coming from the same computer.
 45. `runApp` opens a socket in the file system, `.run/<8 random hexadecimal digits>.sock` in the folder of the app. The number of the process would not do: two containers that share the folder often have the same one. The folder has the mode 0700. If it is there with another mode, that is set. If it belongs to somebody else, rule 48 holds. A link counts as that of somebody else, wherever it leads, and nothing behind it is looked at or changed. The app opens the socket before it says that it runs, and takes it away at its stop. Whoever connects gets the state as one line of JSON, and nothing that they send is read.
 46. The command `state` asks each socket there, for 12 seconds at most, and shows one state for each process. With `--json`, `result.states` is the list of them (RFC 26 rule 9). Only files with a name of rule 45 that are sockets are asked or removed. What one answers is text of another program: more than 256,000 bytes count as no answer, and only the known parts in their right form are shown. A socket that refuses the connection belongs to a process that has ended, and is passed over. If the connection is taken and no answer comes, the process hangs: it is shown with its socket and the state `unknown`, and the text says that it does not answer. With `--json`, its entry has only `status` and `socket`. `runApp` removes a socket when it starts, if a connection to it is refused.
@@ -190,11 +227,48 @@ No tables. The row of a job gets the number of rule 2, in the design of jobs.
 // contracts
 export type LogType = "integer" | "number" | "boolean" | "id" | readonly string[];
 export interface LogEvent {
-  readonly level: "error" | "warn" | "info";
   readonly values?: Readonly<Record<string, LogType>>;
 }
-// PluginManifest and AppConfig get:  logs?: Readonly<Record<string, LogEvent>>;
-// every context gets:                log(event: string, values?: Readonly<Record<string, unknown>>): void;
+// PluginManifest gets:          logs?: Readonly<Record<string, LogEvent>>;
+
+// contracts, and passed on by sdk: for the code of an app and of a plugin (rules 15 and 53 to 72)
+/** Without a field of its own that is private, any object would fit it. */
+export declare class Shown {
+  readonly #text: string;
+  private constructor();
+}
+export declare function shown(text: string): Shown;
+type LogValue = number | bigint | boolean | string | null | undefined | Shown;
+/** A text that TypeScript does not know to the last letter is no key of its own, and so it is told apart. */
+type Fixed<T extends string> =
+  {} extends Record<T, 1> ? "Write the text out, and put what changes into the values." : T;
+type Checked<V> = string extends keyof V
+  ? "Write the names out."
+  : {
+      readonly [N in keyof V]: N extends "error"
+        ? unknown
+        : V[N] extends LogValue
+          ? V[N]
+          : "A number, a yes or no, an ID, or shown(text).";
+    };
+type Write = <const T extends string, const V extends object>(text: T & Fixed<T>, values?: V & Checked<V>) => void;
+export interface Log {
+  readonly info: Write;
+  readonly warn: Write;
+  readonly error: Write;
+}
+
+// testing: `app.logged` is a list of these
+export interface LoggedEntry {
+  readonly level: "error" | "warn" | "info";
+  readonly text?: string;
+  /** In place of a text that rule 66 left out. */
+  readonly at?: string;
+  readonly values?: Readonly<Record<string, number | boolean | string | null>>;
+  readonly shown?: readonly string[];
+  readonly leftOut?: number;
+  readonly error?: ShownError;
+}
 
 export type AppMode = "production" | "development";
 
@@ -239,17 +313,16 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 
 ## Errors
 
-| Code                      | When                 | What to do                           |
-| ------------------------- | -------------------- | ------------------------------------ |
-| `plugin.invalid_manifest` | Rule 13              | Correct `logs`                       |
-| `app.invalid_config`      | Rule 13, for the app | The same                             |
-| `log.not_stated`          | Rule 17              | Name the event or value under `logs` |
-| `access.denied`           | Rule 42              | Ask in the system workspace          |
-| `access.invalid_rule`     | Rule 42              | Take the right out of this role      |
+| Code                      | When    | What to do                           |
+| ------------------------- | ------- | ------------------------------------ |
+| `plugin.invalid_manifest` | Rule 13 | Correct `logs`                       |
+| `log.not_stated`          | Rule 17 | Name the event or value under `logs` |
+| `access.denied`           | Rule 42 | Ask in the system workspace          |
+| `access.invalid_rule`     | Rule 42 | Take the right out of this role      |
 
 ## Security and tenancy
 
-- **What a customer typed:** rules 10, 11, 14 and 16. There is no type for text, so there is no entry to search through. Two ways remain. A plugin that means harm can turn text into numbers (FND-05). And what a plugin writes to standard output itself is not ours.
+- **What a customer typed:** rules 10, 11, 14, 16, 55, 59, 66 and 67. There is no type for text, so there is no entry to search through. The author of an app can put one in on purpose, with `shown`, and the entry says so (rule 56). Without that, they would take `console.log`, which hides nothing and has no number. Two ways remain. A plugin that means harm can turn text into numbers (FND-05). And what a plugin writes to standard output itself is not ours.
 - **A name can be a value:** an object whose keys are addresses would bring them in as names. Rule 16 counts them only.
 - **Lines that somebody made up:** rules 5 and 6. A program that reads line by line finds each entry whole.
 - **Between workspaces:** the log and the state belong to the operator. A member never sees either.
@@ -260,7 +333,7 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 
 ## Changes to other RFCs
 
-- **RFC 9:** rules 5 and 39, the manifest and `app.config.json` may have `logs`.
+- **RFC 9:** rule 5, the manifest may have `logs`.
 - **RFC 11:** nothing changes. Its rules 41 to 47 say what the text on standard error shows once the app ran, and rule 11 here says the same for an entry.
 - **RFC 20:** rules 40, 46 and 47 write entries in production.
 - **RFC 23:** `ActionFailure` has `request` in place of `number`. The text that rule 34 puts into the report never reaches the log.
@@ -268,16 +341,19 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 
 ## What we did not choose, and why
 
-| Alternative                                             | Why not                                                                                                                                     |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Recording text, and taking out what looks like a secret | An entry would say more. But a name or an illness looks like any other word                                                                 |
-| The text of an error, with a warning in the guide       | Finding a fault takes longer without it. But drivers write the address of a customer into it, and the place in the code is there            |
-| A second thread that writes the log                     | It would hold even if writing stopped the app. In a trial it does not: 936,000 bytes waited, and the timers of the app went on              |
-| A library for logs                                      | It brings levels, formats and targets that nobody asked for. What is needed here is a line of JSON and a limit                              |
-| Writing OTLP ourselves                                  | Two packages less. But the times, limits and repeats of sending are theirs, tested by many                                                  |
-| A page for Prometheus to read                           | Many have it. But it needs a port or a protected address, and the collector of OpenTelemetry can offer that page from what we send          |
-| Only the socket, or only a file, for the command        | A file is old when the app hangs. Without the fallback, the command says nothing when the app does not start, and that is when it is needed |
-| Detailed records of each request (traces) now           | They show which part was slow. No story asks for them yet. The number has the form of theirs, so they fit later                             |
+| Alternative                                             | Why not                                                                                                                                          |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Recording text, and taking out what looks like a secret | An entry would say more. But a name or an illness looks like any other word                                                                      |
+| The text of an error, with a warning in the guide       | Finding a fault takes longer without it. But drivers write the address of a customer into it, and the place in the code is there                 |
+| Stating each event of the app in `app.config.json`      | It was so until 2026-12-26. Nobody writes three lines in another file for one line in the log. They take `console.log`                           |
+| Any text in the log of the app, as in NestJS            | One word less. But an address of a customer then gets in by accident, and nobody can say afterwards in which entries                             |
+| Finding the call in the file, to see the text there     | It would also know in which call. But it needs the place of each call, which takes longer than writing the line, and a map if the code was built |
+| A second thread that writes the log                     | It would hold even if writing stopped the app. In a trial it does not: 936,000 bytes waited, and the timers of the app went on                   |
+| A library for logs                                      | It brings levels, formats and targets that nobody asked for. What is needed here is a line of JSON and a limit                                   |
+| Writing OTLP ourselves                                  | Two packages less. But the times, limits and repeats of sending are theirs, tested by many                                                       |
+| A page for Prometheus to read                           | Many have it. But it needs a port or a protected address, and the collector of OpenTelemetry can offer that page from what we send               |
+| Only the socket, or only a file, for the command        | A file is old when the app hangs. Without the fallback, the command says nothing when the app does not start, and that is when it is needed      |
+| Detailed records of each request (traces) now           | They show which part was slow. No story asks for them yet. The number has the form of theirs, so they fit later                                  |
 
 ## Left out
 
@@ -289,13 +365,14 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 
 ## How to test it
 
-| Story   | Rules              | Test                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S-057.1 | 1 to 9, 20 to 23   | A request with a number of its own: it is not used. A job that fails. A reader that stands still for 4 seconds, while 10,000 entries come: the app answers, then `log.missing` with the right number. A closed output, and one that gives `ENOSPC` once. A request that succeeds with an optional hook that throws: one entry, with the same number as the entry of a plugin in it                                                                                                          |
-| S-057.4 | 5, 6, 10 to 19     | One word that occurs nowhere else, in every field of a record, a question, a sign-in, a key of an object, the message, name, code and cause of a thrown error, and a made-up line of a stack. It is in none of the three                                                                                                                                                                                                                                                                    |
-| S-057.3 | 25 to 31           | A collector in the test. 1,000 workspaces and 1,000 unknown actions: the number of combinations stays. A collector that is away and comes back. The rules are read by `promtool`                                                                                                                                                                                                                                                                                                            |
-| S-057.2 | 32 to 38, 42 to 49 | A database that is down, one that does not answer, one not ready. An owner of an ordinary workspace. Two processes. A folder that cannot be written to. Of two processes one hangs, then the only one: `unknown` and the exit code 1. One that was killed: passed over. The command without an app, also with a plugin that throws while it is loaded and writes a file: the state comes, and there is no file. Without `databaseHost`: `settings.missing`. 100 questions at once: one look |
-| S-052.4 | 39 to 41           | Each row of the table, in containers: one server, two with a copy, and an account without the right to see it                                                                                                                                                                                                                                                                                                                                                                               |
+| Story   | Rules              | Test                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| S-057.1 | 1 to 9, 20 to 23   | A request with a number of its own: it is not used. A job that fails. A reader that stands still for 4 seconds, while 10,000 entries come: the app answers, then `log.missing` with the right number. A closed output, and one that gives `ENOSPC` once. A request that succeeds with an optional hook that throws: one entry, with the same number as the entry of a plugin in it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| S-057.4 | 5, 6, 10 to 19     | One word that occurs nowhere else, in every field of a record, a question, a sign-in, a key of an object, the message, name, code and cause of a thrown error, and a made-up line of a stack. It is in none of the three                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| S-057.4 | 15, 53 to 72       | The one word again, as a value, in a name, in a thrown error and inside of an object: not there, and counted. With `shown`: there, and named. A secret of the app inside of a longer text with `shown`: not there. A state, an option and a role by their names. A getter that throws, a value that refers to itself, 21 values. After `any`: a text that is put together and a key that was sent, neither is there. A whole number of 16 digits, a measured time with 17 digits behind the point, a `bigint`, `NaN`, `undefined`, an option of a personal field that another field has too, `true` and an ID with the name of a personal field, a text of 201 characters and one in backticks, one named as a personal field, a UUID of version 4, a date. A secret behind the 200th character. Types: right lines, and wrong ones for a text and a name that are put together. An action that is tried twice. In development the same call shows all |
+| S-057.3 | 25 to 31           | A collector in the test. 1,000 workspaces and 1,000 unknown actions: the number of combinations stays. A collector that is away and comes back. The rules are read by `promtool`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| S-057.2 | 32 to 38, 42 to 49 | A database that is down, one that does not answer, one not ready. An owner of an ordinary workspace. Two processes. A folder that cannot be written to. Of two processes one hangs, then the only one: `unknown` and the exit code 1. One that was killed: passed over. The command without an app, also with a plugin that throws while it is loaded and writes a file: the state comes, and there is no file. Without `databaseHost`: `settings.missing`. 100 questions at once: one look                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| S-052.4 | 39 to 41           | Each row of the table, in containers: one server, two with a copy, and an account without the right to see it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 **Tried so far:** Node.js 26.15.1 on Linux, 1,000 lines of 1,000 bytes to a pipe whose reader stood still. The app went on, and the process ended when told to.
 
@@ -315,3 +392,5 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 - 2026-12-26, rule 7: `actions`, which RFC 36 rule 41 asks for. Rule 36: schedules, by RFC 43.
 - 2026-12-26, rules 33 to 36 and 39, from building the state: when `since` begins anew, a full server, companies that are not active, and that nobody looks at `survives` yet.
 - 2026-12-26, rules 34, 45, 46 and 48, from building the command `state`: the order of the looks and when they go out, a `.run` that is a link, 12 seconds, and what of an answer counts.
+- 2026-12-26, rule 11: the fields of a wrong question.
+- 2026-12-26, rules 7, 13, 15 and the new 53 to 72: the code of the app writes to the log without stating it before. A text gets in only with `shown`.

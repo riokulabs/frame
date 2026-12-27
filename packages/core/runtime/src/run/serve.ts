@@ -8,7 +8,7 @@ import { type HttpServer, makeServer, type ServerOptions, type ServerSettings } 
 import type { Worker, WorkerOptions } from "@unpublished/jobs";
 import { routeKind } from "@unpublished/routes";
 import { makeLiveUpdates } from "../live/live.ts";
-import { errorShower, type ShownError } from "../observe/observe.ts";
+import { errorShower, namesInModel, type ShownError } from "../observe/observe.ts";
 import { type OpenOptions, type RunningServices, servicesOf } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { signingInOf } from "./accounts.ts";
@@ -154,7 +154,7 @@ export function serve(
   const runsOn = onceAMinute((whose) => reporter.runsOn(whose));
   const entrance = { known: knownCallers(), counts };
   const signingIn = signingInOf(prepared, open, entrance, (mail) => reporter.mail(mail));
-  const show = errorShower(app);
+  const show = errorShower({ ...app, names: namesInModel(prepared.model) });
   const failed = (singleton: string, error: ShownError) => reporter.failure({ singleton }, error);
   const services = given ?? servicesOf(prepared, { outsideRequests, failed });
   const { ways, runner, reading } = edgesOf(

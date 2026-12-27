@@ -3,7 +3,7 @@ import type { Asker, Principal } from "@unpublished/access";
 import type { DataAccess, Json, ReadAccess, RecordValues, Ref, Seen } from "@unpublished/contracts";
 import type { Happened } from "./happened.ts";
 
-export { DataError, notYet } from "../error.ts";
+export { DataError, isWrongQuestion, noteCall, notYet } from "../error.ts";
 export {
   type About,
   type AskingPast,

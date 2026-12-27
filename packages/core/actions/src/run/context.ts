@@ -20,7 +20,7 @@ import {
   Undeclared,
   type UseService,
 } from "@unpublished/contracts";
-import { DataError } from "@unpublished/data";
+import { DataError, isWrongQuestion, noteCall } from "@unpublished/data";
 import { isOfCore } from "../core-actions.ts";
 import { type ActionFailure, failureOfData, failureOfDatabase } from "./answer.ts";
 import { byName, writtenAs } from "./by-name.ts";
@@ -221,11 +221,12 @@ function watching<First>(
   const begin = async <T>(called: string, work: () => Promise<T>): Promise<T> => {
     const call = Symbol(called);
     running.set(call, called);
+    const withPlace = noteCall();
     try {
       const value = await work();
       return hasEnded ? await never<T>() : value;
     } catch (error) {
-      return hasEnded ? await never<T>() : Promise.reject(noted(error));
+      return hasEnded ? await never<T>() : Promise.reject(noted(withPlace(error)));
     } finally {
       running.delete(call);
     }
@@ -277,7 +278,7 @@ const copyOf = ({ code, message, fields, current, stack }: DataError) =>
 
 /** A wrong value is the caller's only where no code stands in between (rule 34). */
 const toldOf = (error: DataError, action: CatalogAction): Pick<ContextError, "failure"> =>
-  error.code === "input.invalid" && action.source === "code" ? {} : { failure: failureOfData(error, action) };
+  isWrongQuestion(error) && action.source === "code" ? {} : { failure: failureOfData(error, action) };
 
 function notYet(what: string): never {
   throw new Error(`The framework cannot do this yet: ${what}.`);
