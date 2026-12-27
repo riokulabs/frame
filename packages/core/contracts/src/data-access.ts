@@ -3,7 +3,7 @@
 import type { Kinds } from "./action.ts";
 import type { Everything, FieldValues } from "./comparing.ts";
 import type { Each, EachQuestion, FoundRecord, HistoryOptions, HistoryPage, Page, Question } from "./data/data.ts";
-import type { Exactly, InCode, Including, None, With } from "./include.ts";
+import type { Exactly, InCode, Including, ListedField, Marks, None, With } from "./include.ts";
 import type { CollectionName, Entry, EntryOf, Registry } from "./listed.ts";
 import type { LongWhere, ShortWhere } from "./where.ts";
 
@@ -36,6 +36,8 @@ interface Finding {
    * locked. A field in `restricted` throws `access.field_denied` when the code reads it. While there is `more`, the
    * same question with `next` as its `after` gives the page behind this one. Such a mark is good only for whoever asked,
    * and for code with the same `runsAs`, so a route can hand it on.
+   *
+   * A field with several links is there only if `include` names it. Otherwise it throws a `TypeError` when the code reads it.
    */
   find(question: Omit<Question, "from" | "include"> & IncludeOptions, options?: FindOptions): Promise<Page>;
   /**
@@ -90,6 +92,9 @@ export interface ReadCollection extends Finding {
    *
    * With `include`, a relation has the record that it leads to in place of its ID: `{ include: { project: true } }`. One
    * that is hidden or gone is `{ unavailable: true }`, as in a list. That is one more statement for each relation.
+   *
+   * A field with several links has the IDs of all records behind it that whoever asks may read. If there are others, its
+   * name stands in `moreHidden`. With `include`, it has `{ records, more }` in place of the IDs.
    */
   get(id: string, options?: { readonly select?: readonly string[] } & IncludeOptions): Promise<Got>;
 }
@@ -129,14 +134,13 @@ type Asked<Of, E extends Entry, Where, Name, Include> = Omit<Of, "where" | "sele
   readonly include?: Exactly<E, Include>;
 };
 /** What a question finds: the fields that were selected, and what the relations bring along. */
-type Found<E extends Entry, Name extends FieldOf<E>, Include> = With<E, Name, Include> &
-  Pick<FoundRecord, "restricted">;
+type Found<E extends Entry, Name extends FieldOf<E>, Include> = With<E, Name, Include> & Marks;
 
 interface ReadFields<E extends Entry> extends Pick<Finding, "history"> {
   /** As in `ReadCollection`. `where` says for each field a value, or a comparison such as `lt(5)`. The long form has "or" too. */
   find<
     const Where extends FieldValues<E["record"]>,
-    Name extends FieldOf<E> = FieldOf<E>,
+    Name extends ListedField<E> = ListedField<E>,
     const Include extends Including<E> = None,
   >(
     question: Asked<Omit<Question, "from">, E, Where, Name, Include>,
@@ -145,7 +149,7 @@ interface ReadFields<E extends Entry> extends Pick<Finding, "history"> {
   /** As in `ReadCollection`: every record that fits, one after another. `where` is said as in `find`. */
   each<
     const Where extends FieldValues<E["record"]>,
-    Name extends FieldOf<E> = FieldOf<E>,
+    Name extends ListedField<E> = ListedField<E>,
     const Include extends Including<E> = None,
   >(
     question: Asked<EachQuestion, E, Where, Name, Include>,
@@ -180,13 +184,13 @@ interface ReadFields<E extends Entry> extends Pick<Finding, "history"> {
   get<Name extends FieldOf<E> = FieldOf<E>, const Include extends Including<E> = None>(
     id: string,
     options?: { readonly select?: readonly Name[]; readonly include?: Exactly<E, Include> },
-  ): Promise<With<E, Name, Include>>;
+  ): Promise<With<E, Name, Include> & Pick<Marks, "moreHidden">>;
 }
 interface Fields<E extends Entry> extends ReadFields<E> {
   get<Name extends FieldOf<E> = FieldOf<E>, const Include extends Including<E> = None>(
     id: string,
     options?: { readonly select?: readonly Name[]; readonly lock?: boolean; readonly include?: Exactly<E, Include> },
-  ): Promise<With<E, Name, Include>>;
+  ): Promise<With<E, Name, Include> & Pick<Marks, "moreHidden">>;
   create(values: E["create"] & { readonly id?: string }): Promise<{ readonly id: string; readonly version: number }>;
   update(id: string, values: E["update"], seen?: Seen): Promise<{ readonly version: number }>;
   /** As in `Collection`. */

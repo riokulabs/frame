@@ -1,9 +1,11 @@
 // A field that points to several records: what somebody may give for it, what the record then points to, and its rows
 // (RFC 14 rules 71 to 73, RFC 67 rules 11 to 19).
 import type { Principal } from "@unpublished/access";
+import type { Ref } from "@unpublished/contracts";
 import { DatabaseError, type Session, type Table } from "@unpublished/database";
-import { type Collection, checkValue, collectionIn, type Field } from "@unpublished/schema";
+import { type Collection, checkValue, collectionIn, type Field, pointsToSeveral } from "@unpublished/schema";
 import { DataError, notFound } from "../error.ts";
+import { linkTableIn } from "../find/find.ts";
 import type { Filled } from "./content.ts";
 import type { Place } from "./lock.ts";
 import { inReach } from "./reach.ts";
@@ -11,9 +13,6 @@ import { inReach } from "./reach.ts";
 /** A list takes the place of all links that somebody may see. The two parts change single ones. */
 export type GivenLinks = readonly string[] | { readonly add?: readonly string[]; readonly remove?: readonly string[] };
 type Outcome = { readonly value: GivenLinks } | { readonly faults: readonly [string] };
-
-type SeveralLinks = Extract<Field, { readonly type: "relation"; readonly many: true }>;
-export const pointsToSeveral = (field: Field): field is SeveralLinks => field.type === "relation" && "many" in field;
 
 const parts = ["add", "remove"] as const;
 /** For one record, with those that whoever changes it may not see. */
@@ -112,7 +111,7 @@ export async function withLinks(
     const links = one.value as GivenLinks;
     const old = oldOf(field);
     const { add = [], remove = [] } = "length" in links ? { add: links } : links;
-    const gone = new Set("length" in links ? await seenBy(place, readers, field, old) : remove);
+    const gone = new Set("length" in links ? await seenBy(place, readers, field.target, old) : remove);
     const next = new Set([...old.filter((id) => !gone.has(id)), ...add]);
     all.push({ ...one, value: [...next].sort(), named: [...add, ...remove] });
   }
@@ -122,7 +121,7 @@ export async function withLinks(
 async function seenBy(
   { session, ...place }: Omit<Place, "catalog">,
   readers: readonly Principal[],
-  { target }: SeveralLinks,
+  target: Ref,
   ids: readonly string[],
 ): Promise<readonly string[]> {
   const collection = collectionIn(place.model, target).name;
@@ -148,18 +147,6 @@ export function checkCount(now: readonly string[], old: readonly string[] | unde
   }
 }
 
-/** The tables that hold the links of this collection. */
-const linkTable = (tables: readonly Table[], { owner, id }: Pick<Collection, "owner" | "id">, field: Field): Table => {
-  const found = tables.find(
-    ({ collection, links }) =>
-      links?.owner === field.owner && links.id === field.id && collection.owner === owner && collection.id === id,
-  );
-  if (found === undefined) {
-    throw new TypeError("The model and the tables are not of the same app.");
-  }
-  return found;
-};
-
 /** All of a record that is locked, also those that whoever changes it may not see. */
 export async function linksIn(
   { build, rows, workspaceId }: Session,
@@ -168,7 +155,7 @@ export async function linksIn(
   field: Field,
 ): Promise<readonly string[]> {
   const query = build
-    .selectFrom(linkTable(tables, collection, field).name)
+    .selectFrom(linkTableIn(tables, { holder: collection, field }).name)
     .select("target")
     .where("workspace_id", "=", workspaceId)
     .where("record", "=", id);
@@ -187,7 +174,7 @@ export async function writeLinks(
   { gone, come }: { readonly gone: readonly string[]; readonly come: readonly string[] },
 ): Promise<void> {
   const { build, workspaceId } = session;
-  const table = linkTable(tables, collection, field).name;
+  const table = linkTableIn(tables, { holder: collection, field }).name;
   for (let from = 0; from < gone.length; from += mostRows) {
     const some = build.deleteFrom(table).where("workspace_id", "=", workspaceId).where("record", "=", id);
     await session.run(some.where("target", "in", gone.slice(from, from + mostRows)));

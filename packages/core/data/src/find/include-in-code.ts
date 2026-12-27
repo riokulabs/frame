@@ -1,6 +1,7 @@
 // What code writes shorter than a question from outside: `include: { customer: true }`, and in it the short condition.
-import { collectionIn, entriesOf, type Model, relationsOf } from "@unpublished/schema";
+import { collectionIn, entriesOf, includableIn, type Model } from "@unpublished/schema";
 import { most } from "./limits.ts";
+
 import { longWhereOf } from "./where-of-values.ts";
 
 /** As a question from outside says it. What is wrong in it stays as it is, for whoever reads the question. */
@@ -11,7 +12,7 @@ export function longIncludeOf(model: Model, from: string, include: unknown, leve
     return include;
   }
   const collection = [...model.collections, ...model.core].find(({ name }) => name === from);
-  const relations = new Map((collection ? relationsOf(model, collection) : []).map((one) => [one.name, one]));
+  const relations = new Map((collection ? includableIn(model, collection) : []).map((one) => [one.name, one]));
   const long = [...given].map(([name, asked]) => {
     const relation = relations.get(name);
     if (asked === true) {

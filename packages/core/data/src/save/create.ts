@@ -1,8 +1,9 @@
 // Makes a new record (RFC 24 rules 5 to 7, 9, 22, 23, 26 to 30 and 32).
 import type { Principal } from "@unpublished/access";
 import type { RecordValues } from "@unpublished/contracts";
-import type { Collection } from "@unpublished/schema";
+import { type Collection, pointsToSeveral } from "@unpublished/schema";
 import { DataError } from "../error.ts";
+
 import { contentOf } from "./content.ts";
 import { counted } from "./counter.ts";
 import type { Finals } from "./finals.ts";
@@ -13,7 +14,7 @@ import type { LookedUp } from "./looked-up.ts";
 import { contentHash, isSame, isUsed, noteMade } from "./made.ts";
 import { checkCreate, type NewRecord, readsAlways, rightBy } from "./rights.ts";
 import type { CommitHead } from "./save.ts";
-import { checkCount, pointsToSeveral, withLinks, writeLinks } from "./several-links.ts";
+import { checkCount, withLinks, writeLinks } from "./several-links.ts";
 import { idTaken, writeNew } from "./write.ts";
 
 export interface Creation extends Omit<Place, "catalog"> {

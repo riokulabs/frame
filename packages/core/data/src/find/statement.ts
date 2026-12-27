@@ -12,6 +12,7 @@ import { tooLargeWith } from "./limits.ts";
 import type { LastRecord } from "./mark.ts";
 import { fieldsOf, keyOf, type SortPart } from "./names.ts";
 import { type Half, type Joined, orderOf } from "./order.ts";
+import { linkTableIn } from "./several-links.ts";
 
 export interface Listed {
   readonly model: Model;
@@ -27,6 +28,8 @@ export interface Listed {
   readonly readable: (related: Ref) => Plain;
   /** Absent: every field. */
   readonly select?: readonly Part[];
+  /** Of the fields with several links, only these are in the answer or in `restricted`. Absent: all of them. */
+  readonly links?: readonly Ref[];
   readonly sort: readonly SortPart[];
   /** Absent: every record that the rule shows. */
   readonly ids?: readonly string[];
@@ -84,35 +87,52 @@ export async function readRows(session: Session, listed: Listed) {
 /** The relation that leads to the page, and the records of the page. */
 export interface Link {
   readonly field: Ref;
+  /** Of a field with several links: whether the records of the page have it, or are what it points to. */
+  readonly through?: { readonly holder: Ref; readonly isOwn: boolean };
   readonly ids: readonly string[];
-  /** For each of the records. Absent: all, and `most` for all of them together. */
+  /** For each of the records. Absent: all. */
   readonly limit: number | undefined;
+  /** For all of them together. */
   readonly most: number;
+  /** No list of the question is complete, so its limits see to it that no more than `most` come. */
+  readonly isLimited: boolean;
 }
 
 /**
  * For each of these records, one more than the limit, in the order of the question. `parent` says to which one a row
- * belongs. The rights and the condition stand in the inner query, so nothing that is hidden takes a place. Without a limit, one
- * more than `most` comes at most.
+ * belongs. The rights and the condition stand in the inner query, so nothing that is hidden takes a place. Without
+ * a limit, all come. If they are more than `most` together, some are missing, and still more than that come.
  */
-export async function readSeveral(session: Session, listed: Unlimited, { field, ids, limit, most }: Link) {
+export async function readSeveral(
+  session: Session,
+  listed: Unlimited,
+  { field, through, ids, limit, most, isLimited }: Link,
+) {
   const { table } = listed;
   // Two halves would be two statements, so all stand in one order.
   const { joined, halves } = orderOf({ ...listed, isFirst: false });
-  const [link] = columnsOf(table, field);
+  const [link] = through === undefined ? columnsOf(table, field) : [{ name: through.isOwn ? "record" : "target" }];
   const [half] = halves;
   if (link === undefined || half === undefined) {
     throw new TypeError("Nobody knows which records belong to each one of the page.");
   }
   const { wanted, shape, ...given } = givenIn(listed);
-  const from = `t.${link.name}`;
-  const own = selectionOf(session, listed, { ...given, joined, half })
+  const from = through === undefined ? `t.${link.name}` : `links.${link.name}`;
+  const other = through?.isOwn === true ? "links.target" : "links.record";
+  const all = selectionOf(session, listed, { ...given, joined, half });
+  const own = (
+    through === undefined
+      ? all
+      : all.innerJoin(`${linkTableIn(listed.tables, { holder: through.holder, field }).name} as links`, (join) =>
+          join.onRef("links.workspace_id", "=", "t.workspace_id").onRef(other, "=", "t.id"),
+        )
+  )
     .select(`${from} as parent`)
     .where(from, "in", ids);
   if (limit === undefined) {
     const query = half.steps
       .map((step) => orderedBy(session, step))
-      .reduce((all, { value, direction }) => all.orderBy(value, direction), own)
+      .reduce((sorted, { value, direction }) => sorted.orderBy(value, direction), own)
       .limit(most + 1);
     return { wanted, rows: await rowsOf(session, listed, query, { ...shape, parent: "id" }) };
   }
@@ -131,7 +151,9 @@ export async function readSeveral(session: Session, listed: Unlimited, { field, 
     .selectFrom(numbered.as("numbered"))
     .select(names)
     .where("place", "<=", limit + 1)
-    .orderBy("place");
+    .orderBy("place")
+    // The one more of each list stands behind all that count.
+    .$if(!isLimited, (list) => list.limit(most + ids.length + 1));
   return { wanted, rows: await rowsOf(session, listed, query, { ...shape, parent: "id" }) };
 }
 

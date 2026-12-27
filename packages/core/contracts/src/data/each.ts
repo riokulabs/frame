@@ -7,6 +7,11 @@ import type { FoundRecord, Page, Question } from "./question.ts";
 const ownNames = ["limit", "after", "offset", "count"] as const;
 /** The most that one question can give. */
 const mostAtOnce = 200;
+/**
+ * On a question of `each`: a page with fewer records than its limit is good too, if 200 are too many for one answer with all that
+ * they bring along. `data` tries that itself. Around it, an action would count each try that was too large as an error of its code.
+ */
+export const takesFewer: unique symbol = Symbol.for("data.takesFewer");
 
 export type EachQuestion = Omit<Question, "from" | "include" | (typeof ownNames)[number]> & {
   readonly include?: InCode;
@@ -16,10 +21,6 @@ type Find = (
   question: Omit<Question, "from" | "include"> & { readonly include?: InCode },
   options?: FindOptions,
 ) => Promise<Page>;
-
-/** With the records that its relations bring along, a page can be too large for one answer. Then a smaller one may fit. */
-const isTooLarge = (error: unknown) =>
-  error instanceof Error && "code" in error && error.code === "data.query_too_large";
 
 /**
  * Each page is a question of its own to `find`, so it has the same rights, the same time and the same connection as one
@@ -36,25 +37,16 @@ export const eachOf =
     if (wrong !== undefined) {
       throw new TypeError(`${wrong}: leave it out. "each" gives every record that fits. For one page there is "find".`);
     }
-    return { [Symbol.asyncIterator]: () => recordsOf((page) => find({ ...question, ...page }, options)) };
+    return {
+      async *[Symbol.asyncIterator]() {
+        let [limit, after] = [mostAtOnce, undefined as string | undefined];
+        do {
+          const asked = { ...question, limit, ...(after !== undefined && { after }), [takesFewer]: true };
+          const page = await find(asked, options);
+          yield* page.records;
+          after = page.next;
+          limit = page.records.length;
+        } while (after !== undefined);
+      },
+    };
   };
-
-async function* recordsOf(pageAt: (page: { readonly limit: number; readonly after?: string }) => Promise<Page>) {
-  let limit = mostAtOnce;
-  let after: string | undefined;
-  while (true) {
-    try {
-      const page = await pageAt({ limit, ...(after !== undefined && { after }) });
-      yield* page.records;
-      after = page.next;
-      if (after === undefined) {
-        return;
-      }
-    } catch (error) {
-      if (limit === 1 || !isTooLarge(error)) {
-        throw error;
-      }
-      limit = Math.ceil(limit / 4);
-    }
-  }
-}

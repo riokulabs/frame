@@ -20,7 +20,7 @@ type NameOf<Name> = keyof RecordOf<Name> & string;
 
 /** At most one record. */
 interface OfOne<Name> {
-  readonly select?: readonly NameOf<Name>[];
+  readonly select?: readonly ListedIn<Name>[];
   readonly include?: Including<EntryOf<Name>>;
 }
 interface OfSeveral<Name> extends OfOne<Name> {
@@ -60,13 +60,26 @@ export type Exactly<E, Given> =
           : never;
       };
 
+/** The fields with several links. Only the one record that code asked for by itself has their IDs. */
+type SeveralIn<E> =
+  unknown extends LinksOf<E>
+    ? never
+    : {
+        [Name in keyof LinksOf<E>]: LinksOf<E>[Name] extends readonly [unknown] ? Name : never;
+      }[keyof LinksOf<E>];
+/** What each of several records has by itself. The other fields come with `include`. */
+export type ListedField<E extends Entry> = Exclude<keyof E["record"] & string, SeveralIn<E>>;
+/** What an answer says of the fields of a record that are not all there. */
+export type Marks = Pick<FoundRecord, "restricted" | "moreHidden">;
+
+type ListedIn<Name> = EntryOf<Name> extends infer E extends Entry ? ListedField<E> : NameOf<Name>;
 type SelectIn<Name, Given> = Given extends { readonly select: readonly (infer Field)[] }
-  ? Field & NameOf<Name>
-  : NameOf<Name>;
+  ? Field & ListedIn<Name>
+  : ListedIn<Name>;
 type IncludeIn<Given> = Given extends { readonly include: infer Inside } ? Inside : None;
 type Shown<Name, Given> =
   EntryOf<Name> extends infer E extends Entry
-    ? With<E, SelectIn<Name, Given> & keyof E["record"], IncludeIn<Given>> & Pick<FoundRecord, "restricted">
+    ? With<E, SelectIn<Name, Given> & keyof E["record"], IncludeIn<Given>> & Marks
     : FoundRecord;
 type Brought<Link, Given, Value> = Link extends readonly [infer Name]
   ? { readonly records: readonly Shown<Name, Given>[]; readonly more: boolean }

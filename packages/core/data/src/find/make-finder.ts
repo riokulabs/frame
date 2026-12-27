@@ -4,6 +4,7 @@ import type { Json, Page, Ref } from "@unpublished/contracts";
 import { type Database, DatabaseError, type Session, type Table } from "@unpublished/database";
 import { collectionIn, entriesOf, type Model } from "@unpublished/schema";
 import { DataError } from "../error.ts";
+import { isOfRecords, markTooMany } from "./answer-size.ts";
 import { certainOf } from "./certain.ts";
 import { countOf } from "./count.ts";
 import { listedOf, listOf } from "./include.ts";
@@ -27,6 +28,8 @@ export interface Asking {
   readonly zone: string;
   /** It has more time. */
   readonly job?: boolean;
+  /** For a question of code: a list without a limit has every record, or there is an error. */
+  readonly isComplete?: boolean;
 }
 export interface Finder {
   /** In the transaction of an action, an error of the database stays as it is: only then the action is tried again. */
@@ -72,9 +75,11 @@ interface Prepared extends Pick<Asking, "now" | "zone"> {
   readonly bearers: readonly Principal[];
   /** Only for code: whoever may not read everything is refused (rule 49). */
   readonly certain?: boolean;
+  /** Only for code: what a field with several links gives, as for `listOf`. */
+  readonly several?: "ids" | "rights";
   /** Only for code: the name of a field that it adds up. */
   readonly sum?: string;
-  /** Only for code: a list without a limit has every record, or is refused if these are too many for one answer. */
+  /** A list without a limit has every record, or is refused if these are too many for one answer. */
   readonly isComplete?: boolean;
   /** For all its statements together. */
   readonly ms?: number;
@@ -84,16 +89,22 @@ interface Prepared extends Pick<Asking, "now" | "zone"> {
 export function prepare(
   { model, tables, access }: Place,
   question: unknown,
-  { bearers, now, zone, certain = false, sum, isComplete = false, ms = mostMs.usual }: Prepared,
+  { bearers, now, zone, certain = false, several, sum, isComplete = false, ms = mostMs.usual }: Prepared,
 ) {
-  const read = readQuestion(model, question, { now: Date.parse(now), zone }, isComplete);
+  const read = readQuestion(
+    model,
+    question,
+    { now: Date.parse(now), zone },
+    { takesSeveral: several !== undefined, isComplete },
+  );
   const collection = read.collection && collectionIn(model, read.collection);
   const rule = collection && access.ruleOf(bearers, `${collection.name}.read`);
   if (rule?.never ?? isText(question)) {
     throw new DataError("access.denied", "There is no such collection, or you may not read it.");
   }
   if (!read.ok) {
-    throw faultsOf(read);
+    const error = faultsOf(read);
+    throw read.faults.every(isOfRecords) ? markTooMany(error) : error;
   }
   const given = supported(read.question);
   const summed = sum === undefined ? undefined : summedIn(collectionIn(model, given.collection), sum);
@@ -111,7 +122,7 @@ export function prepare(
     /** With `ids`, only what fits among these records. */
     async list(whole: Session, mark?: LastRecord, ids?: readonly string[]) {
       const session = whole.within(ms);
-      const found = await listOf(session, place, { ...asked, ...(mark && { mark }) }, ids);
+      const found = await listOf(session, place, { ...asked, several, ...(mark && { mark }) }, ids);
       const count = asked.count && (await countOf(session, listedOf(place, asked), asked.count));
       return { ...found, ...(count && { count }) };
     },

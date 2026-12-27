@@ -24,6 +24,8 @@ export interface FoundRecord {
   readonly id: string;
   readonly version: number;
   readonly restricted?: readonly string[];
+  /** The fields with several links that point to others too, which somebody may not see. It never says how many. */
+  readonly moreHidden?: readonly string[];
   readonly [field: string]:
     | Json
     | Unavailable

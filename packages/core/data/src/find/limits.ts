@@ -38,6 +38,11 @@ function recordsIn({ limit, include }: Pick<ReadQuestion, "limit" | "include">):
   return Math.min(limit, most.limit) * each.reduce((sum, records) => sum + records, 1);
 }
 
+/** Whether a list in it is complete, so that nobody knows before how many records it has. */
+export const isOpen = ({ limit, include }: Pick<ReadQuestion, "limit" | "include">): boolean =>
+  limit === undefined ||
+  include.some(({ isSingle, question }) => isOpen(isSingle ? { ...question, limit: 1 } : question));
+
 type Compared = Extract<CheckedCondition, { form: unknown }>;
 const exact = ["eq", "in"];
 const byOrder = [...exact, "startsWith", "lt", "lte", "gt", "gte"];
