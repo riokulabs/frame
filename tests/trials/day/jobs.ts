@@ -8,6 +8,10 @@ import type { Rows } from "./rows.ts";
 const longestPause = 120_000;
 /** A fault is written down before it begins, so a server still does something for a moment. */
 const lastMoment = 1000;
+/** A job of the trial takes about a second. A fault that begins later than this after its begin has not hit it. */
+const longestRun = 10_000;
+/** With the third server that goes down with it, a job has failed. */
+const mostFaultsOfJob = 2;
 /** The route starts the bill this long after the request. */
 const billDelay = 5000;
 
@@ -119,9 +123,13 @@ export class Jobs implements StartedWork {
       return;
     }
     let latest = at + longestPause;
+    let count = 0;
     for (const fault of this.#faults) {
-      if (fault.jobAgainMs !== undefined && fault.at <= latest && endOf(fault) >= at) {
+      const canDelay = fault.jobAgainMs !== undefined && fault.at <= latest && endOf(fault) >= at;
+      // While nothing can be saved, no server has the job, so that takes none of its tries.
+      if (canDelay && (fault.stopsAll || count < mostFaultsOfJob)) {
         latest = Math.max(latest, endOf(fault) + longestPause);
+        count += fault.stopsAll ? 0 : 1;
       }
     }
     if (firstRun > latest) {
@@ -134,7 +142,7 @@ export class Jobs implements StartedWork {
 const endOf = ({ kind, at, until }: Fault): number => (kind === "killed" ? at : until);
 
 /**
- * Either the server that had begun the job was hit before the job had ended. Or this one had stood still with the job, and goes on
+ * Either the server that had begun the job was hit while it ran. Or this one had stood still with the job, and goes on
  * where it was, although another one has done it meanwhile.
  */
 function mayRunAgain(fault: Fault, before: Run, now: Run): boolean {
@@ -142,7 +150,8 @@ function mayRunAgain(fault: Fault, before: Run, now: Run): boolean {
   if (jobAgainMs === undefined || now.at > endOf(fault) + longestPause) {
     return false;
   }
-  const wasHit = servers.includes(before.server) && before.at < endOf(fault) + lastMoment && now.at >= at + jobAgainMs;
+  const wasRunning = at <= before.at + longestRun && before.at < endOf(fault) + lastMoment;
+  const wasHit = servers.includes(before.server) && wasRunning && now.at >= at + jobAgainMs;
   const wokeUp = savesLate === true && servers.includes(now.server) && now.at >= until && now.at <= until + tailMs;
   return wasHit || wokeUp;
 }

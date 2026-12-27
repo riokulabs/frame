@@ -1,19 +1,14 @@
 // Counts the lists of a trial of any length, and says whether something was lost, was done twice or was shown to somebody else. It
 // reads them once from front to back, so a whole day fits into little memory.
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { entriesOf } from "../support/list-file.ts";
 import {
   type EndedEntry,
   type FaultEntry,
   type HistoryEntry,
   type LetterEntry,
-  listFiles,
   requestKinds,
   type SentEntry,
   type ServerEntry,
   type StoredState,
-  type TrialLists,
 } from "../support/lists.ts";
 import { faultsFrom } from "./faults.ts";
 import { type JobHits, Jobs } from "./jobs.ts";
@@ -97,49 +92,4 @@ function hasLooked(
     "nothing of a killed server is left": "killed" in faults,
   };
   return rows.every(({ row, checked }) => checked > 0 || isAsked[row] === false);
-}
-
-/** Those of a day. What is stored stands there one record to a line, because all of it does not fit into one text. */
-export const dayFiles = {
-  ...listFiles,
-  faults: "faults.jsonl",
-  records: "records.jsonl",
-  history: "history.jsonl",
-  rest: "rest.json",
-} as const;
-
-export function readDay(folder: string): DayLists {
-  const rest: Pick<DayLists, "jobs" | "countedByApp"> = JSON.parse(readFileSync(join(folder, dayFiles.rest), "utf8"));
-  return {
-    requests: entriesOf(folder, dayFiles.requests),
-    letters: entriesOf(folder, dayFiles.letters),
-    servers: entriesOf(folder, dayFiles.servers),
-    faults: existsSync(join(folder, dayFiles.faults)) ? entriesOf(folder, dayFiles.faults) : [],
-    records: entriesOf(folder, dayFiles.records),
-    history: entriesOf(folder, dayFiles.history),
-    jobs: rest.jobs,
-    countedByApp: rest.countedByApp,
-  };
-}
-
-/** The lists of a shorter trial, which fit into memory. */
-export function dayFrom(
-  { requests, letters, servers, stored }: TrialLists,
-  faults: readonly FaultEntry[] = [],
-): DayLists {
-  const { customers, projects, invoices, history, jobs, countedByApp } = stored;
-  return {
-    requests,
-    letters,
-    servers,
-    faults,
-    jobs,
-    countedByApp,
-    records: [
-      ...customers.map((one) => ({ type: "customer" as const, ...one })),
-      ...projects.map((one) => ({ type: "project" as const, ...one })),
-      ...invoices.map((one) => ({ type: "invoice" as const, ...one })),
-    ],
-    history: history.toSorted((a, b) => (a.record === b.record ? a.version - b.version : a.record < b.record ? -1 : 1)),
-  };
 }

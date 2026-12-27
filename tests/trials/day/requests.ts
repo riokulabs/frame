@@ -13,7 +13,8 @@ const shortestPause = 1000;
 const longestMemory = 600_000;
 
 /** The first request is still running, or the app cannot tell: whoever asked has to ask again. */
-const noOutcome = new Set(["request.in_progress", "system.outcome_unknown"]);
+const inProgress = "request.in_progress";
+const noOutcome = new Set([inProgress, "system.outcome_unknown"]);
 const busy = "system.busy";
 const changed = "data.version_conflict";
 const allowed = "only what a fault allows goes wrong";
@@ -65,7 +66,12 @@ export interface Explained {
   afterwards: number;
   /** So long somebody waited, in milliseconds, also for a good answer. */
   longestMs: number;
+  /** How often a server that it did not hit said that the first attempt still runs, and for how long after that one was over. */
+  stillRuns: number;
+  longestStillRunsMs: number;
 }
+
+const nothing: Explained = { answers: 0, afterwards: 0, longestMs: 0, stillRuns: 0, longestStillRunsMs: 0 };
 
 export class Requests {
   readonly lost: LostAnswers;
@@ -205,14 +211,18 @@ export class Requests {
     }
   }
 
-  /** No fault at this server explains it. One at another server still can. */
+  /** No fault at this server explains it. */
   #failed({ about }: SentEntry, attempts: readonly Attempt[], { at, status, code = "" }: EndedEntry, what: string) {
-    // Nobody can say yet what became of an attempt that a fault broke off.
-    const isWaiting = noOutcome.has(code) && attempts.some(({ fault }) => fault !== undefined);
+    // The database may hold the change of a server that a fault hit for a while. Its outcome is known as soon as that is over.
+    const broken = code === inProgress ? attempts.find(({ fault }) => fault !== undefined) : undefined;
     const how = status === undefined ? "no answer" : `${status} ${code}`.trim();
     if (code === busy && about !== undefined) {
       this.#doubtful.push({ record: about, at, what: `${what}: ${how}` });
-    } else if (!isWaiting) {
+    } else if (broken?.fault !== undefined) {
+      const one = this.#explainedBy(broken.fault.kind);
+      one.stillRuns += 1;
+      one.longestStillRunsMs = Math.max(one.longestStillRunsMs, at - (broken.ended?.at ?? at));
+    } else {
       this.#rows.wrong(allowed, at, `${what}: ${how}`);
     }
   }
@@ -240,7 +250,9 @@ export class Requests {
       const one = this.#explainedBy(kind);
       one.longestMs = Math.max(one.longestMs, tookMs);
     }
-    if (tookMs > Math.max(slowestAttempt, ...hitting.map(({ longestWaitMs = 0 }) => longestWaitMs))) {
+    // One that began later is not the reason why nobody had answered by then.
+    const reasons = hitting.filter((fault) => fault.at <= at - tookMs + slowestAttempt);
+    if (tookMs > Math.max(slowestAttempt, ...reasons.map(({ longestWaitMs = 0 }) => longestWaitMs))) {
       const during =
         hitting.length === 0 ? "" : `, while a fault hit it: ${hitting.map(({ kind }) => kind).join(", ")}`;
       this.#rows.wrong(row, at, `${what}: ${tookMs} ms${during}`);
@@ -248,7 +260,7 @@ export class Requests {
   }
 
   #explainedBy(kind: string): Explained {
-    const one = this.explained.get(kind) ?? { answers: 0, afterwards: 0, longestMs: 0 };
+    const one = this.explained.get(kind) ?? { ...nothing };
     this.explained.set(kind, one);
     return one;
   }

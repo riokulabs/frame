@@ -112,6 +112,12 @@ test("S-055.1 a server that stood still goes on with a job that another one has 
   twice.history.splice(7, 0, { record: "i3", version: 1, at: 190_060 });
   twice.countedByApp.invoices = 3;
   assert.deepEqual(mistakes(twice), [["each bill is written once", { 0: 1 }]]);
+
+  // The server that had sent the letter stands still 95 seconds later. That is no reason to send it again.
+  const again = goodDay();
+  again.letters[0] = { at: 5100, server: "one", job: "j1", invoice: "i1" };
+  again.letters.push({ at: 160_000, server: "two", job: "j1", invoice: "i1" });
+  assert.deepEqual(mistakes(again), [["each job runs soon, and again only after a fault", { 0: 1 }]]);
 });
 
 test("S-055.1 a fault excuses no wrong answer, no request that hangs at a dead server, and no server that it does not hit", () => {
@@ -150,6 +156,15 @@ test("S-055.1 a fault excuses no wrong answer, no request that hangs at a dead s
     healthy.countedByApp.projects = 3;
     assert.deepEqual(mistakes(healthy), [[allowed, { 0: 1 }]], code);
   }
+
+  // Also if a fault broke off an attempt before: this server has a database that answers.
+  const unknown = goodDay();
+  unknown.requests = unknown.requests.map((entry) =>
+    entry.event === "ended" && entry.request === "late" && entry.attempt === 2
+      ? { ...entry, status: 503, code: "system.outcome_unknown" }
+      : entry,
+  );
+  assert.deepEqual(mistakes(unknown), [[allowed, { 0: 1 }]]);
 });
 
 test("S-055.1 two people change the same version, and both hear yes: one of the changes is lost, and that is found", () => {
