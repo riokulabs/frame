@@ -51,7 +51,7 @@ function run(code: string, ...flags: string[]) {
 test("each package has what the list names and nothing else, and nothing in it leads back to this repository", () => {
   assert.deepEqual(problems, []);
   const manifests = globSync("packed/*/package.json", { cwd: place });
-  assert.equal(manifests.length, 4);
+  assert.equal(manifests.length, 5);
   for (const file of manifests) {
     const { private: isPrivate, scripts } = JSON.parse(readFileSync(join(place, file), "utf8"));
     assert.deepEqual([isPrivate, scripts], [true, undefined], file);
@@ -190,13 +190,13 @@ test("each name of the repository has one outside, and a part of the core gets o
 });
 
 test("only the addresses that are meant for people can be imported", () => {
-  const code = `for (const name of ["", "/testing", "/app", "/dist/data.js", "/data", "/package.json"]) {
+  const code = `for (const name of ["", "/testing", "/app", "/telemetry", "/dist/data.js", "/data", "/package.json"]) {
     console.log(name, await import("@riokulabs/frame" + name).then(() => "there", ({ code }) => code));
   }
   console.log(await import("#ours/data").then(() => "there", () => "not there"));`;
   assert.equal(
     run(code),
-    ` there\n/testing there\n/app there\n${["/dist/data.js", "/data", "/package.json"].map((name) => `${name} ERR_PACKAGE_PATH_NOT_EXPORTED\n`).join("")}not there\n`,
+    ` there\n/testing there\n/app there\n/telemetry there\n${["/dist/data.js", "/data", "/package.json"].map((name) => `${name} ERR_PACKAGE_PATH_NOT_EXPORTED\n`).join("")}not there\n`,
   );
 });
 

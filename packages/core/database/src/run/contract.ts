@@ -3,31 +3,33 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { safeText } from "@unpublished/contracts";
 import type { Engine } from "../connect/connect.ts";
 import type { MigrationProblem } from "../plan/plan.ts";
+import { bindingTask } from "./bind.ts";
 import { carryOut, type Finished, hashOf, type LongTask, lineOf, type Run, writeAs } from "./carry-out.ts";
 import { allStepsOf, cannotFill, tablesAfter, walkOf } from "./change-tables.ts";
 import type { RecordWork } from "./fill.ts";
+import { type Find, findRecords } from "./find-records.ts";
 import { releasesInUse, removeSilent, silentProcesses } from "./fits.ts";
 import { dropContracting, isOnlyChecking, type Line, namesOnServer, type Query, readJournal } from "./journal.ts";
 import { RunStopped } from "./lease.ts";
 import type { Step } from "./steps.ts";
+import { type SortedSteps, stepsThatHold } from "./still-holds.ts";
 import { giveBack, refuseGivenOutTwice } from "./taken.ts";
 
 type Means = Omit<Run, "lines" | "names"> & { readonly work: RecordWork | undefined };
 type One = Finished[number];
 interface Open {
   readonly one: One;
+  readonly steps: readonly Step[];
+  readonly leftOut: readonly Step[];
   readonly fills: readonly LongTask[];
   /** What only the older release counted with. */
   readonly givesBack: readonly LongTask[];
   readonly finds: readonly Find[];
   readonly unsupported?: MigrationProblem;
 }
-export type Find = Extract<Step, { kind: "find" }>;
 
 const stop = (problem: MigrationProblem) => new RunStopped(problem);
 const fileOf = ({ name }: One) => ({ file: `migrations/${name}.json` });
-/** An error names this many of them at most. */
-const most = 20;
 
 /** Those that were expanded and not contracted, the oldest first, up to the one that has to wait (rule 42). */
 export async function contractAll(
@@ -36,7 +38,7 @@ export async function contractAll(
   lines: Run["lines"],
 ): Promise<{ readonly done: readonly string[]; readonly stopped?: MigrationProblem }> {
   // All of them before the first step of the first one.
-  const open = openIn(finished, lines).map((one) => openOf(means, finished, one));
+  const open = openIn(finished, lines).map((one) => openOf(means, finished, lines, one));
   const done: string[] = [];
   for (const each of open) {
     means.signal?.throwIfAborted();
@@ -53,6 +55,16 @@ export async function contractAll(
   return { done };
 }
 
+/** The steps that still hold beside the later migrations that have begun. */
+export function contractingOf(engine: Engine, finished: Finished, lines: Run["lines"], one: One): SortedSteps {
+  const begun = new Set(lines.filter(({ part }) => part === "expand").map(({ migration }) => migration));
+  const later = finished.slice(finished.indexOf(one) + 1).filter(({ migration }) => begun.has(hashOf(migration)));
+  return stepsThatHold(
+    allStepsOf(engine, finished, one).contract,
+    later.map((other) => tablesAfter(engine, finished, other)),
+  );
+}
+
 /** Those that were expanded and not contracted, the oldest first. */
 export function openIn(finished: Finished, lines: Run["lines"]): Finished {
   const ended = (part: Line["part"]) =>
@@ -65,22 +77,24 @@ export function openIn(finished: Finished, lines: Run["lines"]): Finished {
   return finished.filter(({ migration }) => expanded.has(hashOf(migration)) && !contracted.has(hashOf(migration)));
 }
 
-/** Why this version cannot contract it, although nothing else stands in the way. */
+/**
+ * Why this version cannot contract it, although nothing else stands in the way. What removes something is seen in the steps, and never
+ * in what the file says about itself. Then no rule becomes binding either: nobody could go back, and nobody could end it.
+ */
 export function unsupportedIn(one: One, steps: readonly Step[]): MigrationProblem | undefined {
-  // The first step that the older release would notice.
-  const first = steps.find(({ kind }) => kind === "sql" || kind === "forget");
+  const first = steps.find((step) => step.kind === "forget" || (step.kind === "sql" && step.removal !== undefined));
   return (
     first && {
       code: "migration.unsupported_change",
-      message: "This version of the framework cannot make a rule binding or remove something yet.",
+      message: "This version of the framework cannot remove something yet, and this migration does.",
       where: [fileOf(one), { place: first.name }],
       fix: "Leave the migration as it is, expanded, and contract it with a version that can do it.",
     }
   );
 }
 
-function openOf({ engine, waits, work }: Means, finished: Finished, one: One): Open {
-  const steps = allStepsOf(engine, finished, one).contract;
+function openOf({ engine, waits, work }: Means, finished: Finished, lines: Run["lines"], one: One): Open {
+  const { kept: steps, leftOut } = contractingOf(engine, finished, lines, one);
   const fills = steps.flatMap((step): LongTask[] => {
     if (step.kind !== "fill" && step.kind !== "take") {
       return [];
@@ -96,7 +110,7 @@ function openOf({ engine, waits, work }: Means, finished: Finished, one: One): O
   };
   const unsupported = unsupportedIn(one, steps);
   return {
-    ...{ one, finds: steps.filter((step) => step.kind === "find") },
+    ...{ one, steps, leftOut, finds: steps.filter((step) => step.kind === "find") },
     fills: steps.some(({ kind }) => kind === "take") ? [...fills, count] : fills,
     givesBack: steps.flatMap((step) =>
       step.kind === "give-back" ? [{ name: step.name, walk: giveBack(engine, step) }] : [],
@@ -108,7 +122,7 @@ function openOf({ engine, waits, work }: Means, finished: Finished, one: One): O
 async function contractOne(
   means: Means,
   finished: Finished,
-  { one, fills, finds, givesBack, unsupported }: Open,
+  { one, steps, leftOut, fills, finds, givesBack, unsupported }: Open,
 ): Promise<void> {
   const { lease, engine } = means;
   // What a run left that was killed while it only checked. Its filling is done again: the older release went on since.
@@ -133,8 +147,10 @@ async function contractOne(
     if (unsupported !== undefined) {
       throw stop(unsupported);
     }
-    await carryOut(run, one, "contract", givesBack);
-    await writeAs(run, [lineOf(one, "contract", "end")]);
+    const binding = steps.filter((step) => step.kind === "sql").map((step) => bindingTask(run, one, step, steps));
+    await carryOut(run, one, "contract", [...binding, ...givesBack]);
+    const passedOver = leftOut.map(({ name }) => lineOf(one, "contract", `left-out ${name}`));
+    await writeAs(run, [...passedOver, lineOf(one, "contract", "end")]);
   } catch (error) {
     // If this fails too, `fits` does not count the beginning once the lease is over.
     await takeBack(means, one).catch(() => {});
@@ -187,6 +203,9 @@ function isOlderThan(finished: Finished, one: One): (release: string) => boolean
   return (release) => !fresh.has(release);
 }
 
+/** An error names this many releases at most. */
+const most = 20;
+
 export async function refuseInUse(query: Query, engine: Engine, finished: Finished, one: One): Promise<void> {
   const old = [...(await releasesInUse(query, engine))].filter(isOlderThan(finished, one));
   if (old.length > 0) {
@@ -222,40 +241,3 @@ export async function refuseTooEarly(query: Query, engine: Engine, one: One): Pr
     });
   }
 }
-
-const breaks = { empty: "is empty", repeated: "has the value of another record", broken: "points to no record" };
-const whatIn = ({ name }: Find) =>
-  name.startsWith("find-empty") ? breaks.empty : name.startsWith("find-repeated") ? breaks.repeated : breaks.broken;
-
-/** Counts all records that break a rule which becomes binding, and names a few. It never shows what is in them. */
-export const findRecords = (one: One, finds: readonly Find[]): LongTask => ({
-  name: "find-records",
-  async walk(turn) {
-    const found: string[] = [];
-    const where: { place: string }[] = [];
-    for (const step of finds) {
-      const { rows } = await turn((query) => query(`SELECT count(*) AS number FROM (${step.sql}) AS found`, []));
-      const number = Number(rows[0]?.number);
-      if (number === 0) {
-        continue;
-      }
-      found.push(`${step.column} ${whatIn(step)} (${number})`);
-      const some = await turn((query) =>
-        query(`${step.sql} ORDER BY r.workspace_id, r.id LIMIT ${most - where.length}`, []),
-      );
-      where.push(
-        ...some.rows.map(({ workspace_id, id }) => ({
-          place: `${step.column}: workspace ${workspace_id}, record ${id}`,
-        })),
-      );
-    }
-    if (found.length > 0) {
-      throw stop({
-        code: "migration.records_left",
-        message: `Some records break a rule of the migration ${one.name}: ${found.join(", ")}.`,
-        where: [fileOf(one), ...where],
-        fix: `Correct these records, and start again. At most ${most} are named here.`,
-      });
-    }
-  },
-});

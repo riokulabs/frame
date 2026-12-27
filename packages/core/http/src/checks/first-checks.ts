@@ -120,7 +120,7 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
       if (maybeStranger) {
         return { answer: readyAnswer(moment.isReady), failure: undefined, isStranger: true }; // Also with a sign-in (RFC 45 rule 22).
       }
-      const { code, message } = sites.checkSigningIn(request) ?? {};
+      const { code, message } = sites.checkAnybody(request) ?? {};
       return code === undefined
         ? { signingIn: { address, request, headers } }
         : failed({ code, ...(message && { message }) });
@@ -138,6 +138,7 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
         headers,
         failed,
         checkSite: sites.check,
+        checkSiteOfAnybody: sites.checkAnybody,
         whoIs: () => whoIsIt(request, moment),
         meantWorkspace: (who, memberOf) => meantWorkspace(request, who, memberOf),
         links: options.linksFor(request),

@@ -214,3 +214,37 @@ test("(S) a tent that is hidden, of another company or not there gives one answe
   assert.deepEqual(await count(), [2, 2]);
   assert.equal(workspace === other, false);
 });
+
+test("S-056.1 while many book one tent without a pause, whoever only looks at the tents does not wait with them", async (t) => {
+  const { send, tent } = await desk(t);
+  const lodge = await tent();
+  const waits = { book: [] as number[], look: [] as number[] };
+  const timed = async (kind: "book" | "look", asked: () => ReturnType<typeof send>) => {
+    const before = performance.now();
+    const { status } = await asked();
+    waits[kind].push(performance.now() - before);
+    return status;
+  };
+  let isOver = false;
+  let booked = 0;
+  // More than there are connections, each for an hour of its own, so all wait for the tent and get it.
+  const booking = Array.from({ length: 60 }, async () => {
+    while (!isOver) {
+      booked += 1;
+      const body = { tent: lodge, period: hours(booked, booked + 1) };
+      await timed("book", () => send("POST", "/api/v1/bookings", { as: ana, body }));
+    }
+  });
+  const lists: Promise<number | undefined>[] = [];
+  for (let count = 0; count < 60; count += 1) {
+    lists.push(timed("look", () => send("GET", "/api/v1/tents", { as: tom })));
+    await pause(50);
+  }
+  const statuses = new Set(await Promise.all(lists));
+  isOver = true;
+  await Promise.all(booking);
+  assert.deepEqual([...statuses], [200]);
+  const half = (all: readonly number[]) => all.toSorted((one, other) => one - other)[Math.floor(all.length / 2)] ?? 0;
+  // Compared with each other, because a slow computer makes both slower. In one line, they waited for almost the same time.
+  assert.ok(half(waits.look) * 4 < half(waits.book), `${half(waits.look)} ms to look, ${half(waits.book)} ms to book`);
+});

@@ -5,8 +5,8 @@ import { checkGiven, type MigrationProblem, type Outcome } from "../plan/plan.ts
 import { quoted } from "../tables/tables.ts";
 import { listOf, refuseNotMoved, refuseOther } from "./before-run.ts";
 import { type Finished, hashOf } from "./carry-out.ts";
-import { allStepsOf } from "./change-tables.ts";
-import { type Find, findRecords, openIn, refuseInUse, refuseTooEarly, unsupportedIn } from "./contract.ts";
+import { contractingOf, openIn, refuseInUse, refuseTooEarly, unsupportedIn } from "./contract.ts";
+import { type Find, findRecords } from "./find-records.ts";
 import { isOnlyChecking, namesOnServer, onServer, type Query, readJournal } from "./journal.ts";
 import { isLeased, RunStopped } from "./lease.ts";
 import type { RunOptions } from "./run.ts";
@@ -104,7 +104,7 @@ async function look(query: Query, engine: Engine, finished: Finished): Promise<C
   const lines = await readJournal(query);
   const open: OpenMigration[] = [];
   for (const one of openIn(finished, lines)) {
-    const { contract: steps } = allStepsOf(engine, finished, one);
+    const { kept: steps } = contractingOf(engine, finished, lines, one);
     const own = lines.filter(({ part, migration }) => part === "contract" && migration === hashOf(one.migration));
     const isBegun = !own.every(isOnlyChecking);
     const fills = await countToFill(query, engine, steps);
@@ -161,10 +161,10 @@ function changesIn(steps: readonly Step[]): Pick<OpenMigration, "binds" | "remov
   const binds: OpenMigration["binds"][number][] = [];
   const removes: string[] = [];
   for (const step of steps) {
-    const [does = "", place = ""] = step.name.split(" ");
+    const [, place = ""] = step.name.split(" ");
     if (step.kind === "take") {
       binds.push({ column: `${step.table}.${step.task.entry}`, rule: "given-out" });
-    } else if (step.kind === "sql" && does === "require") {
+    } else if (step.kind === "sql" && step.about?.does === "require") {
       binds.push({ column: place, rule: "required" });
     } else if (step.kind === "sql" && step.about?.does === "add-index" && step.about.key.kind === "uq") {
       binds.push({ column: `${step.about.table.name}.${step.about.key.columns[1]}`, rule: "unique" });
