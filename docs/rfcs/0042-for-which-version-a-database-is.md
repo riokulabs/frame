@@ -56,7 +56,7 @@ The server ends, and has written nothing.
 
    "Go on" means that the rules of RFC 19 follow.
 
-10. A server reads `sys_form` before `announce` writes the row of its process. So one that is refused has written nothing. The whole `fits` comes after `announce`, as RFC 19 rule 39 says, and reads `sys_form` once more.
+10. A server reads `sys_form` before `announce` writes the row of its process. So one that is refused has written nothing. The whole `fits` comes after `announce`, as RFC 19 rule 39 says, and reads `sys_form` once more. For the database with the list of companies, it is asked first whether that is the right one, and only then whether a run has ended there: at a wrong one, waiting would never help. Every command that writes asks all of this too, such as the one for a new key.
 11. `migration.unknown_version` ends a server, as `migration.release_too_old` does (RFC 20 rule 38). For an isolated database, both make only its workspace unavailable (RFC 35 rule 27).
 12. `database reset` does not look at the form. It removes `sys_form` last. If it is stopped before that, the next `expand` finds no journal and makes all tables. It removes only what the journal names, as RFC 26 says. So it does not help after half a restore, where the journal is missing: then the database is made anew.
 
@@ -80,7 +80,7 @@ CREATE TABLE "sys_form" (
   "oldest"   integer  NOT NULL
 );
 -- "sys_process" gets
-  "form"     integer  NOT NULL
+  "form"     bigint -- empty from a release that does not know this column
 ```
 
 ```ts
@@ -89,8 +89,9 @@ export const ownForm = 1;
 ```
 
 ```
-packages/core/database/src/migrate/   form.ts
-packages/core/database/test/migrate/  form.test.ts  fixtures/forms.json
+packages/core/database/src/run/        form.ts
+packages/core/database/test/run/       form.test.ts
+packages/core/database/test/fixtures/  forms.json
 ```
 
 ## Errors

@@ -4,7 +4,7 @@ import { type Database, type DatabaseOptions, type Engine, openPool, poolOf } fr
 import type { MigrationProblem } from "../plan/plan.ts";
 import { accountTables, directoryTables, quoted, type Table } from "../tables/tables.ts";
 import type { ServerAccess } from "./fits.ts";
-import { type FormUse, formProblem } from "./form.ts";
+import { askForm, type FormUse, formProblem } from "./form.ts";
 import { type Asks, formTables, namesOnServer, type Query, readAsApp } from "./journal.ts";
 import { madeBefore } from "./months.ts";
 
@@ -291,16 +291,29 @@ function withHome(home: Home, name: string, here: Here): MigrationProblem | unde
 }
 
 /**
- * What keeps a command from using the list of companies, or nothing. Without `control`, the app has one company, and its
- * list has to stand beside the records. It changes nothing.
+ * What keeps a server or a command from using these databases, or nothing: this version must not use one of them, or the list of
+ * companies is not where it has to be. Without `control`, the app has one company, and its list has to stand beside the records. It
+ * changes nothing. Whoever writes anything asks this first.
  */
 export async function listFits(
   records: Database,
   control: Omit<DatabaseOptions, "keyOf"> | undefined,
   onRenamed: (names: RenamedControl) => void = () => {},
 ): Promise<MigrationProblem | undefined> {
-  const { engine } = records;
-  const here: ServerAccess = { engine, pool: poolOf(records) };
+  const here: ServerAccess = { engine: records.engine, pool: poolOf(records) };
+  const form = await askForm(here, readAsApp, "serve");
+  // Waiting for a run does not help where the list is elsewhere, so that is said first.
+  return form !== undefined && form.code !== "migration.not_applied"
+    ? form
+    : ((await listProblem(here, control, onRenamed)) ?? form);
+}
+
+async function listProblem(
+  here: ServerAccess,
+  control: Omit<DatabaseOptions, "keyOf"> | undefined,
+  onRenamed: (names: RenamedControl) => void,
+): Promise<MigrationProblem | undefined> {
+  const { engine } = here;
   if (control === undefined) {
     return readAsApp(here.pool, engine, (query) => elsewhereIn(query, engine));
   }

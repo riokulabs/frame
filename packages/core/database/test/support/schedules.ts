@@ -100,11 +100,11 @@ export async function prepareSchedules(t: TestContext, engine: Engine, companies
   const ago = (seconds: number) =>
     engine === "postgres" ? `${now} - interval '${seconds} seconds'` : `${now} - INTERVAL ${seconds} SECOND`;
   /** A process of this plan runs. */
-  const runs = (database: Database, id: string, plan?: string) =>
-    announce(database, { finished: [] } as never, id, {
-      ...{ release: "1", role: "web", name: "web" },
-      ...(plan !== undefined && { plan }),
-    });
+  const runs = async (database: Database, id: string, plan?: string) => {
+    const usual = { release: "1", role: "web", name: "web" } as const;
+    const about = plan === undefined ? usual : { ...usual, plan };
+    assert.equal(await announce(database, { finished: [] } as never, id, about), undefined);
+  };
   /** This process said nothing for so long. */
   const silent = (id: string, seconds: number) =>
     ask(`UPDATE sys_process SET seen_at = ${ago(seconds)} WHERE id = '${id}'`);

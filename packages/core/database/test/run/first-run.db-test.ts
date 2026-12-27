@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Field, Ref } from "@unpublished/schema";
 import { formTables } from "../../src/run/journal.ts";
-import { announce, contract, expand, fits } from "../../src/run/run.ts";
+import { announce, contract, expand, fits, listFits } from "../../src/run/run.ts";
 import { createStatements, quoted } from "../../src/tables/tables.ts";
 import { app, csat } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
@@ -133,6 +133,9 @@ for (const engine of engines) {
       const before = await look();
       assert.deepEqual(await heard(), expects, is);
       assert.deepEqual(await look(), before, is);
+      // Whoever only wants a new key for tokens asks this, and nothing else.
+      const list = await as(database, (one) => listFits(one, undefined));
+      assert.equal(list?.code ?? "fits", expects[0], is);
       const wrote = await askServer(database, "SELECT id FROM sys_process");
       assert.equal(wrote.length, expects[0] === "fits" ? 1 : 0, is);
       await askServer(database, "DELETE FROM sys_process");
