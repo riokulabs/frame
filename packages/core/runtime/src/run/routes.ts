@@ -37,6 +37,7 @@ import {
 import {
   aroundKind,
   type FoundRoute,
+  isOpenChange,
   type KnownRoute,
   type KnownRule,
   type MessageId,
@@ -119,6 +120,7 @@ export function findRouteIn(
     return {
       name: nameInLog,
       isOpen: found.route.isOpen,
+      isOpenChange: isOpenChange(found.route),
       asksWho: found.route.asksWho,
       begin: () =>
         callFor(found, {
@@ -325,6 +327,8 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
             workspace: member.workspaceId,
             listen: listenFor({ ...options, member, records, request: sent }),
           }),
+          changesAs: (role) =>
+            changesOfAnybody(role, { runner, records, request: sent, warn: options.warn, route: found.route }),
           asRole: (role, company) =>
             rightsOf(role, { records, request: sent, company, ...(!found.route.isOpen && { member }) }),
           ...(key && {
@@ -514,6 +518,52 @@ function changesOf(
     isRepeatable: key !== undefined,
     keepsStatusAlone: once !== undefined,
     check,
+  };
+}
+
+/** The form of `crypto.randomUUID()`. */
+const madeByChance = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+/** In characters. Otherwise strangers could fill the table of the repeat keys. */
+const longestKept = 10_000;
+
+interface AnybodyIn extends Pick<RouteOptions, "runner" | "warn"> {
+  readonly records: RequestRecords | undefined;
+  readonly request: RouteRequest;
+  readonly route: KnownRoute;
+}
+/** For an open route that saves. Nobody knows who asks, so all of them are one caller, and none hears of another. */
+async function changesOfAnybody(
+  role: string,
+  { runner, records, request, route, warn }: AnybodyIn,
+): Promise<RouteChanges> {
+  if (runner === undefined || records === undefined) {
+    throw new RouteRefusal({ code: "data.not_found" }); // An app without a database has no records.
+  }
+  const workspaceId = await companyIn(request);
+  const changes = changesOf(runner, { workspaceId, asker: { kind: "system", role } }, records, request);
+  return {
+    ...changes,
+    longestKept,
+    async run(action, input, change) {
+      const { repeatKey } = request;
+      if (repeatKey !== undefined && !madeByChance.test(repeatKey)) {
+        // With a key that somebody can work out, they would get the answer of whoever sent it first.
+        const message = "Idempotency-Key has to be a random one, as crypto.randomUUID() gives it.";
+        throw new RouteRefusal({ code: "request.invalid", message });
+      }
+      const answer = await changes.run(action, input, change);
+      if (answer.ok || answer.code !== "data.conflict") {
+        return answer;
+      }
+      // It would say who is there already, such as on the list of a newsletter.
+      warn({
+        code: answer.code,
+        message: `The route ${safeText(route.name)} could not save: ${answer.message}${answer.fields === undefined ? "" : ` Fields: ${answer.fields.map(safeText).join(", ")}.`} Whoever sent it hears only that it was refused.`,
+        where: [safeText(route.file)],
+        fix: "look first whether the value is there, give both the same answer, and say the truth in a mail.",
+      });
+      return { ok: false, code: "action.refused", message: "This was not saved." };
+    },
   };
 }
 

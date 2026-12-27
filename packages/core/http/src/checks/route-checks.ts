@@ -68,7 +68,14 @@ export interface RouteCall<Asker> {
 }
 export type RouteMatch<Asker> =
   /** `name` is that for the log. */
-  | { readonly name: string; readonly isOpen: boolean; readonly asksWho?: boolean; begin(): RouteCall<Asker> }
+  | {
+      readonly name: string;
+      readonly isOpen: boolean;
+      /** An open one that saves. A page of another website must not send to it in the name of its visitors. */
+      readonly isOpenChange?: boolean;
+      readonly asksWho?: boolean;
+      begin(): RouteCall<Asker>;
+    }
   | { readonly name?: undefined; readonly allowed: readonly string[] };
 /** Finds the route for a method and the parts of an address. Nothing if there is nothing at this address. */
 export type FindRoute<Asker> = (method: string, path: readonly string[]) => RouteMatch<Asker> | undefined;
@@ -91,6 +98,8 @@ export interface RouteChecks<Asker> {
   readonly headers: Readonly<Record<string, string>>;
   readonly failed: (failure: Failure) => Answered;
   readonly checkSite: (request: ReadRequest) => SiteRefusal | undefined;
+  /** For whoever brings no sign-in and saves something all the same. */
+  readonly checkSiteOfAnybody: (request: ReadRequest) => SiteRefusal | undefined;
   readonly whoIs: () => Promise<Who<Asker>>;
   readonly meantWorkspace: (
     who: Exclude<Who<Asker>, { readonly kind: "nobody" }>,
@@ -127,6 +136,10 @@ export async function checkForRoute<Asker>(checks: RouteChecks<Asker>): Promise<
     return { failure, answer: { ...answer, headers: { ...answer.headers, allow: match.allowed.join(", ") } } };
   }
   if (isOpen) {
+    const foreign = match.isOpenChange ? checks.checkSiteOfAnybody(request) : undefined;
+    if (foreign !== undefined) {
+      return checks.failed(foreign);
+    }
     return match.asksWho
       ? withVisitor(checks, match.begin())
       : { routed: { request, call: match.begin(), headers, namedWorkspace, links } };

@@ -227,7 +227,12 @@ test("a route that changes records says what it changes and how that is called, 
       { roles: ["core.owner"], action: "project.rename", handle },
       "action is only for a route that changes records.",
     ],
-    ["POST /a", { ...change, from: "anyone" }, "writes stands at a route that is open to anybody."],
+    [
+      "POST /a",
+      { ...change, from: "anyone" },
+      "runsAs is missing. Nobody is signed in here, so a role has to have the right to save.",
+      "limit is missing. Anybody could save here as often as they like.",
+    ],
     ["POST /:name", { ...change, body: { name: string() } }, "body.name has the same name as one in params."],
     [
       "POST /a",

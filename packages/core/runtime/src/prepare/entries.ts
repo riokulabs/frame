@@ -21,6 +21,7 @@ import type { Model } from "@unpublished/schema";
 import { rolesIn } from "./access.ts";
 import type { Catalog } from "./catalog.ts";
 import { jobsWithoutRight } from "./check-jobs.ts";
+import { notesOnOpenChanges } from "./open-changes.ts";
 import type { OwnCode } from "./own-code.ts";
 import { pluginAddresses } from "./plugin-addresses.ts";
 import { notesOnUnused } from "./unused-actions.ts";
@@ -125,7 +126,15 @@ export function entriesOf(options: EntryOptions): EntriesResult {
             isAllowed: isAllowedAnywhere,
             holdsSecret: app.holdsSecret,
           });
-    return { ok: true, entries: result.prepared, notes: [...result.notes, ...ofJobs.notes], unused };
+    const ofOpen =
+      catalog === undefined
+        ? []
+        : notesOnOpenChanges({
+            catalog,
+            collections: model.collections.map(({ name }) => name),
+            routes: result.prepared.of(routeKind).routes,
+          });
+    return { ok: true, entries: result.prepared, notes: [...result.notes, ...ofJobs.notes, ...ofOpen], unused };
   }
   return { ok: false, problems: [...others, ...(result.ok ? [] : result.problems)] };
 }
