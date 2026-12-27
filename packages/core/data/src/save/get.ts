@@ -1,9 +1,9 @@
 // Gives one record to code (RFC 24, `get`).
 import type { Access, Principal } from "@unpublished/access";
 import { type FoundRecord, type Got, type ReadCollection, safeText } from "@unpublished/contracts";
-import type { Collection } from "@unpublished/schema";
+import { type Collection, nameIn } from "@unpublished/schema";
 import { notFound } from "../error.ts";
-import { hidden, namesIn, oneWith, pageOf, readableBy, readRows, withHidden } from "../find/find.ts";
+import { hidden, namesIn, oneWith, pageOf, readableBy, readRows, withHidden, withIds } from "../find/find.ts";
 import type { Place } from "./lock.ts";
 import { isId, tableIn } from "./places.ts";
 
@@ -56,7 +56,11 @@ export async function get(
     readable: readableBy({ model, access }, bearers),
     ...(parts === undefined ? {} : { select: parts }),
   });
-  return shownOf(pageOf(wanted, rows, 1).records[0], select);
+  const [record] = pageOf(wanted, rows, 1).records;
+  const names = select && new Set(select);
+  const fields = collection.fields.filter((field) => names?.has(nameIn(collection, field)) ?? true);
+  const place = { model, tables, access, bearers };
+  return shownOf(record && (await withIds(session, place, { collection, fields }, record)), select);
 }
 
 /** A copy leaves out what is hidden, so each of these names gets its error anew. */

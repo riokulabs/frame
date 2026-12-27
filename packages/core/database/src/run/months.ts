@@ -129,13 +129,24 @@ const grown: Readonly<Record<string, string>> = {
   sys_token_key: "made_at",
 };
 const schemas: Readonly<Record<Engine, string>> = { postgres: "current_schema()", mariadb: "DATABASE()" };
-const withoutColumn = (engine: Engine): string => `SELECT t.table_name AS name FROM information_schema.tables t
-  WHERE t.table_schema = ${schemas[engine]} AND (${Object.entries(grown)
+// Each table by its fixed name. MariaDB took many times as long when one question compared the names of tables and columns with each
+// other, and servers that started together held each other up until none was in time.
+const columnsOf = (engine: Engine): string =>
+  Object.keys(grown)
     .map(
-      ([table, column]) => `t.table_name = '${table}' AND NOT EXISTS (SELECT 1 FROM information_schema.columns c
-        WHERE c.table_schema = t.table_schema AND c.table_name = t.table_name AND c.column_name = '${column}')`,
+      (table) => `SELECT table_name AS name, column_name AS col FROM information_schema.columns
+        WHERE table_schema = ${schemas[engine]} AND table_name = '${table}'`,
     )
-    .join(" OR ")})`;
+    .join(" UNION ALL ");
+
+/** The first of these tables that is there without its column. */
+async function withoutColumn(query: Query, engine: Engine): Promise<string | undefined> {
+  const { rows } = await query(columnsOf(engine), []);
+  return Object.entries(grown).find(([table, column]) => {
+    const columns = rows.filter(({ name }) => name === table).map(({ col }) => col);
+    return columns.length > 0 && !columns.includes(column);
+  })?.[0];
+}
 
 /**
  * What is wrong with a database from before the first release: its history was made in one piece, or a table of the
@@ -143,8 +154,8 @@ const withoutColumn = (engine: Engine): string => `SELECT t.table_name AS name F
  */
 export async function madeBefore(query: Query, engine: Engine): Promise<MigrationProblem | undefined> {
   const [history] = (await query(isSplit[engine], [])).rows;
-  const [other] = (await query(withoutColumn(engine), [])).rows;
-  const table = history === undefined || history.split ? other?.name : "sys_commit";
+  const other = await withoutColumn(query, engine);
+  const table = history === undefined || history.split ? other : "sys_commit";
   return table === undefined
     ? undefined
     : {

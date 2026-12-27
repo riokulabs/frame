@@ -136,7 +136,7 @@ export async function inWorkspace<T>(
 }
 
 /** For each pool, what runs inside the function of a call. It outlives the call in whatever the function left behind. */
-const outer = new WeakMap<Pool, AsyncLocalStorage<{ holds: boolean }>>();
+const outer = new WeakMap<Pick<Pool, "use">, AsyncLocalStorage<{ holds: boolean }>>();
 
 /**
  * One transaction, begun again after a conflict. Inside this package only: nothing here looks for the workspace in a
@@ -144,7 +144,7 @@ const outer = new WeakMap<Pool, AsyncLocalStorage<{ holds: boolean }>>();
  */
 export async function inTransaction<T>(
   engine: Engine,
-  pool: Pool,
+  pool: Pick<Pool, "use">,
   kind: keyof Calls,
   run: (query: Ask, work: Work) => Promise<T>,
   { statementMs = usualMs, signal, withoutNames = false }: CallOptions = {},

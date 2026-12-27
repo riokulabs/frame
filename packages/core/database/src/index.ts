@@ -137,7 +137,7 @@ export { type TestServer, testServerOf } from "./test-server.ts";
 export {
   type EndOfOldKeys,
   type FoundToken,
-  findToken,
+  findTokens,
   mayNotWrite,
   type NewTokenKey,
   openTokenKeys,

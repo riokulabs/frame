@@ -1,6 +1,7 @@
 // The three tables that a run keeps for itself (RFC 19), and how it speaks to the server.
 import type { Connection, Engine, Pool } from "../connect/connect.ts";
 import { type Column, createStatements, type Table } from "../tables/tables.ts";
+import { type Calls, inTransaction } from "../transaction/transaction.ts";
 
 export type Query = Connection["query"];
 
@@ -93,7 +94,25 @@ const settings = {
 
 export const usualIdleMs = 20_000;
 
-/** Runs `work` with a connection of a run. The pool takes the settings away again. */
+/** Runs questions on a server. */
+export type Asks = <T>(pool: Pick<Pool, "use">, engine: Engine, work: (query: Query) => Promise<T>) => Promise<T>;
+
+const asApp =
+  (kind: keyof Calls): Asks =>
+  (pool, engine, work) =>
+    inTransaction(engine, pool, kind, (ask, inTurn) => work((text, values) => inTurn(() => ask(text, values))));
+/**
+ * What a running app asks by itself. A program that gives each transaction another connection can stand before the server, so all of it
+ * stands in one, with its settings. All questions of `work` see one moment.
+ */
+export const readAsApp = asApp("read");
+/** The same for what is saved. */
+export const saveAsApp = asApp("transaction");
+
+/**
+ * Only for a run that changes the database, which goes straight to the server: the settings count for the connection, and a
+ * program in between would give it to others with them. The pool takes them away again.
+ */
 export function onServer<T>(
   pool: Pick<Pool, "use">,
   engine: Engine,

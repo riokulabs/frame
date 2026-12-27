@@ -1,9 +1,9 @@
 // Makes the months of the history that are missing, so it does not matter how long nobody updates the app (RFC 63).
 import { setTimeout as sleep } from "node:timers/promises";
-import { type Database, type Engine, poolOf } from "../connect/connect.ts";
+import { type Database, type Engine, type Pool, poolOf } from "../connect/connect.ts";
 import { splitTables } from "../tables/tables.ts";
-import { isConflict } from "../transaction/transaction.ts";
-import { onServer, type Query } from "./journal.ts";
+import { inTransaction, isConflict } from "../transaction/transaction.ts";
+import { type Query, readAsApp } from "./journal.ts";
 import { addMonth, monthsAhead } from "./months.ts";
 
 export interface MonthsMade {
@@ -13,6 +13,9 @@ export interface MonthsMade {
   readonly error?: unknown;
 }
 
+/** Of one month. Rows that were saved after the last month that was there are moved into the new one, and there can be many. */
+const longestMonthMs = 600_000;
+
 /** `pausesMs`: before each further try, when somebody holds the table. */
 export async function makeMissingMonths(
   database: Database,
@@ -20,14 +23,18 @@ export async function makeMissingMonths(
   signal: AbortSignal,
 ): Promise<MonthsMade> {
   const { engine } = database;
-  // No connection is held between two steps.
-  const step = <T>(work: (query: Query) => Promise<T>) =>
-    onServer({ use: (run) => poolOf(database).use(run, signal) }, engine, work);
+  // No connection is held between two steps. What has begun when `signal` is aborted ends as it would have.
+  const pool: Pick<Pool, "use"> = { use: (run) => poolOf(database).use(run, signal) };
+  const lookNow = () => readAsApp(pool, engine, (query) => look(query, engine));
 
   const add = async ({ table, day }: Missing): Promise<void> => {
     for (let tries = 0; ; tries += 1) {
       try {
-        await step((query) => query(`CALL ${addMonth}('${table}', '${day}')`, []));
+        // Not in the turn of the transaction, which would try again by itself after a conflict. While a month waits for the
+        // table, everybody else waits behind it, so only the pauses here say how often that happens.
+        await inTransaction(engine, pool, "transaction", (ask) => ask(`CALL ${addMonth}('${table}', '${day}')`, []), {
+          statementMs: longestMonthMs,
+        });
         return;
       } catch (error) {
         const pauseMs = pausesMs[tries];
@@ -38,7 +45,7 @@ export async function makeMissingMonths(
       }
     }
   };
-  const found = await step((query) => look(query, engine));
+  const found = await lookNow();
   if (found.missing.length === 0) {
     return { ahead: found.ahead };
   }
@@ -51,7 +58,7 @@ export async function makeMissingMonths(
     }
   }
   signal.throwIfAborted();
-  const { ahead } = await step((query) => look(query, engine));
+  const { ahead } = await lookNow();
   const [error] = failed.values();
   return { ahead, error };
 }

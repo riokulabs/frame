@@ -51,7 +51,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 41](./0041-totals-that-can-be-counted-again.md): Totals that can be counted again   | How does a balance stay right when many save at once?                                   |
 | [RFC 42](./0042-for-which-version-a-database-is.md): For which version a database is     | Which version may use this database?                                                    |
 | [RFC 43](./0043-jobs.md): Jobs                                                           | How is work for later done, whatever stops in between?                                  |
-| [RFC 44](./0044-drafts-and-languages.md): Drafts and languages                           | How does a record have languages, and a form that nobody outside sees yet?              |
+| [RFC 44](./0044-drafts-and-languages.md): Drafts and languages                           | How does a record have languages and drafts? After version 1, and designed again first  |
 | [RFC 45](./0045-signing-in-with-a-password.md): Signing in with a password               | How does a person get a password and sign in?                                           |
 | [RFC 46](./0046-types-from-the-schema.md): Types from the schema                         | How does the editor know the collections and fields of an app?                          |
 | [RFC 47](./0047-running-in-production.md): Running in production                         | What does an app need in production, behind a proxy?                                    |

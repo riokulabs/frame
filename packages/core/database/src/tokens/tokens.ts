@@ -11,7 +11,7 @@ import {
   unavailable,
 } from "../transaction/transaction.ts";
 
-export { type FoundToken, findToken } from "./look-up.ts";
+export { type FoundToken, findTokens } from "./look-up.ts";
 export { type EndOfOldKeys, mayNotWrite, type NewTokenKey, openTokenKeys, type TokenKeyTable } from "./new-key.ts";
 
 const keyBytes = 32;
