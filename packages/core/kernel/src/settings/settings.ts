@@ -19,6 +19,7 @@ import {
   withTls,
 } from "./core-settings.ts";
 import { type Environment, variableOf } from "./environment.ts";
+
 import { type Followed, followReferences } from "./follow-reference.ts";
 import { markOf } from "./mark.ts";
 import { createSettings } from "./plugin-settings.ts";
@@ -31,6 +32,7 @@ export { coreWith } from "./core-settings.ts";
 export { type Network, plainAddress, readNetwork } from "./network.ts";
 export { noSettings } from "./plugin-settings.ts";
 export type { Environment, Followed };
+export { variableOf };
 
 /** `settings` has every plugin, by the name of its package, and never those of the framework. */
 export type SettingsRead =
@@ -53,7 +55,14 @@ type CoreOutcome = { ok: true; core: Settings } | { ok: false; problems: Setting
  * what was read here: a file that changed since then cannot send a password to another host (RFC 26 rule 28).
  */
 export type CoreRead =
-  | { ok: true; core: Settings; mode: Mode; follow: (names: readonly string[]) => Promise<CoreOutcome> }
+  | {
+      ok: true;
+      core: Settings;
+      mode: Mode;
+      /** Whether somebody has set it. Otherwise it has its usual value, or none. */
+      isSet: (name: string) => boolean;
+      follow: (names: readonly string[]) => Promise<CoreOutcome>;
+    }
   | { ok: false; problems: SettingsProblem[] };
 
 const inConfig = "app.config.json: settings";
@@ -354,5 +363,6 @@ export async function readCore(
     const some = { ...one, chosen: asked };
     return coreOf(some, await followReferences(referencesIn(some), variables, milliseconds), []);
   };
-  return read.ok ? { ...read, mode: one.mode ?? { mode: "production" }, follow } : read;
+  const isSet = (name: string) => one.from.has(name);
+  return read.ok ? { ...read, mode: one.mode ?? { mode: "production" }, isSet, follow } : read;
 }

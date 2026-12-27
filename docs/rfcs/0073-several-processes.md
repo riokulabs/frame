@@ -31,15 +31,17 @@ In NestJS, one writes the part with `node:cluster` by hand, or installs PM2. The
 1. `core.processes` is a whole number from 1 to 64, and 1 by default. It counts only for `start` in production. In development, in tests and in an app inside another program there is one.
 2. With 1, everything is as without this page. With more, the process that was started runs no code of the app or of a plugin. It starts the others, and is called the first process here.
 3. The others are made with `node:cluster`, and connections go to them in turns (`SCHED_RR`).
-4. At first there is one. The others start when it runs, so a mistake in the app is said once. If it ends before it ever ran, all of it ends, with its exit code, and with 1 if a signal ended it.
+4. At first there is one. The others start when it runs, which it tells the first process with its first `alive`, so a mistake in the app is said once. If it ends before it ever ran, all of it ends, with its exit code, and with 1 if a signal ended it.
 5. Each has a row of its own in `sys_process`. If there are several, `name` ends with a slash and a number from 1 on, such as `web-1/2`. A long name is cut before the slash, never after it. One that takes the place of another gets its number.
+
+   If one start runs several, only the first process writes that the app is running, once all of them are, and only number 1 says the warnings of the start.
 
 ### What a setting counts for
 
 6. **`databaseConnections`, `jobPlaces` and `requestsAtOnce` count for the whole start,** and are divided evenly. What is left over goes to the first ones, one each. This holds in the same way with one process.
 7. One of them that is not set has its usual value in each process. So 4 processes without a setting open 40 connections, and one more each, as today.
 8. With more than one, if a process would get fewer than 3 connections, or fewer than 10 requests, the start ends with `settings.invalid_value`, which names the smallest number that is enough.
-9. The heap of each process gets an even part of the memory that the container or the computer has, after 64 MB are taken off for the first process and 224 MB for each other one. These are for what stands outside of the heap: Node.js itself, and three passwords at once ([RFC 52](./0052-counting-tries.md) rule 18). If Node.js would give it less, it gets that. If the options of Node.js name `--max-old-space-size`, that counts for each process.
+9. The heap of each process gets an even part of the memory that the container or the computer has, after 64 MB are taken off for the first process and 224 MB for each other one. These are for what stands outside of the heap: Node.js itself, and three passwords at once ([RFC 52](./0052-counting-tries.md) rule 18). If Node.js would give it less, it gets that. If the options of Node.js name `--max-old-space-size`, that counts for each process, and rule 10 does not apply: whoever names it has calculated already.
 10. If this part is below 128 MB, the start ends with `processes.too_little_memory`. So 4 processes need about 1.5 GB.
 
 ### When one ends or hangs

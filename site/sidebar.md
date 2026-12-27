@@ -40,6 +40,7 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 - [Settings and secrets](./online/settings.md): variables, `.env`, passwords, and what production needs
 - [Behind a proxy](./online/proxy.md): Caddy and nginx, `https`, and who is asking
 - [Logs](./online/logs.md): find a failed request by its number
+- [Use every processor](./online/processes.md): several processes behind one port
 - [Is it running?](./online/health.md): ready or not, `state`, and replacing a version
 
 ## Reference
