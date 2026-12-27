@@ -229,13 +229,13 @@ export function poolOver(
     noLonger();
   };
   /** Its caller has the answer already, and does not wait for this. */
-  const giveBack = async (connection: Connection, { queue }: Place): Promise<void> => {
+  const giveBack = async (connection: Connection, place: Place): Promise<void> => {
     used.delete(connection);
     if (connection.works()) {
       state.answered();
       await clean(connection);
     }
-    waiting.release(queue);
+    waiting.release(place);
     if (connection.works()) {
       give(connection);
     } else {
@@ -338,11 +338,11 @@ export function poolOver(
     signal?.removeEventListener("abort", breakAll);
   };
   return {
-    async use(run, signal, place = ownWork) {
+    async use(run, signal, place = ownWork, isChange = false) {
       if (isClosed) {
         throw unavailable();
       }
-      return track(call(run, signal, place));
+      return track(call(run, signal, { ...place, isChange }));
     },
     spare,
     async close(signal) {

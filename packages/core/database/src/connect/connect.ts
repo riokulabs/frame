@@ -112,9 +112,15 @@ export interface Pool {
   /**
    * Runs `run` with a connection that nobody else uses meanwhile. Whoever gets none within 2 seconds hears whether the
    * server answers (rule 5). It runs again when it threw an error of `notBegun`. `signal` ends only the waiting. `place`
-   * says whose turn it takes.
+   * says whose turn it takes, and `isChange` that it can write: while both wait, neither changing nor reading gets more than
+   * half of the connections.
    */
-  use<T>(run: (connection: Connection) => Promise<T>, signal?: AbortSignal, place?: Place): Promise<T>;
+  use<T>(
+    run: (connection: Connection) => Promise<T>,
+    signal?: AbortSignal,
+    place?: Place,
+    isChange?: boolean,
+  ): Promise<T>;
   close(signal?: AbortSignal): Promise<void>;
 }
 
