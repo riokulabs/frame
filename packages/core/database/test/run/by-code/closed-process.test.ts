@@ -88,7 +88,7 @@ console.log("the-password", process.env.CLOSED_TEST_PASSWORD);
   assert.deepEqual([results, hasPrinted], [records.map(() => ({ values: { fullName: told } })), true]);
 });
 
-test("(S) a value that the code keeps never gets to the next company, wherever it keeps it, and the run says why it ends", async () => {
+test("(S) a value that the code keeps never gets to the next company, wherever it keeps it, and the run says why it ends", async (t) => {
   const change = `change({ first, last }: any) {
     const all: any = Object.prototype;
     const found = [kept, (globalThis as any).kept, all.kept, process.env.KEPT].map((one) => one ?? "none");
@@ -104,6 +104,7 @@ test("(S) a value that the code keeps never gets to the next company, wherever i
   const file = { file: "migrations/next.ts", text: withChange(change, "let kept: any;") };
   const opened = await openCode(file, quick);
   assert.ok(opened.ok);
+  t.after(() => opened.code.close());
   assert.deepEqual(await opened.code.work(0, "acme", [{ first: "keep", last: "of Acme" }]), {
     ok: true,
     results: [{ values: { fullName: "kept" } }],
