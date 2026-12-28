@@ -6,7 +6,7 @@ import { type LastRecord, type MarkFor, type MarkKey, readMark, writeMark } from
 import { orderMark } from "../../src/find/order.ts";
 
 const appWide = async (mark: string, hex: string): Promise<MarkKey> => {
-  const key = await crypto.subtle.importKey("raw", Buffer.from(hex, "hex"), "HKDF", false, ["deriveKey"]);
+  const key = await crypto.subtle.importKey("raw", Buffer.from(hex, "hex"), "HKDF", false, ["deriveBits"]);
   return { mark, key };
 };
 // What HKDF gives for the purpose `page-mark` from `core.appKey` "0123456789abcdef0123456789abcdef".
@@ -141,7 +141,7 @@ test("RFC 27 rule 24: a mark that is too long is refused before anything decrypt
 });
 
 /** Each key that is made from here on, by hand and not from what is kept. */
-const derivations = (t: TestContext) => t.mock.method(crypto.subtle, "deriveKey").mock;
+const derivations = (t: TestContext) => t.mock.method(crypto.subtle, "deriveBits").mock;
 const workspace = (index: number) => `018f2f6e-0000-7000-8000-${String(index).padStart(12, "0")}`;
 
 test("(S) the key of a workspace is kept for the key of the app that it comes from, and never for another one", async (t) => {
