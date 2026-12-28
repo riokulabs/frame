@@ -60,9 +60,9 @@ export async function changeAllFolds(
   await put({
     ...{ into: folds.name, values },
     query: others.length === 0 ? change.where("id", "=", only) : change.where("id", "in", ids),
-    async onCount(count) {
+    async onCount(count, plain) {
       if (count < ids.length) {
-        await addMissing(session, tables, { collection, ids }, count);
+        await addMissing(plain, tables, { collection, ids }, count);
       }
     },
   });

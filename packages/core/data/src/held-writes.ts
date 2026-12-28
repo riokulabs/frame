@@ -6,8 +6,11 @@ export interface Write {
   readonly query: Parameters<Session["run"]>[0];
   /** What stands in it, for its size. */
   readonly values?: unknown;
-  /** Hears how many rows there were, after all that went with it. */
-  readonly onCount?: (count: number) => Promise<void> | void;
+  /**
+   * Hears how many rows there were, after all that went with it. What it still has to send goes through this session: the one that holds
+   * waits until this has ended.
+   */
+  readonly onCount?: (count: number, session: Session) => Promise<void> | void;
   /** Gives what the caller hears if this one is refused. */
   readonly onRefusal?: (error: DatabaseError) => unknown;
 }
@@ -28,7 +31,7 @@ export interface HoldingSession extends Session {
 const mostText = 1_000_000;
 
 export const atOnce =
-  (session: Pick<Session, "run" | "runAll">): Put =>
+  (session: Session): Put =>
   (write) =>
     send(session, [write]);
 
@@ -97,7 +100,7 @@ async function sendAll(session: Session, writes: readonly Write[]): Promise<void
   await send(session, group);
 }
 
-async function send(session: Pick<Session, "run" | "runAll">, writes: readonly Write[]): Promise<void> {
+async function send(session: Session, writes: readonly Write[]): Promise<void> {
   const [first, ...others] = writes;
   if (first === undefined) {
     return;
@@ -112,6 +115,6 @@ async function send(session: Pick<Session, "run" | "runAll">, writes: readonly W
     : session.runAll(writes.map(({ query }) => query))
   ).catch(refused);
   for (const [index, { onCount }] of writes.entries()) {
-    await onCount?.(counts[index] ?? 0);
+    await onCount?.(counts[index] ?? 0, session);
   }
 }

@@ -260,12 +260,12 @@ test("S-056.1 while many book one tent without a pause, whoever only looks at th
  */
 const messages = {
   postgres: {
-    token: { nothing: 4, list: 9, change: 16, booking: 18 },
-    cookie: { nothing: 8, list: 9, change: 20, booking: 22 },
+    token: { nothing: 4, list: 9, change: 11, booking: 14 },
+    cookie: { nothing: 8, list: 9, change: 15, booking: 18 },
   },
   mariadb: {
-    token: { nothing: 11, list: 24, change: 38, booking: 42 },
-    cookie: { nothing: 22, list: 24, change: 49, booking: 53 },
+    token: { nothing: 11, list: 24, change: 28, booking: 34 },
+    cookie: { nothing: 22, list: 24, change: 39, booking: 45 },
   },
 }[engine];
 type Counted = keyof typeof messages.token;
