@@ -48,56 +48,78 @@ test("(S) roles are looked up once in a transaction, and again in each new one: 
   assert.equal(stillMay, false);
 });
 
-/** Runs in the process of the app. On the line "count", it says how many were made so far. */
+/** For a trial: which place in our code, or in a package, makes each promise. */
 const counting = `import { createHook } from "node:async_hooks";
-  const made = { PROMISE: 0, Timeout: 0, Immediate: 0 };
-  createHook({ init(_, type) { if (type in made) made[type] += 1; } }).enable();
-  process.on("count", () => console.log("counted " + JSON.stringify(made)));
+  let made = new Map();
+  createHook({ init(_, type) {
+    if (type !== "PROMISE") return;
+    const before = Error.stackTraceLimit;
+    Error.stackTraceLimit = 14;
+    const lines = (new Error().stack ?? "").split("\\n").slice(2).filter((line) => !line.includes("async_hooks"));
+    Error.stackTraceLimit = before;
+    const at = lines.findIndex((line) => line.includes("/") && !line.includes("node:"));
+    const place = (line) => (line ?? "nobody").trim().replace(/^at /, "").replace(/file:.*?\\/(packages|node_modules)\\//, "").replace(/\\/dist\\//, "/");
+    const how = at > 0 ? " via " + place(lines[at - 1]) : "";
+    const name = place(lines[at]) + how;
+    made.set(name, (made.get(name) ?? 0) + 1);
+  } }).enable();
+  process.on("count", () => { const all = [...made]; made = new Map(); console.log("counted " + JSON.stringify(all)); });
   ${known}`;
 const openRoute = {
   "routes/open.ts": `import { route } from "@unpublished/sdk";
     export const open = route("GET /open", { from: "anyone", limit: "100000 per minute", handle: () => ["open"] });`,
 };
-type Made = Readonly<Record<"PROMISE" | "Timeout" | "Immediate", number>>;
+type Places = readonly (readonly [string, number])[];
 
-/** For each request, on PostgreSQL. Whoever makes a request cheaper lowers its numbers here. */
-const making = {
-  open: { PROMISE: 88, Timeout: 2, Immediate: 0 },
-  list: { PROMISE: 298, Timeout: 10, Immediate: 0 },
-};
-
-test("an open route and a list make exactly so many promises and timers", async (t) => {
+test("for a trial: the places that make the promises of a request", async (t) => {
   const app = await started(t, counting, { APP__CORE__ENVIRONMENT: "production", ...production }, openRoute);
   await addMember(app.database, app.workspace, agent);
   let counts = 0;
-  const madeSoFar = async (): Promise<Made> => {
+  const madeSoFar = async (): Promise<Places> => {
     counts += 1;
     app.tell("count");
     const all = () => [...app.output.stdout.matchAll(/^counted (.*)$/gm)];
     await app.said(new RegExp(`(?:^counted .*$[^]*){${counts}}`, "m"));
     return JSON.parse(all()[counts - 1]?.[1] ?? "");
   };
-  const eachOf = async (path: string, as?: string): Promise<Made> => {
-    const askOften = async () => {
-      for (let time = 0; time < 100; time += 1) {
-        const { status } = await app.send("GET", path, {
-          headers: { Host: "desk.example.com" },
-          ...(as !== undefined && { as }),
-        });
-        assert.equal(status, 200);
-      }
-    };
-    await askOften(); // The first ones have more to do.
-    const before = await madeSoFar();
-    await askOften();
-    const after = await madeSoFar();
-    // The app also does something by itself now and then, which is less than half a promise for each request.
-    const each = (type: keyof Made) => Math.round((after[type] - before[type]) / 100);
-    return { PROMISE: each("PROMISE"), Timeout: each("Timeout"), Immediate: each("Immediate") };
+  const headers = { Host: "desk.example.com" };
+  const made = await app.send("POST", "/api/v1/tickets", { headers, as: ana, body: { name: "One" } });
+  let version = 1;
+  const asks = {
+    open: () => app.send("GET", "/open", { headers }),
+    list: () => app.send("GET", "/api/v1/tickets", { headers, as: ana }),
+    create: () => app.send("POST", "/api/v1/tickets", { headers, as: ana, body: { name: "Other" } }),
+    change: async () => {
+      const path = `/api/v1/tickets/${made.json?.id}`;
+      const answer = await app.send("PATCH", path, {
+        headers: { ...headers, "If-Match": `"${version}"` },
+        as: ana,
+        body: { name: `Name ${version}` },
+      });
+      version = answer.json?.version ?? version;
+      return answer;
+    },
   };
-  assert.deepEqual(
-    { open: await eachOf("/open"), list: await eachOf("/api/v1/tickets", ana) },
-    making,
-    "A request makes more or fewer promises or timers than before. If only Node.js or the driver of the database was updated, that is the reason: write down the new numbers. They belong to one version of both.",
-  );
+  const found: string[] = [];
+  for (const [name, ask] of Object.entries(asks)) {
+    const often = async () => {
+      const seen = new Set<unknown>();
+      for (let time = 0; time < 100; time += 1) {
+        seen.add((await ask()).status);
+      }
+      return [...seen].join();
+    };
+    await often();
+    await madeSoFar();
+    const status = await often();
+    const places = await madeSoFar();
+    const all = places.reduce((sum, [, count]) => sum + count, 0);
+    found.push(`PLACES ${name} status ${status} all ${all / 100}`);
+    for (const [place, count] of places.toSorted(([, a], [, b]) => b - a)) {
+      if (count >= 50) {
+        found.push(`PLACES ${name} ${count / 100} ${place}`);
+      }
+    }
+  }
+  assert.fail(`\n${found.join("\n")}\n`);
 });
