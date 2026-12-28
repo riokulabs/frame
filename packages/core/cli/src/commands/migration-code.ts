@@ -11,8 +11,8 @@ import {
   writeUnfinishedTypes,
 } from "@unpublished/database";
 import { typesOfMigration } from "@unpublished/schema";
-import { type CliProblem, type Shown, shown } from "./answer.ts";
-import { forAppCode, has, inChild, isProblems } from "./child.ts";
+import { type CliProblem, type Shown, shown } from "../answer.ts";
+import { forAppCode, has, inChild, isProblems } from "../child.ts";
 
 type Readers = { warnings: Shown[] };
 const isReaders = (value: unknown): value is Readers => has(value, { warnings: isProblems });
@@ -33,7 +33,7 @@ export async function showCode(folder: string, workedOut: readonly WorkedOutBy[]
     return { workedOut: [], warnings: [] };
   }
   const answer = await inChild({
-    module: new URL("./commands/readers-in-child.js", import.meta.url),
+    module: new URL("./readers-in-child.js", import.meta.url),
     folder,
     given: JSON.stringify(workedOut),
     patience,

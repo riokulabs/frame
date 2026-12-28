@@ -19,11 +19,11 @@ import { expandApp, readModel } from "@unpublished/runtime";
 import { asProblem, failed, type Shown, shown } from "../answer.ts";
 import { changeInWords, costs, withoutFill } from "../changes.ts";
 import { readAnswers } from "../given-answers.ts";
-import { lookAtPlannedCode, showCode } from "../migration-code.ts";
 import { finishedOf, type ProgramBetween, runAt, warningTo } from "../migrations.ts";
 import { writeNames } from "../names-for-typescript.ts";
 import type { Command } from "../options.ts";
 import { targetOfApp } from "../target.ts";
+import { lookAtPlannedCode, showCode } from "./migration-code.ts";
 
 const safe = [
   "It reads nothing from outside and connects to nothing. Only if the migration has code of its own, it runs code: that of the",

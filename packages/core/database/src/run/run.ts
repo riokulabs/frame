@@ -119,11 +119,11 @@ export const contract = (options: RunOptions): Promise<Outcome<RunResult>> => co
 export const contractWithin = (options: RunOptions, waits: Waits, known = ourForms): Promise<Outcome<RunResult>> =>
   runWith(options, waits, contractWith, known);
 
-/** Until the run can carry it out, or the new field would stay empty and nobody would hear of it. */
-function codeThatCannotRun({ finished }: History): MigrationProblem | undefined {
+/** Code is refused until the run can carry it out, or the new field would stay empty and nobody would hear of it. */
+function refusedAtOnce(app: AppAccount | undefined, { finished }: History): MigrationProblem | undefined {
   const withCode = finished.find(({ migration }) => migration.code !== undefined);
   return withCode === undefined
-    ? undefined
+    ? wrongAccount(app)
     : {
         code: "migration.unsupported_change",
         message: "This version of the framework cannot run the code of a migration yet.",
@@ -143,7 +143,7 @@ async function runWith(
   if (!given.ok) {
     return given;
   }
-  const wrong = wrongAccount(app) ?? codeThatCannotRun(given.history);
+  const wrong = refusedAtOnce(app, given.history);
   if (wrong !== undefined) {
     return { ok: false, problems: [wrong] };
   }

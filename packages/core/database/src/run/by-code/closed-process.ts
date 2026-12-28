@@ -268,7 +268,7 @@ class ClosedChild {
 
   constructor(code: string, memoryBytes: number) {
     this.#memoryBytes = memoryBytes;
-    const main = realpathSync(fileURLToPath(new URL(`./code-child${extname(import.meta.url)}`, import.meta.url)));
+    const main = realpathSync(fileURLToPath(new URL(`code-child${extname(import.meta.url)}`, import.meta.url)));
     this.#folder = codeFolder(code);
     const { path, contracts, code: file } = this.#folder;
     const reads = [main, path].map((one) => `--allow-fs-read=${one}`);

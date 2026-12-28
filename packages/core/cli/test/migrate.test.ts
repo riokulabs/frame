@@ -88,6 +88,7 @@ test("S-088.1 (S) whoever would read more by the code of a migration is named, a
     join(app, "node_modules/@unpublished/sdk"),
   );
   mkdirSync(join(app, "access"));
+  writeFileSync(join(app, "package.json"), '{ "type": "module" }');
   writeFileSync(
     join(app, "access/roles.ts"),
     `import { allow, defineRole, except } from "@unpublished/sdk";

@@ -73,8 +73,8 @@ test("S-088.1 code that no migration knows is refused, or somebody believes that
   write(`${second}.ts`, code('["first"]'));
   write("20261222103100-nams.ts", code('["first"]'));
   assert.deepEqual(problemsOf(await readHistory(folder)), [
-    ["migration.changed", "migrations/20261222103100-nams.ts"],
     ["migration.changed", `migrations/${second}.ts`],
+    ["migration.changed", "migrations/20261222103100-nams.ts"],
   ]);
 });
 
