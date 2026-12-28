@@ -147,18 +147,26 @@ export async function savedWhileContractWaits(
   insert: string,
 ) {
   const pool = await openPool({ ...database, max: 1 });
+  const answers: Awaited<ReturnType<typeof contract>>[] = [];
+  let running: Promise<unknown> | undefined;
   try {
-    return await pool.use(async ({ query }) => {
+    await pool.use(async ({ query }) => {
       await query("BEGIN", []);
       await query(insert, []);
-      const running = contract();
+      running = contract().then((answer) => answers.push(answer));
       await until(() => isWaitingWith(database, closes[database.engine]), "It did not wait for the row.");
       await query("COMMIT", []);
-      return await running;
     });
+    await until(
+      async () => answers.length > 0,
+      "It did not see the older server in time, went on, and waits for it now.",
+    );
   } finally {
     await pool.close();
+    await askServer(database, "DELETE FROM sys_process"); // Or one that went on would wait for a minute.
+    await running;
   }
+  return answers[0];
 }
 export async function until(isTrue: () => Promise<boolean>, what: string): Promise<void> {
   const end = performance.now() + 15_000;

@@ -148,9 +148,8 @@ for (const engine of engines) {
     // say that something came in between.
     const older = `INSERT INTO sys_process (id, migration, seen_at) VALUES ('${idOf(99)}', 'x', ${{ postgres: "clock_timestamp()", mariadb: "UTC_TIMESTAMP(3)" }[engine]})`;
     const met = await withoutSnapshotIsolation(database, () => savedWhileContractWaits(database, contract, older));
-    assert.equal(met.ok ? "ok" : met.problems[0]?.code, "migration.still_in_use");
+    assert.equal(met?.ok === false && met.problems[0]?.code, "migration.still_in_use");
     assert.deepEqual(await numbersOf(database), [2, 2, 1, 1]);
-    await askServer(database, "DELETE FROM sys_process");
 
     // An old one starts right behind the last look at the processes, and before older versions are shut out. No other server gives a sign
     // meanwhile, so the one that waits is this one.
