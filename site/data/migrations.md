@@ -81,7 +81,7 @@ npx fw-dev migrate plan --code=customer
 
 It writes `migrations/next.ts` and the types for it. Say which fields you read (`from`), which are new (`to`), and how one record gets its value:
 
-```ts title="migrations/next.ts"
+```ts
 import { changeRecords } from "@unpublished/sdk";
 import type { After, Before } from "./next.types.ts";
 

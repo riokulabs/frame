@@ -192,24 +192,26 @@ test(`S-088.1 ${engine}: code that is stopped among 2,000 records goes on, chang
   const { name, expand, database, add, names, send } = await customersWithCode(t, joined);
   const kims = Array.from({ length: 1999 }, (_, at) => ({ id: 1000 + at, name: "Kim", last: `Berg ${at}` }));
   await add(acme, kims);
-  await add(birch, [{ id: 1000, name: "Tom", last: null }]);
+  await add(birch, [{ id: 4000, name: "Tom", last: null }]);
   const [at, form] = [stored("datetime", new Date().toISOString()), 1];
   await database.transaction(birch, ({ build, run }) =>
     run(
       build.insertInto("sys_trash").values({
-        ...{ workspace_id: birch, record: id(1001), collection: "app.col_customer", deletion: id(9), at, form, version: 2 },
+        ...{ workspace_id: birch, record: id(4001), collection: "app.col_customer", deletion: id(9), at, form, version: 2 },
         values: stored("json", { "app.fld_name": "Ana", "app.fld_last": "Lind", createdAt: "2026-12-01T00:00:00.000Z" }),
       }),
     ),
   );
   // For good, once the first 1,000 are saved: a run that loses one connection alone opens another one.
   let isLost = false;
-  const { port } = await line(t, async (_, cut) => {
+  let hasCommitted = false;
+  const { port } = await line(t, async (sent, cut) => {
     const isHalf = async () => {
       const [row] = await send("SELECT count(*) AS number FROM customer WHERE full_name IS NOT NULL").catch(() => []);
       return Number(row?.["number"] ?? 0) > 0;
     };
-    isLost ||= await isHalf();
+    isLost ||= hasCommitted && (await isHalf());
+    hasCommitted = /COMMIT/iu.test(sent);
     if (isLost) {
       cut();
     }

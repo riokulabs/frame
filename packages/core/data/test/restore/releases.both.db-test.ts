@@ -261,10 +261,15 @@ test(`${engine}: (S) S-049.3: what comes along is asked for by what lies in the 
 
 test(`${engine}: S-088.1: what the run has noted of a value that code worked out comes back while its column is there`, async (t) => {
   const { database, tables, send } = await databaseFor(t, model);
-  const creating = { all: defineRole("all", { grants: [...rights, allow("ticket.create")] }) };
-  const { act, restore } = releaseOn({ model, own: creating, database, tables, from: 700_000 });
+  const { act, restore } = releaseOn({ model, own, database, tables, from: 700_000 });
   await send(`ALTER TABLE ticket ADD COLUMN sys_by_code ${engine === "postgres" ? "jsonb" : "json"}`);
-  await act(all, "ticket.create", (data) => data("ticket").create({ title: "worked out" }));
+  await send(
+    `INSERT INTO ticket (workspace_id, id, version, edit_version, created_at, updated_at, title)
+      VALUES ('${acme}', '${first}', 1, 1, '2026-12-24', '2026-12-24', 'worked out')`,
+  );
+  await send(
+    `INSERT INTO sys_record (workspace_id, id, collection, state) VALUES ('${acme}', '${first}', 'app.col_ticket', 'live')`,
+  );
   const noted = { "app.fld_title": "salt:digest" };
   const ofTicket = async () => {
     const [row] = await send("SELECT id, title, sys_by_code AS noted FROM ticket");
