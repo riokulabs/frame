@@ -2,9 +2,9 @@
 import type { Asker, Principal } from "@unpublished/access";
 import { eachOf, type ReadAccess, type ReadCollection } from "@unpublished/contracts";
 import { type Database, DatabaseError, type Session } from "@unpublished/database";
-import { type Guess, isAnswer } from "../who/who.ts";
-import { askedAgain, type BearersIn, findingIn } from "../find/find.ts";
+import { askedAgain, type BearersIn, findingIn, type GuessedBearers } from "../find/find.ts";
 import { getWith, readableIn, type savesOf } from "../save/save.ts";
+import { type Guess, isAnswer } from "../who/who.ts";
 import { historyOf } from "./history-of.ts";
 
 type Options = Parameters<typeof savesOf>[0] & {
@@ -34,44 +34,8 @@ export const readFrom =
       reading({ ...options, workspaceId, asker, from, bearers, guess, inSession: (work) => work(session) });
     const ask = <T>(question: (collection: ReadCollection) => Promise<T>) =>
       inSession(async (session) => question(as(session, await readers(session))));
-    /** For a question that begins with a list. If it is the first one of its transaction, its answer also says who asks. */
-    const askFirst = async <T>(question: (collection: ReadCollection) => Promise<T>): Promise<T> => {
-      let open: Guess | undefined;
-      try {
-        return await inSession(async (session) => {
-          const { bearers, guess } = readers.guessed?.(session) ?? {};
-          if (bearers === undefined || guess === undefined) {
-            return question(as(session, await readers(session)));
-          }
-          open = guess;
-          const said = () => {
-            open = undefined;
-            guess.said?.();
-          };
-          try {
-            const answer = await question(as(session, bearers, { ...guess, said }));
-            if (open === undefined) {
-              return answer;
-            }
-          } catch (error) {
-            if (open === undefined || error instanceof DatabaseError) {
-              throw error;
-            }
-          }
-          // Nobody has said it, or it is another one. Nothing has failed, so the question goes once more at the same moment.
-          guess.forget();
-          open = undefined;
-          return question(as(session, await readers(session)));
-        });
-      } catch (error) {
-        const whoNow = () => inSession(readers);
-        if (open === undefined || !(error instanceof DatabaseError) || (await isAnswer(error, open, whoNow))) {
-          throw error;
-        }
-        open.forget();
-        return ask(question);
-      }
-    };
+    const askFirst = <T>(question: (collection: ReadCollection) => Promise<T>) =>
+      askWithGuess({ readers, inSession, as }, question);
     const page: ReadCollection["page"] = (question, more) =>
       askedAgain(question, () => askFirst((collection) => collection.page(question, more)));
     return {
@@ -86,6 +50,55 @@ export const readFrom =
       history: (...given) => ask((collection) => collection.history(...given)),
     };
   };
+
+interface Askers {
+  readonly readers: BearersIn;
+  readonly inSession: InSession;
+  readonly as: (session: Session, bearers: readonly Principal[], guess?: Guess) => ReadCollection;
+}
+/** For a question that begins with a list. If it is the first one of its transaction, its answer also says who asks. */
+async function askWithGuess<T>(
+  { readers, inSession, as }: Askers,
+  question: (collection: ReadCollection) => Promise<T>,
+): Promise<T> {
+  const asUsual = async (session: Session) => question(as(session, await readers(session)));
+  /** Until the database has said that it is right. */
+  let open: Guess | undefined;
+  const asGuessed = async (session: Session, { bearers, guess }: GuessedBearers) => {
+    open = guess;
+    const said = () => {
+      open = undefined;
+      guess.said?.();
+    };
+    try {
+      const answer = await question(as(session, bearers, { ...guess, said }));
+      if (open === undefined) {
+        return answer;
+      }
+    } catch (error) {
+      if (open === undefined || error instanceof DatabaseError) {
+        throw error;
+      }
+    }
+    // Nobody has said it, or it is another one. Nothing has failed, so the question goes once more at the same moment.
+    guess.forget();
+    open = undefined;
+    return asUsual(session);
+  };
+  try {
+    return await inSession((session) => {
+      const guessed = readers.guessed?.(session);
+      return guessed ? asGuessed(session, guessed) : asUsual(session);
+    });
+  } catch (error) {
+    const whoNow = () => inSession(readers);
+    if (open === undefined || !(error instanceof DatabaseError) || (await isAnswer(error, open, whoNow))) {
+      throw error;
+    }
+    open.forget();
+    return inSession(asUsual);
+  }
+}
 
 function reading(options: Reading): ReadCollection {
   const { model, from, bearers, inSession, now } = options;

@@ -422,9 +422,9 @@ const poor = `import { allow, defineRole } from "@unpublished/sdk";
 /** Asks twice at once, and P5 gives an empty list to some. How many there are of each. */
 const pair = `import { route } from "@unpublished/sdk";
   const asking = (questions: readonly object[]) => async ({ data }: { data: any }) =>
-    (await Promise.all(questions.map((where) => data.project.find({ where, select: ["name"] })))).map(({ length }) => length);
-  export const all = route("GET /all-first", { handle: asking([{}, { name: "P5" }]) });
-  export const one = route("GET /one-first", { handle: asking([{ name: "P5" }, {}]) });`;
+    (await Promise.all(questions.map((question) => data.project.find({ ...question, select: ["name"] })))).map(({ length }) => length);
+  export const all = route("GET /all-first", { handle: asking([{}, { where: { name: "P5" } }]) });
+  export const one = route("GET /one-first", { handle: asking([{ where: { name: "P5" } }, {}]) });`;
 const listed = "api/v1/projects?sort=createdAt&select=name,amount&limit=9";
 
 test("(S) with a token, each list goes by the roles of that moment, and is empty for whoever may not ask any more", async (t) => {

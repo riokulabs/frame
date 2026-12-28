@@ -716,14 +716,13 @@ export function rightsOfCaller(access: Pick<Access, "hasRight">, { member, recor
 const mayOnlyRead = (asker: Asker): boolean => asker.kind === "token" && asker.scope !== "everything";
 
 /** The rights of whoever asks, and those of the plugin too. */
-const heldBy =
-  (plugin: string, asking: BearersIn): BearersIn =>
-    Object.assign(async (session: Session) => withPlugin(plugin, await asking(session)), {
-      guessed(session: Session) {
-        const found = asking.guessed?.(session);
-        return found && { ...found, bearers: withPlugin(plugin, found.bearers) };
-      },
-    });
+const heldBy = (plugin: string, asking: BearersIn): BearersIn =>
+  Object.assign(async (session: Session) => withPlugin(plugin, await asking(session)), {
+    guessed(session: Session) {
+      const found = asking.guessed?.(session);
+      return found && { ...found, bearers: withPlugin(plugin, found.bearers) };
+    },
+  });
 /** Nobody is left if the member was removed or the token stopped meanwhile. The plugin alone would read more than they may. */
 const withPlugin = (plugin: string, asking: readonly Principal[]): readonly Principal[] =>
   asking.length === 0 ? [] : [...asking, { kind: "system", roles: [`${plugin}.system`] }];

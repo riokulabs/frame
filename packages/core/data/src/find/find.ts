@@ -14,7 +14,14 @@ export {
 } from "./in-code.ts";
 export { listOf } from "./include.ts";
 export { askedAgain } from "./loop.ts";
-export { type Asking, type BearersIn, type Finder, type GuessedBearers, makeFinder, readableBy } from "./make-finder.ts";
+export {
+  type Asking,
+  type BearersIn,
+  type Finder,
+  type GuessedBearers,
+  makeFinder,
+  readableBy,
+} from "./make-finder.ts";
 export { type LastRecord, type MarkFor, type MarkKey, readMark, writeMark } from "./mark.ts";
 export { namesIn, sortPart } from "./names.ts";
 export { noted } from "./noted.ts";
