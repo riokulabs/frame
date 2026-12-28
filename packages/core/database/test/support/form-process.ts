@@ -20,6 +20,7 @@ const server = { pool: poolOf(database), engine };
 const problem =
   (await announce(database, history, id, about, other, range)) ?? (await fitsOver(server, history, range));
 if (problem !== undefined) {
+  await withdraw(database, id, other); // As an app does that is refused. `contract` would wait for its row.
   say(problem.code);
   process.exit(0);
 }
