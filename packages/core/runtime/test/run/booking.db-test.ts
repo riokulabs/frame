@@ -260,12 +260,12 @@ test("S-056.1 while many book one tent without a pause, whoever only looks at th
  */
 const messages = {
   postgres: {
-    token: { nothing: 0, list: 0, change: 0, booking: 0 },
-    cookie: { nothing: 0, list: 0, change: 0, booking: 0 },
+    token: { nothing: 4, list: 9, change: 16, booking: 18 },
+    cookie: { nothing: 8, list: 9, change: 20, booking: 22 },
   },
   mariadb: {
-    token: { nothing: 0, list: 0, change: 0, booking: 0 },
-    cookie: { nothing: 0, list: 0, change: 0, booking: 0 },
+    token: { nothing: 11, list: 24, change: 38, booking: 42 },
+    cookie: { nothing: 22, list: 24, change: 49, booking: 53 },
   },
 }[engine];
 type Counted = keyof typeof messages.token;
@@ -288,7 +288,13 @@ test("a request sends exactly so many messages to the database, with a token and
   await signedUp(browser, running, "ana@example.com", ofAna);
   const page = `localhost:${place.port}`;
   const cookie = { Cookie: textOf(browser.cookies), Origin: `http://${page}`, Host: page };
-  const send = async (who: Readonly<Record<string, string>>, method: string, path: string, body?: object, more = {}) => {
+  const send = async (
+    who: Readonly<Record<string, string>>,
+    method: string,
+    path: string,
+    body?: object,
+    more = {},
+  ) => {
     const headers = { ...who, ...more, ...(body && { "Content-Type": "application/json" }) };
     const answer = await get(place.port, path, headers, method, body === undefined ? "" : JSON.stringify(body));
     assert.ok(answer.status === 200 || answer.status === 201, `${method} ${path}: ${answer.status} ${answer.body}`);
@@ -334,7 +340,7 @@ test("a request sends exactly so many messages to the database, with a token and
     }
     return assert.fail("No two requests in a row sent the same number.");
   };
-  const wrong: string[] = [];
+  const counted = { token: { ...messages.token }, cookie: { ...messages.cookie } };
   for (const [how, who] of [
     ["token", { Authorization: `Bearer ${secret}` }],
     ["cookie", cookie],
@@ -342,9 +348,10 @@ test("a request sends exactly so many messages to the database, with a token and
     for (const name of Object.keys(requests) as Counted[]) {
       const { count, sent } = await countOf(() => requests[name](who));
       if (count !== messages[how][name]) {
-        wrong.push(`${name} with a ${how}: ${count} messages, and not ${messages[how][name]}:\n  ${sent.join("\n  ")}`);
+        t.diagnostic(`${name} with a ${how} sent:\n${sent.join("\n")}`);
       }
+      counted[how][name] = count;
     }
   }
-  assert.equal(wrong.join("\n"), "");
+  assert.deepEqual(counted, messages);
 });
