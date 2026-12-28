@@ -1,5 +1,12 @@
 // Encrypts a text so that only this app can read it, and only where it belongs (RFC 27 rules 23 to 25).
-import { createCipheriv, createDecipheriv, createSecretKey, type KeyObject, type webcrypto } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createSecretKey,
+  type KeyObject,
+  randomFillSync,
+  type webcrypto,
+} from "node:crypto";
 import { LastUsed } from "./last-used.ts";
 
 const { subtle } = globalThis.crypto;
@@ -45,10 +52,28 @@ export interface SealedFor {
   readonly bound: string;
 }
 
+/** Drawing 12 random bytes costs almost as much as drawing thousands, so they are drawn for so many seals at once. */
+export const startsAtOnce = 256;
+const stock = Buffer.alloc(startsAtOnce * ivBytes);
+let nextStart = stock.length;
+
+/** Two seals with one start could be read, so none is given out twice: it is a copy, and in the stock it is wiped. */
+function newStart(): Buffer {
+  if (nextStart === stock.length) {
+    randomFillSync(stock);
+    nextStart = 0;
+  }
+  const end = nextStart + ivBytes;
+  const start = Buffer.from(stock.subarray(nextStart, end));
+  stock.fill(0, nextStart, end);
+  nextStart = end;
+  return start;
+}
+
 /** With `node:crypto`, because `subtle` hands even a hundred bytes to another thread, and that costs more than the work. */
 export async function seal(text: string, { from, workspaceId, bound }: SealedFor): Promise<string> {
   const key = await sealKey(from, workspaceId);
-  const iv = globalThis.crypto.getRandomValues(new Uint8Array(ivBytes));
+  const iv = newStart();
   const sealing = createCipheriv(cipher, key, iv, { authTagLength }).setAAD(Buffer.from(bound));
   return Buffer.concat([iv, sealing.update(text, "utf8"), sealing.final(), sealing.getAuthTag()]).toString("base64url");
 }

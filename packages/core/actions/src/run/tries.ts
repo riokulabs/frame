@@ -12,7 +12,7 @@ import { type Brought, recordsOf, rememberHooks } from "./hooks.ts";
 import { enqueuedBy, mostJobs, refuseHidden } from "./later.ts";
 import { bearersOf, fromTrash, loadNamed, readBy, withTarget } from "./names.ts";
 import { callerIn } from "./nested.ts";
-import { type ActionRequest, type Call, Ended, JobLost, outputOf, perform, type World } from "./perform.ts";
+import { type ActionRequest, type Call, Ended, inputFor, JobLost, outputOf, perform, type World } from "./perform.ts";
 import { callerOf, keptOf, type Repeat, type Taken } from "./repeat-key.ts";
 import { changeRole, isOfRole } from "./role-actions.ts";
 import { endIf, mayAsk, refusedIn } from "./steps.ts";
@@ -119,7 +119,7 @@ export function tries(call: Ready, signal: AbortSignal): Tries {
     const checked = change
       ? await change(world, request, { action, values, seen, save, signal, tokenKey })
       : await perform(
-          { world, request, action, seen, values: structuredClone(values), ...(ofRoute && { ofRoute }) },
+          { world, request, action, seen, values: inputFor(action, values, ofRoute !== undefined), ...(ofRoute && { ofRoute }) },
           part,
           {
             ...{ bearers, now, newId, later, emit, signal, level: 1 },

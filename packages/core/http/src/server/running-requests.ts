@@ -1,5 +1,5 @@
 // The requests that run now, and how one is broken off (RFC 36 rules 31, 38 and 41).
-import { randomBytes } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { Socket } from "node:net";
 import type { ActionAnswer } from "@unpublished/contracts";
 import { type Exchange, problemOf } from "../answer/answer.ts";
@@ -21,7 +21,8 @@ const looks = 32;
 
 const unknown = "system.outcome_unknown";
 
-export const newRequestNumber = (): string => randomBytes(16).toString("hex");
+/** Node.js draws the random part of a UUID for many at once, and asking for 16 bytes each time costs much more. */
+export const newRequestNumber = (): string => randomUUID().replaceAll("-", "");
 
 export class RunningRequest {
   readonly number = newRequestNumber();
