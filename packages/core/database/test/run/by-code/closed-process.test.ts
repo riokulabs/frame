@@ -30,7 +30,7 @@ async function workedOut(text: string, given: readonly RecordValues[] = records,
     return { problems: opened.problems, results: undefined, hasPrinted: false };
   }
   try {
-    const worked = await opened.code.work(0, given);
+    const worked = await opened.code.work(0, "acme", given);
     const hasPrinted = opened.code.hasPrinted();
     return worked.ok
       ? { problems: [], results: worked.results, hasPrinted }
@@ -88,30 +88,39 @@ console.log("the-password", process.env.CLOSED_TEST_PASSWORD);
   assert.deepEqual([results, hasPrinted], [records.map(() => ({ values: { fullName: told } })), true]);
 });
 
-test("(S) a value that the code keeps never gets to the next company, and the run says why it ends", async () => {
-  const opened = await openCode(
-    {
-      file: "migrations/next.ts",
-      text: withChange(
-        "change({ last }: any) { const old = kept; kept = last; return { fullName: old }; }",
-        "let kept: any = null;",
-      ),
-    },
-    quick,
-  );
+test("(S) a value that the code keeps never gets to the next company, wherever it keeps it, and the run says why it ends", async () => {
+  const change = `change({ first, last }: any) {
+    const all: any = Object.prototype;
+    const found = [kept, (globalThis as any).kept, all.kept, process.env.KEPT].map((one) => one ?? "none");
+    if (first === "keep") {
+      kept = last;
+      (globalThis as any).kept ??= last;
+      all.kept ??= last;
+      process.env.KEPT ??= last;
+    }
+    // Its own result is the same both times, so nothing else notices what it keeps.
+    return { fullName: first === "keep" ? "kept" : found.join() };
+  }`;
+  const file = { file: "migrations/next.ts", text: withChange(change, "let kept: any;") };
+  const opened = await openCode(file, quick);
   assert.ok(opened.ok);
-  assert.deepEqual(await opened.code.work(0, [{ first: "a", last: "of Acme" }]), {
+  assert.deepEqual(await opened.code.work(0, "acme", [{ first: "keep", last: "of Acme" }]), {
     ok: true,
-    results: [{ values: { fullName: null } }],
+    results: [{ values: { fullName: "kept" } }],
   });
-  assert.deepEqual(await opened.code.work(0, [{ first: "a", last: "of Birch" }]), {
+  assert.deepEqual(await opened.code.work(0, "birch", [{ first: "look", last: null }]), {
     ok: true,
-    results: [{ values: { fullName: null } }],
+    results: [{ values: { fullName: "none,none,none,none" } }],
   });
-  const two = await opened.code.work(0, records);
-  assert.deepEqual(two.ok ? [] : two.problems.map(({ code, message }) => [code, message]), [
-    ["migration.invalid_code", "The code gave two different results for the same record."],
-  ]);
+  const text = withChange(
+    "change({ last }: any) { const old = kept; kept = last; return { fullName: old }; }",
+    "let kept: any = null;",
+  );
+  const { problems } = await workedOut(text);
+  assert.deepEqual(
+    problems.map(({ code, message }) => [code, message]),
+    [["migration.invalid_code", "The code gave two different results for the same record."]],
+  );
 });
 
 test("a record that does not work is left, with its place and never its value, and the others are done", async () => {
