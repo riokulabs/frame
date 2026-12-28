@@ -12,5 +12,8 @@ test("(S) S-055.1 no two marks have the same start, also when new ones are drawn
   const starts = new Set(marks.map((mark) => Buffer.from(mark, "base64url").subarray(0, 12).toString("hex")));
   assert.deepEqual([starts.size, starts.has("0".repeat(24))], [many, false]);
   const opened = await Promise.all(marks.map((mark) => unseal(mark, place)));
-  assert.deepEqual(opened, Array.from({ length: many }, (_, at) => `secret ${at}`));
+  assert.deepEqual(
+    opened,
+    Array.from({ length: many }, (_, at) => `secret ${at}`),
+  );
 });

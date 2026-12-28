@@ -119,14 +119,10 @@ export function tries(call: Ready, signal: AbortSignal): Tries {
     const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
     const checked = change
       ? await change(world, request, { action, values, seen, save, signal, tokenKey })
-      : await perform(
-          { world, request, action, seen, values: own, ...(ofRoute && { ofRoute }) },
-          part,
-          {
-            ...{ bearers, now, newId, later, emit, signal, level: 1 },
-            call: callerIn({ world, request, save, now, newId, later, emit, once: nextTry(), watch }),
-          },
-        );
+      : await perform({ world, request, action, seen, values: own, ...(ofRoute && { ofRoute }) }, part, {
+          ...{ bearers, now, newId, later, emit, signal, level: 1 },
+          call: callerIn({ world, request, save, now, newId, later, emit, once: nextTry(), watch }),
+        });
     const output = outputOf(world, action, checked);
     endIf(await look()); // The log has what was rejected.
     if (!part.repeated) {

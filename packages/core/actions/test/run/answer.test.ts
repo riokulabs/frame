@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Principal } from "@unpublished/access";
-import { type ActionDefinition, type DataErrorCode, defineAction, id, state, string } from "@unpublished/contracts";
+import { type ActionDefinition, type DataErrorCode, defineAction, id, state, string, target } from "@unpublished/contracts";
 import { type Change, RaisedDataError } from "@unpublished/data";
 import { cutFor } from "../../src/run/answer.ts";
 import { entryOf } from "../support/good-catalog.ts";
@@ -98,6 +98,25 @@ test("a new record out of the caller's reach: no output at all, and the record i
   const app = appOf({ shows, there });
   assert.deepEqual(await app.run("note.create", { title: "marked" }), nothing);
   assert.equal(app.data.saved[0]?.records[0]?.title, "marked");
+});
+
+test("(S) S-055.1 code that names another target in its input does not show the answer about the one that is hidden now", async () => {
+  const other = idOf(4);
+  let isMoved = false;
+  const moves = action(
+    { title: string() },
+    async (_, input) => {
+      isMoved = true;
+      Object.assign(input, { task: other });
+      return { title: "what only the other team may know" } as never;
+    },
+    { input: { task: target("task") } },
+  );
+  const app = appOf({
+    ...{ definitions: [moves], there: [...there, { collection: "task", id: other, title: "other" }] },
+    shows: (_, one) => !(isMoved && one["id"] === open),
+  });
+  assert.deepEqual(await app.run("task.tell", { task: open }), nothing);
 });
 
 test("the rights of the try that is saved count", async () => {
