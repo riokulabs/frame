@@ -16,6 +16,9 @@ interface Plan {
   readonly after?: string;
 }
 
+/** Stands behind the 4 bytes at the head of each message to MariaDB. */
+const prepare = 0x16;
+
 function cutAfter(client: Socket, answer: Buffer, after: string | undefined): void {
   if (after === undefined) {
     client.destroy();
@@ -29,8 +32,8 @@ function cutAfter(client: Socket, answer: Buffer, after: string | undefined): vo
  * statement, so its answer is there, and only the client does not know it.
  */
 export async function proxyTo(t: TestContext, options: DatabaseOptions) {
-  // The driver of MariaDB sends the text first, waits for an answer, and then lets the server do it.
-  const answersBefore = options.engine === "mariadb" ? 1 : 0;
+  /** The driver of MariaDB prepares a statement that has values: the server answers to its text first, and does it later. */
+  const answersBefore = (data: Buffer) => (options.engine === "mariadb" && data[4] === prepare ? 1 : 0);
   const lines = new Set<readonly [Socket, Socket]>();
   const held: (() => void)[] = [];
   const said: string[] = [];
@@ -43,7 +46,7 @@ export async function proxyTo(t: TestContext, options: DatabaseOptions) {
     let due: (Omit<Plan, "at"> & { answersLeft: number }) | undefined;
     let isHeld = false;
     let isDelayed = false;
-    client.on("data", (data) => {
+    client.on("data", (data: Buffer) => {
       said.push(data.toString("latin1"));
       const isMeant = plan?.at.test(data.toString("latin1")) === true;
       isDelayed ||= isMeant && plan?.does === "delay";
@@ -52,7 +55,7 @@ export async function proxyTo(t: TestContext, options: DatabaseOptions) {
         return;
       }
       if (plan !== undefined && isMeant) {
-        due = { ...plan, answersLeft: answersBefore };
+        due = { ...plan, answersLeft: answersBefore(data) };
       }
       real.write(data);
     });
@@ -99,7 +102,7 @@ export async function proxyTo(t: TestContext, options: DatabaseOptions) {
       plan = next;
     },
     /** Everything that clients said, in its order. */
-    said: () => said.join(""),
+    said: () => said.join("\0"),
     /** How many answers were kept back until now. */
     kept: () => held.length,
     /** Gives the answers that were kept back. */

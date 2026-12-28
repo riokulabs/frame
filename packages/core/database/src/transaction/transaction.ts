@@ -93,14 +93,14 @@ const levels = { read: "REPEATABLE READ", transaction: "READ COMMITTED" };
 const access = { read: "READ ONLY", transaction: "READ WRITE" };
 const beginnings = {
   // Both in one message, which saves a way to the server and back. Behind BEGIN, the settings stand inside the transaction.
-  // The driver of MariaDB sends one statement at a time.
   postgres: (kind: keyof Calls, statementMs: number) => [
     `BEGIN ISOLATION LEVEL ${levels[kind]} ${access[kind]}; ${settings.postgres(statementMs)}`,
   ],
+  // All in one message too: with `autocommit = 0`, the next statement begins a transaction. The cleaning takes these settings away.
+  // Newer servers call the first two `transaction_…`, and know these names as well.
   mariadb: (kind: keyof Calls, statementMs: number) => [
-    settings.mariadb(statementMs),
-    `SET TRANSACTION ISOLATION LEVEL ${levels[kind]}`,
-    `START TRANSACTION ${access[kind]}`,
+    `${settings.mariadb(statementMs)}, tx_isolation = '${levels[kind].replace(" ", "-")}', ` +
+      `tx_read_only = ${kind === "read" ? 1 : 0}, autocommit = 0`,
   ],
 };
 
@@ -278,7 +278,7 @@ async function begin(
       return await send();
     } catch (error) {
       const cause = error instanceof DatabaseError ? error.cause : undefined;
-      throw kind === "transaction" && cause !== undefined && readOnly.has(cause.code) ? unavailable(cause) : error;
+      throw kind === "transaction" && cause !== undefined && readOnly.has(cause.code) ? takesNoChanges(cause) : error;
     } finally {
       clearTimeout(limit);
     }

@@ -104,7 +104,11 @@ export async function openMariadb(options: DatabaseOptions, socket: Socket): Pro
   connection.on("error", () => {});
   return {
     async query(text, values) {
-      const given = await connection.execute<Rows | UpsertResult | readonly [Rows, UpsertResult]>(text, [...values]);
+      type Given = Rows | UpsertResult | readonly [Rows, UpsertResult];
+      // Without values there is nothing to keep apart from the text, and a text alone is one message. To prepare it first makes two.
+      const given = await (values.length === 0
+        ? connection.query<Given>(text)
+        : connection.execute<Given>(text, [...values]));
       const answer = isOfBlock(given) ? given[0] : given;
       return Array.isArray(answer)
         ? {
