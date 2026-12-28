@@ -1,5 +1,6 @@
 // node scripts/check/databases/write-seconds.ts
-// Reads how long each file of test:db took in the last runs of the merge queue, and writes that into seconds.ts. It needs "gh", signed in.
+// Reads how long each file of test:db took in the last runs of the merge queue, and writes that into seconds.ts.
+// It needs the program "gh", signed in.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -42,7 +43,7 @@ const all = Map.groupBy(
   ([file]) => file,
 );
 if (all.size === 0) {
-  throw new Error(`The last ${runs} runs of the merge queue tested nothing on a database. Try again after the next one.`);
+  throw new Error(`The last ${runs} runs of the merge queue tested nothing on a database.`);
 }
 const lines = [...all]
   .map(([file, times]) => {
