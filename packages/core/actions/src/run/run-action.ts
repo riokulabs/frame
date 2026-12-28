@@ -32,12 +32,10 @@ const mostMs = 5_000;
 const findAsked = (world: World, name: string) =>
   find(world, name) ?? findOfMember(world, name) ?? findOfRole(world, name) ?? findOfToken(world, name);
 
-const isPlainValue = (value: unknown) => typeof value !== "object" || value === null;
 /** Nobody can change it while the action runs. The input is copied when it is checked. */
 const ownCopy = <R extends Omit<ActionRequest, "key">>(given: R): R => ({
   ...given,
-  // Almost nobody who asks has anything in them that a simple copy would share, and it costs a tenth.
-  asker: Object.values(given.asker).every(isPlainValue) ? { ...given.asker } : structuredClone(given.asker),
+  asker: structuredClone(given.asker),
 });
 
 interface Asked {

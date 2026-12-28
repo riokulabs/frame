@@ -12,7 +12,7 @@ import { type Brought, recordsOf, rememberHooks } from "./hooks.ts";
 import { enqueuedBy, mostJobs, refuseHidden } from "./later.ts";
 import { bearersOf, fromTrash, loadNamed, readBy, withTarget } from "./names.ts";
 import { callerIn } from "./nested.ts";
-import { type ActionRequest, type Call, Ended, inputFor, JobLost, outputOf, perform, type World } from "./perform.ts";
+import { type ActionRequest, type Call, Ended, JobLost, outputOf, perform, type World } from "./perform.ts";
 import { callerOf, keptOf, type Repeat, type Taken } from "./repeat-key.ts";
 import { changeRole, isOfRole } from "./role-actions.ts";
 import { endIf, mayAsk, refusedIn } from "./steps.ts";
@@ -115,14 +115,17 @@ export function tries(call: Ready, signal: AbortSignal): Tries {
       ...{ asker, asking: () => asking, secret: request.secret, request: number, from, most: mostJobs },
     });
     const { later, jobs } = enqueued;
-    const own = inputFor(action, values, ofRoute !== undefined);
     const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
     const checked = change
       ? await change(world, request, { action, values, seen, save, signal, tokenKey })
-      : await perform({ world, request, action, seen, values: own, ...(ofRoute && { ofRoute }) }, part, {
-          ...{ bearers, now, newId, later, emit, signal, level: 1 },
-          call: callerIn({ world, request, save, now, newId, later, emit, once: nextTry(), watch }),
-        });
+      : await perform(
+          { world, request, action, seen, values: structuredClone(values), ...(ofRoute && { ofRoute }) },
+          part,
+          {
+            ...{ bearers, now, newId, later, emit, signal, level: 1 },
+            call: callerIn({ world, request, save, now, newId, later, emit, once: nextTry(), watch }),
+          },
+        );
     const output = outputOf(world, action, checked);
     endIf(await look()); // The log has what was rejected.
     if (!part.repeated) {

@@ -150,10 +150,6 @@ export interface Caller extends Pick<Run, "bearers" | "level" | "signal"> {
 export const inputOf = (action: CatalogAction, values: Checked["values"]): Checked["values"] =>
   withNames(values, Object.keys(action.input), `The input of ${action.name}`);
 
-/** Code may change its input, and nobody else is to see that. What an action of the model does changes nothing in it. */
-export const inputFor = (action: CatalogAction, values: Checked["values"], isOfRoute = false): Checked["values"] =>
-  action.source === "code" || isOfRoute ? structuredClone(values) : values;
-
 /** Step 10. */
 export async function perform(
   { world, request, action, values, seen, ofRoute }: Omit<Call, "makeId" | "names">,

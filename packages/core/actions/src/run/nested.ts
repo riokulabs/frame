@@ -6,17 +6,7 @@ import { type ActionFailure, cutFor, failure, failureOfDatabase, refused, sightO
 import { CallFailed } from "./context.ts";
 import { type Before, runBefore } from "./hooks.ts";
 import { bearersOf, fromTrash, Hidden, loadNamed, type Name, namesIn, readBy, withTarget } from "./names.ts";
-import {
-  type ActionRequest,
-  type Caller,
-  Ended,
-  failed,
-  inputFor,
-  outputOf,
-  perform,
-  type Run,
-  type World,
-} from "./perform.ts";
+import { type ActionRequest, type Caller, Ended, failed, outputOf, perform, type Run, type World } from "./perform.ts";
 import { endIf, find, mayAsk, notBuilt, refusedIn, tooRisky } from "./steps.ts";
 
 const deepest = 8;
@@ -71,7 +61,7 @@ async function called(
   const bearers = bearersOf(action, from.bearers);
   const about = { name, by: request.asker };
   const ran = await perform(
-    { world, request, action, values: inputFor(action, values), seen },
+    { world, request, action, values: structuredClone(values), seen },
     save.part(about, bearers),
     { ...run, bearers, signal: from.signal, level: from.level + 1 },
   );
