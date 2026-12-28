@@ -1,7 +1,7 @@
 // A rule is worked out once for each set of roles. Whoever asks next must never get what follows from somebody else.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Access, Principal } from "@unpublished/access";
+import { type Access, onceEach, type Principal } from "@unpublished/access";
 import { allow, defineRole } from "@unpublished/contracts";
 import { ana, ben, ids } from "./support/desk.ts";
 import { accessIn, app, type Given, readable, type World } from "./support/world.ts";
@@ -35,11 +35,18 @@ const accessTo = () =>
     }),
     "a.ts finance": defineRole("finance", { grants: [allow("ticket.read")] }),
   });
-/** Each order through one app of its own, so that either is the first who asks. */
+/** Each order through one app of its own, so that either is the first who asks. In one try of an action, the second time is no other. */
 const inBothOrders = <Given>(all: readonly Given[], look: (access: Access, one: Given) => unknown) =>
   [all, all.toReversed()].map((order) => {
     const access = accessTo();
     const seen = order.map((one) => look(access, one));
+    const inOneTry = { ...accessTo(), ruleOf: onceEach(accessTo().ruleOf) };
+    for (const _ of ["first", "again"]) {
+      assert.deepEqual(
+        order.map((one) => look(inOneTry, one)),
+        seen,
+      );
+    }
     return order === all ? seen : seen.toReversed();
   });
 
