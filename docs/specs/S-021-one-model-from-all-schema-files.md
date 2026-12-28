@@ -169,12 +169,12 @@ Acceptance criteria:
 - **The weight of a collection** is that of its fields together, added ones too: at most 65,000. **The weight of an index** is at most
   2,600. The `max` of a `string` changes nothing.
 
-  | Type                                                      | In a collection | In an index  |
-  | --------------------------------------------------------- | --------------- | ------------ |
-  | `string`                                                  | 2,050           | 2,052        |
-  | `enum`, `state`                                           | 258             | 260          |
-  | `zonedDatetime`                                           | 300             | not possible |
-  | any other, also `id` and the others that every record has | 24              | 24           |
+  | Type                                                      | In a collection | In an index |
+  | --------------------------------------------------------- | --------------- | ----------- |
+  | `string`                                                  | 2,050           | 2,052       |
+  | `enum`, `state`                                           | 258             | 260         |
+  | `zonedDatetime`                                           | 300             | 24          |
+  | any other, also `id` and the others that every record has | 24              | 24          |
 
   The fields that every record has count in an index only.
 
@@ -187,7 +187,7 @@ Acceptance criteria:
   Enabling a plugin gives nobody a right to its added fields: a grant for all fields covers one only after a role names it (S-025.3).
 - **A name in the database** has at most 63 characters, the limit of PostgreSQL. It follows from the names by DAT-45, with
   `answeredAt` stored as `answered_at`. A longer one gives `schema.name_too_long`.
-- **An index** cannot name a field of the type `text`, `money`, `period` or `zonedDatetime`. An index in an addition names only
+- **An index** cannot name a field of the type `text`, `money` or `period`. An index in an addition names only
   fields of the same file, and those that every record has.
 - **`require`** cannot name a field of the type `number` or `state`: a person cannot fill it in.
   These two give `schema.invalid_value`.

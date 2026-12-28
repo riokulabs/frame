@@ -137,6 +137,9 @@ Acceptance criteria:
   `zonedDatetime` only for a day, week, month or year. That fails with `input.invalid`.
 - **No order** has `text`, `money`, `period` and a relation itself. A list is sorted by a field of the related record instead, and a hidden
   one counts as empty (S-025). A `float` cannot be asked for an exact value. A secret can be in no question.
+- **A `zonedDatetime`** is compared by its moment, and lists are sorted by it. It cannot be asked for an exact value, because 8 in Berlin and
+  7 in London are one moment and two appointments: that fails with `input.invalid`. "Not before and not after" finds that moment. When the
+  rules of a zone change, such a record can stand in the wrong place in a list until its time or its zone is changed.
 - **Case and accents:** `ß` and `ø` stay letters of their own, so `strasse` does not find `Straße`. Only a `string` can be compared that way.
   For a `text` it fails with `input.invalid`. A `unique` value counts by its exact characters: `X1` and `x1` are two.
 - **"Smaller" and "larger"** go by the exact characters of a text, and the order of a list does not. So in a list by name, "larger than `M`" also finds `anna` and
