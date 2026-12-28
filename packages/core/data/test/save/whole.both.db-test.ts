@@ -34,8 +34,11 @@ test(`${engine}: (S) cut at any statement, and while it is saved: all of the act
         return ask(...given);
       };
     await far.transaction(acme, async (session) => {
-      const { run, rows, lock } = session;
-      const cutting: Session = { ...session, run: counted(run), rows: counted(rows), lock: counted(lock) };
+      const { run, runAll, rows, lock, lockRow } = session;
+      const cutting: Session = {
+        ...{ ...session, run: counted(run), runAll: counted(runAll), rows: counted(rows) },
+        ...{ lock: counted(lock), lockRow: counted(lockRow) as Session["lockRow"] },
+      };
       const action = begun(cutting, tables, raise);
       await work(action);
       await action.save.end([event]);
@@ -48,8 +51,8 @@ test(`${engine}: (S) cut at any statement, and while it is saved: all of the act
   };
   await assert.rejects(act(0, undo), (error) => error === undone);
   const all = sent;
-  // The change, its two entries, the commit, and what is locked and read for them.
-  assert.ok(all >= 6, String(all));
+  // What is locked and read, the change, its text for searching, and the history.
+  assert.ok(all >= 4, String(all));
   for (let at = 1; at <= all; at += 1) {
     await assert.rejects(act(at), isLost, `at statement ${at}`);
     assert.deepEqual(await everything(), before, `at statement ${at}`);

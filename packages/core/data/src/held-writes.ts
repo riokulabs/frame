@@ -57,21 +57,19 @@ export function holdingOver(session: Session | HoldingSession): HoldingSession {
     }
     return sending ?? Promise.resolve();
   };
-  const behindThem =
-    <Given extends readonly unknown[], Answer>(ask: (...given: Given) => Promise<Answer>) =>
-    (...given: Given): Promise<Answer> =>
-      held.length === 0 && sending === undefined ? ask(...given) : settle().then(() => ask(...given));
+  const behindThem = <Answer>(ask: () => Promise<Answer>): Promise<Answer> =>
+    held.length === 0 && sending === undefined ? ask() : settle().then(ask);
   const over = (one: Session): Session => ({
     ...one,
-    rows: behindThem(one.rows) as Session["rows"],
-    run: behindThem(one.run),
-    runAll: behindThem(one.runAll),
-    lock: behindThem(one.lock),
-    lockRow: behindThem(one.lockRow) as Session["lockRow"],
-    claim: behindThem(one.claim),
-    now: behindThem(one.now),
-    tokenKeys: behindThem(one.tokenKeys),
-    whole: behindThem(one.whole) as Session["whole"],
+    rows: (query, shape) => behindThem(() => one.rows(query, shape)),
+    run: (query) => behindThem(() => one.run(query)),
+    runAll: (writes) => behindThem(() => one.runAll(writes)),
+    lock: (table, ids, version) => behindThem(() => one.lock(table, ids, version)),
+    lockRow: (table, id, shape, version) => behindThem(() => one.lockRow(table, id, shape, version)),
+    claim: (table, row) => behindThem(() => one.claim(table, row)),
+    now: () => behindThem(() => one.now()),
+    tokenKeys: () => behindThem(() => one.tokenKeys()),
+    whole: (table, ids, shape) => behindThem(() => one.whole(table, ids, shape)),
     within: (allMs) => over(one.within(allMs)),
   });
   return {

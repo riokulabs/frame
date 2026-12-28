@@ -45,17 +45,22 @@ async function desk(t: TestContext) {
   });
   const change = (values: object, acting: Acting, seen: Seen = { version: 1 }, before?: () => Promise<unknown>) =>
     act(acting, async (action, session) => {
-      const { data } = before === undefined ? action : meanwhile(session, before, acting);
-      return data("task").update(task, { ...values }, seen);
+      if (before === undefined) {
+        return action.data("task").update(task, { ...values }, seen);
+      }
+      const { data, save } = meanwhile(session, before, acting);
+      const answer = await data("task").update(task, { ...values }, seen);
+      await save.end([]);
+      return answer;
     });
   /** Calls `before` just before the row is written. */
   const meanwhile = (session: Session, before: () => Promise<unknown>, acting: Acting) =>
     begun(
       {
         ...session,
-        async run(query) {
+        async runAll(writes) {
           await before();
-          return session.run(query);
+          return session.runAll(writes);
         },
       },
       tables,
