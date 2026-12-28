@@ -42,6 +42,8 @@ export function world(t: TestContext, max = 2, options: Parameters<typeof poolOv
     };
     const connection: Connection = {
       ...{ breakOff, works: () => works, clean: async () => slowly(), end: async () => breakOff() },
+      finish: async () => true,
+      isAsFound: async () => true,
       query: async () => {
         seen.asked += 1;
         return { rows: [], columns: [], types: [], count: 0 };

@@ -127,3 +127,52 @@ test("(S) if what follows breaks, the change and the job that it had started are
   assert.deepEqual([now.version, now.status], [1, "open"]);
   assert.match(output.stderr, /the code in features\/follow\.ts that follows invoice\.paid failed/u);
 });
+
+/** A plugin that hears of each change of an invoice, and may read only its number. */
+const inPlugin = "node_modules/@kite/diary";
+const withDiary = {
+  "app.config.json": {
+    ...{ app: "helpdesk", plugins: ["@unpublished/edge-rest", "@kite/diary"] },
+    mayUse: { "@kite/diary": ["invoice.read"] },
+  },
+  [`${inPlugin}/package.json`]: { type: "module" },
+  [`${inPlugin}/plugin.manifest.json`]: {
+    ...{ format: 1, framework: "~0.0.0", key: "diary", module: "./index.js" },
+    ...{ jobs: ["diary.page.write"], follows: ["invoice.updated"] },
+    runsAs: { role: "diary.system", grants: [{ right: "invoice.read", fields: ["number"] }] },
+  },
+  [`${inPlugin}/index.js`]: `import { definePlugin, id, job, on, string } from "@unpublished/sdk";
+    const input = { invoice: id("invoice", { required: true }), changed: string() };
+    const write = job("diary.page.write", { input, async run({ input, data }) {
+      const { number } = await data.invoice.get(input.invoice);
+      globalThis.calls.push(["diary", number, input.changed].join(" ").trim());
+    } });
+    const heard = on("invoice.updated", ({ event, later }) => {
+      later(write, { invoice: event.record, changed: event.changed.join(" ") });
+      if (process.env.PLUGIN_BREAKS) throw new Error("After it has started one.");
+    });
+    export default definePlugin({ key: "diary", contributes: [write, heard] });`,
+};
+
+test("(S) a plugin hears of each change, and not the name of a field that it may not read", async (t) => {
+  const { ask, make, calls, heard } = await desk(t, {}, withDiary);
+  const invoice = await make("invoices", { number: "N1" });
+  assert.equal((await ask("PATCH", `invoices/${invoice}`, { ...seen(1), body: { number: "N2" } })).status, 200);
+  await heard(3);
+  assert.equal((await ask("POST", `invoices/${invoice}/pay`, { ...seen(2), body: {} })).status, 200);
+  await heard(6);
+  assert.deepEqual(
+    (await calls()).filter((one) => one.startsWith("diary")),
+    ["diary N2 number", "diary N2"],
+  );
+});
+
+test("(S) if what follows in a plugin breaks, the change and all its jobs are gone, and the report names the plugin", async (t) => {
+  const { ask, make, heard, jobs, output } = await desk(t, { PLUGIN_BREAKS: "yes" }, withDiary);
+  const invoice = await make("invoices", { number: "N1" });
+  await heard(1);
+  const { status, json } = await ask("PATCH", `invoices/${invoice}`, { ...seen(1), body: { number: "N2" } });
+  assert.deepEqual([status, json.code], [500, "action.failed"]);
+  assert.deepEqual([await jobs(), (await ask("GET", `invoices/${invoice}`)).json.number], [[], "N1"]);
+  assert.match(output.stderr, /the code in @kite\/diary: contributes\[1\] that follows invoice\.updated failed/u);
+});

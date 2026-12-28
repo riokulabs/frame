@@ -134,6 +134,8 @@ If a database is only on your computer, you can throw it away and begin again.
 
 Your app can run behind it. `migrate expand` and `migrate contract` cannot: give them the address of PostgreSQL itself.
 
+**On MariaDB, a program in between has to keep one connection to the server for each connection of the app.** MaxScale does that as long as `idle_session_pool_time` is not set.
+
 ## Errors
 
 | `code`                           | When                                                    | What to do                       |

@@ -7,6 +7,7 @@ import type { ServerAccess } from "./fits.ts";
 import { askForm, type FormRange, type FormUse, formProblem } from "./form.ts";
 import { type Asks, formTables, namesOnServer, type Query, readAsApp } from "./journal.ts";
 import { madeBefore } from "./months.ts";
+import { isClosedToAccount, notOpenedYet } from "./no-rights.ts";
 
 /** All tables of the control database. What others point to comes first. */
 export const controlTables = (engine: Engine): readonly Table[] => [
@@ -304,10 +305,20 @@ export async function listFits(
 ): Promise<MigrationProblem | undefined> {
   const here: ServerAccess = { engine: records.engine, pool: poolOf(records) };
   const form = await askForm(here, readAsApp, "serve");
-  // Waiting for a run does not help where the list is elsewhere, so that is said first.
-  return form !== undefined && form.code !== "migration.not_applied"
-    ? form
-    : ((await listProblem(here, control, onRenamed)) ?? form);
+  if (form !== undefined && form.code !== "migration.not_applied") {
+    return form;
+  }
+  try {
+    // Waiting for a run does not help where the list is elsewhere, so that is said first.
+    return (await listProblem(here, control, onRenamed)) ?? form;
+  } catch (error) {
+    // The run that goes on has made the list, and gives the right to read it next. In a control database, that can be a later run.
+    const waitsFor = form ?? (control && notOpenedYet("sys_directory"));
+    if (waitsFor !== undefined && isClosedToAccount(error)) {
+      return waitsFor;
+    }
+    throw error;
+  }
 }
 
 async function listProblem(

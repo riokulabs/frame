@@ -31,6 +31,8 @@ type Answer = Pick<EndedEntry, "status" | "code" | "record">;
 
 /** The app has no longer than 30 seconds for an answer. */
 const longestAnswerMs = 35_000;
+/** At the address of a dead server nobody says no. So whoever shares the requests gives up soon, as a proxy has to. */
+const longestConnectMs = 1000;
 /** The count asks for a second at least, and a timer can come a little early. */
 const pauseMs = 1100;
 /** A request that nobody answers for so long has failed, and the count says so. */
@@ -123,6 +125,9 @@ export class Sender {
         },
       );
       asking.on("error", () => resolve({})).end(text);
+      const tooLong = setTimeout(() => asking.destroy(), longestConnectMs);
+      asking.on("socket", (socket) => socket.on("connect", () => clearTimeout(tooLong)));
+      asking.on("close", () => clearTimeout(tooLong));
     });
   }
 }

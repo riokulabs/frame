@@ -4,8 +4,9 @@ import type { Result } from "../result.ts";
 import { isCode, readImports } from "../source.ts";
 
 // The same folders as in tsconfig.json and packages/*/*/tsconfig.json, the examples, each with settings of its own, and
-// comparisons/payload/with-payload/. The types of that one are checked where Payload is installed.
-const typeChecked = /^(?:packages\/[^/]+\/[^/]+\/(?:src|test)|scripts|tests|examples\/[^/]+|comparisons\/payload)\//u;
+// the comparisons. The types of the code that needs their packages are checked where those are installed.
+const typeChecked =
+  /^(?:packages\/[^/]+\/[^/]+\/(?:src|test)|scripts|tests|examples\/[^/]+|comparisons\/(?:payload|fastify-and-nestjs))\//u;
 const looksLikeTest = /\.(?:tests?|spec)\.[^/]*$|[/_-](?:tests?|spec)\.[cm]?[jt]sx?$/iu;
 
 const looksLikeContainerTest = /\.container\.[cm]?[jt]sx?$/iu;

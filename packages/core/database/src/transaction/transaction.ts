@@ -2,7 +2,7 @@
 // takes only types, because connect/ needs this file: no circle.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { checkValue } from "@unpublished/schema";
-import type { Connection, Engine, Pool } from "../connect/connect.ts";
+import type { Answer, AppPool, Connection, Engine, Pool } from "../connect/connect.ts";
 import { partOf } from "../trace/trace.ts";
 import {
   DatabaseError,
@@ -17,7 +17,8 @@ import {
 } from "./errors.ts";
 import { type FormStage, formsOf, formTable, stageAlone } from "./form-in-use.ts";
 import { checkFor, type Keeping } from "./kept.ts";
-import { isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
+import { type Look, lookOnce } from "./look-alone.ts";
+import { type Ending, isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
 import { type Ask, checkedMs, limitsOf, usualMs } from "./sharing.ts";
 
@@ -28,6 +29,7 @@ export {
   DatabaseError,
   faultIn,
   isAway,
+  isForbidden,
   isFull,
   leavePool,
   markNamed,
@@ -36,14 +38,17 @@ export {
   type ServerCause,
   unavailable,
 } from "./errors.ts";
+export { columnAs } from "./form.ts";
 export { countedOn, type FormInUse, formsOf, formTable, ownForm, trackForms } from "./form-in-use.ts";
 export type { Keeping } from "./kept.ts";
+export type { Look } from "./look-alone.ts";
 export { type Reading, readingOn } from "./reading.ts";
 export { isConflict, tryAgain, type Work } from "./repeat.ts";
 export type { Row, Shape, Whole } from "./rows.ts";
 export type { Session } from "./session.ts";
 export { checkedStatement } from "./tied.ts";
 export { TooManyValues } from "./to-sql.ts";
+export { isTogether, partOfBlock, questionOfPart } from "./together.ts";
 export { type TokenKeyRow, tokenKeyStatements, tokenKeysFrom } from "./token-keys.ts";
 export { type ColumnType, fromDriver, fromOther, stored } from "./values.ts";
 
@@ -151,6 +156,17 @@ export async function inWorkspace<T>(
   return inTransaction(engine, pool, kind, run, options);
 }
 
+interface InTransactionOptions<T> extends CallOptions {
+  /** Gives the result without a transaction, or nothing if it needs one. */
+  readonly alone?: (connection: Connection, hasNames: boolean) => Promise<Ending<T>> | undefined;
+}
+
+/** Who has this token or this cookie. It counts like a transaction that reads, and needs none while the database is quick. */
+export function lookUp(engine: Engine, pool: AppPool, look: Look): Promise<Answer["rows"]> {
+  const { alone, inTransaction: rowsWith } = lookOnce(engine, pool, look);
+  return inTransaction(engine, pool, "read", (query, work) => work(() => rowsWith(query)), { alone });
+}
+
 /** For each pool, what runs inside the function of a call. It outlives the call in whatever the function left behind. */
 const outer = new WeakMap<Pick<Pool, "use">, AsyncLocalStorage<{ holds: boolean }>>();
 
@@ -164,7 +180,7 @@ export async function inTransaction<T>(
   pool: Pick<Pool, "use" | "onRepeat">,
   kind: keyof Calls,
   run: (query: Ask, work: Work, stage: (form: number) => Promise<FormStage>) => Promise<T>,
-  { statementMs = usualMs, signal, withoutNames = false }: CallOptions = {},
+  { statementMs = usualMs, signal, withoutNames = false, alone }: InTransactionOptions<T> = {},
 ): Promise<T> {
   const beginning = beginnings[engine](kind, checkedMs(statementMs));
   const inside = outer.get(pool) ?? new AsyncLocalStorage();
@@ -188,6 +204,10 @@ export async function inTransaction<T>(
         // From before the transaction begins, so `contract` waits for each one that may have read an older form.
         const open = formsOf(pool)?.enter();
         try {
+          const looking = alone?.(connection, hasNames);
+          if (looking !== undefined) {
+            return await looking;
+          }
           const transaction = await begin(engine, connection, kind, beginning, {
             statementMs,
             hasNames: hasNames && !withoutNames,
@@ -249,18 +269,13 @@ async function begin(
   let isHung = false;
   // A server that hangs keeps no limit, so the connection is broken off here (rules 47 and 48). Whoever waits for it
   // then hears `database.unavailable`.
-  const ask = async (
-    text: string,
-    values: readonly unknown[],
-    ms = Math.min(statementMs + 1000, longestMs),
-    isKept = false,
-  ) => {
+  const within = async <T>(ms: number, send: () => Promise<T>): Promise<T> => {
     const limit = setTimeout(() => {
       isHung = true;
       connection.breakOff();
     }, ms);
     try {
-      return await connection.query(text, values, isKept && hasNames);
+      return await send();
     } catch (error) {
       const cause = error instanceof DatabaseError ? error.cause : undefined;
       throw kind === "transaction" && cause !== undefined && readOnly.has(cause.code) ? unavailable(cause) : error;
@@ -268,6 +283,9 @@ async function begin(
       clearTimeout(limit);
     }
   };
+  const usual = Math.min(statementMs + 1000, longestMs);
+  const ask = (text: string, values: readonly unknown[], ms = usual, isKept = false) =>
+    within(ms, () => connection.query(text, values, isKept && hasNames));
   const limits = limitsOf(engine, statementMs, (text, values, ms, isKept) =>
     ask(text, values, Math.min(ms + 1000, longestMs), isKept),
   );
@@ -277,11 +295,12 @@ async function begin(
       throw unavailable(); // It broke before, so nothing was saved (rule 20).
     }
     await limits.restore();
-    try {
-      await ask("COMMIT", [], saveMs);
-    } catch (error) {
+    const hasSaved = await within(saveMs, () => connection.finish("COMMIT")).catch((error: unknown) => {
       // A `read` had nothing to save.
       throw kind === "read" || isConflict(error) ? error : outcomeUnknown(error);
+    });
+    if (!hasSaved && kind === "transaction") {
+      throw new DatabaseError("database.failed", "The database undid this transaction in place of saving it.");
     }
   };
   try {
@@ -309,7 +328,7 @@ async function begin(
     undo: async () => {
       hasEnded = true;
       try {
-        await ask("ROLLBACK", []);
+        await within(usual, () => connection.finish("ROLLBACK"));
       } catch {
         connection.breakOff();
       }

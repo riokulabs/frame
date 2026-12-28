@@ -2,18 +2,19 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
+import type { DayCount } from "../day/count.ts";
 import type { TrialDatabase } from "../support/database.ts";
 import { listFiles, readLists } from "../support/lists.ts";
 import { randomFrom } from "../support/load.ts";
 import { inTrial, RunningApp, serverNames, type TrialOptions, type TrialPlace } from "../support/running.ts";
-import { countTrial, type TrialCount } from "./count.ts";
+import { countTrial } from "./count.ts";
 import { answeringEarly, type Fault } from "./faults.ts";
 
 export interface KillingOptions extends TrialOptions {
   readonly fault?: Fault;
 }
 export interface TrialResult {
-  readonly count: TrialCount;
+  readonly count: DayCount;
   readonly folder: string;
   readonly database: string;
   readonly kills: number;

@@ -3,7 +3,7 @@ import { randomBytes, randomUUIDv7 } from "node:crypto";
 import { onBoth } from "../accounts/accounts.ts";
 import { type DatabaseOptions, type Engine, openPool } from "../connect/connect.ts";
 import { quoted, tokenKeyTable } from "../tables/tables.ts";
-import { type Calls, DatabaseError, fromDriver, inTransaction } from "../transaction/transaction.ts";
+import { type Calls, DatabaseError, fromDriver, inTransaction, isForbidden } from "../transaction/transaction.ts";
 
 /** `later`: once no token that was made with it can count any more. */
 export type EndOfOldKeys = "later" | "now";
@@ -86,10 +86,8 @@ const read = statement(
     (SELECT max(o.ends_at) FROM ${tokenKeyTable} o WHERE o.id <> k.id) AS old_ends_at FROM ${tokenKeyTable} k WHERE k.id = ?`,
 );
 
-const notAllowed: ReadonlySet<unknown> = new Set(["42501", 1142, 1143]);
 /** The account of the app can read the keys, and nothing more. */
-export const mayNotWrite = (error: unknown): boolean =>
-  error instanceof DatabaseError && notAllowed.has(error.cause?.code);
+export const mayNotWrite = (error: unknown): boolean => error instanceof DatabaseError && isForbidden(error.cause);
 
 /** With the account for migrations. `options` name the database with the list of companies, and `records` that of the tokens. */
 export async function openTokenKeys(options: DatabaseOptions, records = options): Promise<TokenKeyTable> {

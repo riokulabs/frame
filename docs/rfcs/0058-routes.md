@@ -150,23 +150,23 @@ export const GET = (request: Request) => app.fetch(request, { address: request.h
 7. Run the handler. With `writes`, in a transaction, as an action.
 8. Send the answer.
 
-**What a request may cost the database.** Today a list sends 15 statements in three transactions, and a change 31 in four. Most of them open, set up and reset transactions, or read the same record again. From now on these are limits, and a test in CI counts them on both databases. The numbers are those for PostgreSQL:
+**What a request may cost the database.** Each message costs the app and the database time, whatever stands in it. A test in CI counts them exactly, on both databases, and one more turns it red. These are the most on PostgreSQL, with the look at the token or the cookie:
 
-| Request                                   | Transactions | Statements, at most |
-| ----------------------------------------- | ------------ | ------------------- |
-| An open route that reads no records       | 0            | 0                   |
-| A route for members that reads no records | 1            | 5                   |
-| A list                                    | 1            | 6                   |
-| A change of one record                    | 2            | 18                  |
+| Request                                   | Transactions | Messages, at most |
+| ----------------------------------------- | ------------ | ----------------- |
+| An open route that reads no records       | 0            | 0                 |
+| A route for members that reads no records | 1            | 4                 |
+| A list                                    | 1            | 5                 |
+| A change of one record                    | 2            | 10                |
 
-Looking up a cookie or a token is one statement more. So is each further question of the handler. Hooks, a repeat key and conditions of a role that need other records add theirs.
+These are the numbers with a cookie. With a token, a list or a record through an edge is 2, the first question of a route 4, and a change 6, because the member and their roles come with the first question ([RFC 81](./0081-who-asks-in-the-same-message.md)). For who has asked nothing here lately it is one message more, or three for an edge. The look is one message without a transaction ([RFC 16](./0016-connections-and-transactions.md) rule 93). Each further question of the handler is one more. The change counts a text that changed, whose copy for searching is written too. It goes in the same message as the record and the history ([RFC 24](./0024-saving-records.md) rule 64). With many requests at once, a look can go in a transaction again (RFC 16 rule 96), which takes two more. With a token, a change has one transaction. On MariaDB, a statement with values takes two messages (RFC 16 rule 103). Hooks, a repeat key and conditions of a role that need other records add theirs.
 
 - **One transaction for a reading request,** opened at the first question. Steps 2 to 7 use it. The member and their roles are one statement, asked for once. All its questions see the database at one moment, so the isolation level is `REPEATABLE READ` ([RFC 16](./0016-connections-and-transactions.md) rule 15, changed with this). With `READ COMMITTED`, as today, somebody could get a record that was written after their right had ended.
 - **Two for a change.** The first checks the caller, before the body is read, so that nobody holds a connection by sending slowly. The second asks for the roles again, because they may have ended in between, then locks the record and reads it once.
 - **No connection waits for something else.** If a handler asks nothing for 20 ms, such as during a call to another server, or after 1 second at the latest, the transaction ends. The next question opens a new one, and the member and roles are asked for again. So a right that ended also ends in a long answer, 1 second later at the most.
 - **A question that fails harms no other one.** In a reading request it ends the transaction, and the next question opens a new one. Both databases behave the same then. In a change, a failed question ends the whole change, as before.
 - **A statement is built and checked once for each form,** and its text is kept: the last 1,000 forms. **No value is kept.** Every value is filled in for each run: the member, their teams, the time, and what was asked for. The workspace is filled in by the session alone, and the check when the statement is built makes sure that it is there. The form holds everything that changes the text, also which conditions the roles have. In development and in tests, each kept text is built again and compared. A test runs each kind of condition for two members with the same role, and in two workspaces.
-- **The answer does not wait** for the reset of the connection. The connection does: nobody gets it before.
+- **Nobody gets a connection** before it is clean. On PostgreSQL that is part of the message that ends the transaction (RFC 16 rule 99). On MariaDB it comes after the answer, which does not wait for it.
 - **The limit of an open route costs nothing for each request.** Each server counts in memory, and they compare their counts through the database once a second. So with several servers, a sender can get through 60 on each of them before the first comparison.
 
 **One app serves many companies.** The workspace belongs to the request, not to the app: `/w/harbor/projects/…`, a host name, or the token. All that name one have to agree ([RFC 36](./0036-answering-requests.md) rules 13 to 17). The code of a route is the same in both kinds of app:

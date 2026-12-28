@@ -61,10 +61,10 @@ function checkModule(plugin: string, path: unknown): LoadProblem | undefined {
 /** The names of the actions, or of another kind that says nothing more. */
 function checkNames(
   plugin: string,
-  field: "actions" | "jobs" | "services" | "singletons",
+  field: "actions" | "follows" | "jobs" | "services" | "singletons",
   names: unknown,
 ): LoadProblem[] {
-  const one = field.slice(0, -1);
+  const one = field === "follows" ? "event" : field.slice(0, -1);
   const refuse = (place: string, message: string) =>
     invalid(plugin, place, message, `"${field}" is a list with the name of each ${one}, none twice.`);
   if (names === undefined) {
@@ -187,7 +187,7 @@ export function checkKeys(plugins: readonly PluginToCheck[]): LoadProblem[] {
         wrongLists: [
           ...checkNames(name, "actions", ownEntry(manifest, "actions")),
           ...[statedHooks, statedRoutes].flatMap((one) => checkStated(name, one, ownEntry(manifest, one.field))),
-          ...(["jobs", "services", "singletons"] as const).flatMap((field) =>
+          ...(["follows", "jobs", "services", "singletons"] as const).flatMap((field) =>
             checkNames(name, field, ownEntry(manifest, field)),
           ),
         ],

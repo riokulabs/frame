@@ -117,9 +117,21 @@ export class TrialDatabase {
   }
 
   /** The client in the container of the database, as the owner of the server. */
-  async #ask(statement: string): Promise<Ended> {
+  async #ask(statement: string, database: string = name): Promise<Ended> {
     const { client } = kinds[this.engine];
-    return podman(["exec", "--interactive", this.#container.name, "sh", "-c", client, "sh", name], `${statement};\n`);
+    return podman(
+      ["exec", "--interactive", this.#container.name, "sh", "-c", client, "sh", database],
+      `${statement};\n`,
+    );
+  }
+
+  /** What the client prints for some SQL of the trial itself. */
+  async run(statements: string, database: string = name): Promise<string> {
+    const { code, output, errors } = await this.#ask(statements, database);
+    if (code !== 0) {
+      throw new Error(`The database refused something of the trial: ${errors.trim()}`);
+    }
+    return output.trim();
   }
 
   async #rows<Row>(statement: string): Promise<Row[]> {

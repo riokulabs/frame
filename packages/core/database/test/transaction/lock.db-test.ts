@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { type Engine, openPool, type Pool } from "../../src/connect/connect.ts";
 import type { Session } from "../../src/transaction/session.ts";
-import { callsOf } from "../../src/transaction/transaction.ts";
+import { callsOf, DatabaseError } from "../../src/transaction/transaction.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { hasty } from "../support/lock-limit.ts";
 
@@ -15,7 +15,7 @@ const [one, two, three] = [idOf(1), idOf(2), idOf(3)];
 const patient = (_: Engine, pool: Pool) => pool;
 
 const tables = [
-  `CREATE TABLE ticket (workspace_id uuid, id uuid, votes bigint, PRIMARY KEY (workspace_id, id))`,
+  `CREATE TABLE ticket (workspace_id uuid, id uuid, votes bigint, part bigint, fw_part bigint, PRIMARY KEY (workspace_id, id))`,
   `CREATE TABLE message (workspace_id uuid, id uuid, ticket_id uuid, PRIMARY KEY (workspace_id, id),
     FOREIGN KEY (workspace_id, ticket_id) REFERENCES ticket (workspace_id, id))`,
   // Without a second index, MariaDB looks each row up by itself, and naming the primary key would show nothing.
@@ -81,7 +81,7 @@ for (const engine of engines) {
     });
   });
 
-  test(`${engine}: RFC 16 rule 33: who waits for a row then sees what was saved in it`, async (t) => {
+  test(`${engine}: RFC 16 rule 33: S-055.1 who waits for a row is given what the other one saved in it, or that change would be lost`, async (t) => {
     await using db = await desk(t, engine);
     const [mine, others] = [await db.side(patient), await db.side(patient)];
     const seen: string[] = [];
@@ -89,8 +89,8 @@ for (const engine of engines) {
     await mine.transaction(acme, async (session) => {
       await session.lock("ticket", [one]);
       waiting = others.transaction(acme, async (other) => {
-        await other.lock("ticket", [one]);
-        seen.push(`${await votesOf(other, one)} votes`);
+        const found = await other.lockRow("ticket", one, { votes: "integer" });
+        seen.push(`${found?.row.votes} votes`);
       });
       await vote(session, one);
       // It would have the lock by now if there was none.
@@ -99,5 +99,58 @@ for (const engine of engines) {
     });
     await waiting;
     assert.deepEqual(seen, ["saving", "1 votes"]);
+  });
+
+  test(`${engine}: S-055.1 of several writes in one message, all are saved or none, and the error is that of the one that was refused`, async (t) => {
+    await using db = await desk(t, engine);
+    const { transaction } = await db.side(patient);
+    const [fresh, other] = [idOf(11), idOf(12)];
+    const ticket = ({ build }: Session, id: string, votes: number) =>
+      build.insertInto("ticket").values({ workspace_id: acme, id, votes });
+    const message = ({ build }: Session, id: string, about: string) =>
+      build.insertInto("message").values({ workspace_id: acme, id, ticket_id: about });
+    const all = (session: Session, name: "ticket" | "message") =>
+      session.rows(session.build.selectFrom(name).select("id").where("workspace_id", "=", acme).orderBy("id"), {
+        id: "id",
+      });
+    await transaction(acme, async (session) => {
+      assert.deepEqual(await session.runAll([ticket(session, fresh, 7), message(session, one, fresh)]), [1, 1]);
+    });
+    // The ID of the first one is free, and that of the second one is taken. MariaDB calls both keys PRIMARY.
+    const error = await transaction(acme, (session) =>
+      session.runAll([ticket(session, other, 1), message(session, one, fresh)]),
+    ).catch((thrown: unknown) => thrown);
+    assert.ok(error instanceof DatabaseError && error.code === "database.unique", String(error));
+    assert.match(
+      error.cause?.statement ?? "",
+      engine === "mariadb" ? /^insert into `message`/ : /insert into "message"/,
+    );
+    await transaction(acme, async (session) => {
+      const change = session.build.updateTable("ticket").set({ votes: 9 }).where("workspace_id", "=", acme);
+      assert.deepEqual(await session.runAll([change.where("id", "=", other), message(session, two, fresh)]), [0, 1]);
+      assert.equal(await votesOf(session, fresh), 7);
+      assert.equal((await all(session, "ticket")).length, 11);
+      assert.deepEqual(await all(session, "message"), [{ id: one }, { id: two }]);
+    });
+  });
+
+  test(`${engine}: (S) S-055.1 fields that are called like what the block keeps change in this company alone`, async (t) => {
+    await using db = await desk(t, engine);
+    const { transaction } = await db.side(patient);
+    const own = { votes: 3, part: 5, fw_part: 6 };
+    await transaction(acme, async (session) => {
+      const { build } = session;
+      const change = build.updateTable("ticket").set(own).where("workspace_id", "=", acme).where("id", "=", one);
+      const message = build.insertInto("message").values({ workspace_id: acme, id: one, ticket_id: one });
+      assert.deepEqual(await session.runAll([change, message]), [1, 1]);
+    });
+    const shape = { votes: "integer", part: "integer", fw_part: "integer" } as const;
+    const seenBy = (workspace: string) =>
+      transaction(workspace, async (session) =>
+        (await session.whole("ticket", [one, two], shape)).map(({ row }) => row),
+      );
+    const untouched = { votes: 0, part: null, fw_part: null };
+    // Birch has a ticket with the same ID, and no second one.
+    assert.deepEqual([await seenBy(acme), await seenBy(birch)], [[own, untouched], [untouched]]);
   });
 }

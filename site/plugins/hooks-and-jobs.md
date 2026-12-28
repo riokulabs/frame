@@ -145,7 +145,90 @@ All the rest is as for [every job](../core/jobs.md): tries, `writes`, and what `
 
 ## Follow something in the app
 
-A plugin cannot listen to [events](../core/events.md) yet, and has no jobs at fixed times. The app can: a job of its own that runs an action of the plugin.
+With `on`, a plugin follows an [event](../core/events.md) of the app, as the app itself does. This one writes down each change of an invoice in a collection of its own:
+
+```ts title="plugins/diary/index.ts"
+import { definePlugin, id, integer, job, on, string } from "@unpublished/sdk";
+
+const write = job("diary.entry.write", {
+  input: {
+    invoice: id("invoice", { required: true }),
+    change: integer({ required: true }),
+    fields: string({ required: true, max: 200 }),
+  },
+  writes: ["diary.entry"],
+  async run({ input, data }) {
+    await data["diary.entry"].create(input);
+  },
+});
+
+const changed = on("invoice.updated", ({ event, later }) =>
+  later(write, { invoice: event.record, change: event.version, fields: event.changed.join(", ") || "something else" }),
+);
+
+export default definePlugin({ key: "diary", contributes: [write, changed] });
+```
+
+```json title="plugins/diary/plugin.manifest.json"
+{
+  "format": 1,
+  "framework": "~0.0.0",
+  "key": "diary",
+  "module": "./index.ts",
+  "schema": ["diary.entry"],
+  "jobs": ["diary.entry.write"],
+  "follows": ["invoice.updated"],
+  "runsAs": {
+    "role": "diary.system",
+    "grants": [{ "right": "invoice.read", "fields": ["customer", "status"] }, "diary.entry.read", "diary.entry.write"]
+  }
+}
+```
+
+```json title="plugins/diary/schema/entry.json"
+{
+  "format": 1,
+  "id": "col_diary_entry",
+  "name": "diary.entry",
+  "plural": "entries",
+  "scope": "workspace",
+  "fields": [
+    {
+      "id": "fld_diary_invoice",
+      "name": "invoice",
+      "type": "relation",
+      "target": "invoice",
+      "onDelete": "cascade",
+      "required": true,
+      "personal": false
+    },
+    { "id": "fld_diary_change", "name": "change", "type": "integer", "required": true, "personal": false },
+    { "id": "fld_diary_fields", "name": "fields", "type": "string", "max": 200, "required": true, "personal": false }
+  ]
+}
+```
+
+```json title="plugins/diary/package.json"
+{ "name": "diary", "version": "1.0.0", "type": "module" }
+```
+
+**The manifest names every event in `follows`,** each once. So whoever enables the plugin sees what it hears, and the lock file shows when an update hears more.
+
+**It has to be allowed to read all records of that collection.** The code runs with every change, and nobody asks each time whether the plugin may read this one. The app does not start if
+
+- the role of the plugin has no grant to read the collection, or one with a condition,
+- the app has a [restriction](../people/restrictions.md) for reading it. Then follow the event in the app, and start an action of the plugin,
+- the event is that of a transition, and the grant leaves out its state field.
+
+**`event.changed` names only fields that the grant covers.** The plugin above never reads "total". If only that one has changed, it is called all the same, with an empty list.
+
+**An event that an action [names itself](../core/events.md) needs a yes of its own,** because its name can tell anything: `"mayHear": { "diary": ["invoice.disputed"] }` in `app.config.json`.
+
+The job changes records, so the role has the right with its name too: `diary.entry.write`.
+
+What the code starts are jobs of the plugin, up to 10 for each `on` and event. If it throws, nothing of the change is saved, and the log names the plugin. The code of the app runs first, then that of the plugins, by their keys.
+
+A plugin has no jobs at [fixed times](../core/fixed-times.md) yet. The app can have one that runs an action of the plugin.
 
 ## Related
 

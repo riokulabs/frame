@@ -1,8 +1,8 @@
 // Faults that are planted on purpose. The trial has to end in "failed" with each of them, by the row that is meant for it.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { RowName } from "../day/rows.ts";
 import { type Change, changeFile, repository } from "../support/app.ts";
-import type { RowName } from "./count.ts";
 
 export interface Fault {
   readonly name: string;

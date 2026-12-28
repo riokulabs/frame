@@ -1,7 +1,7 @@
 // Refuses an outside package that the importing package does not list in its own package.json. Here such an import works
 // by accident, because every folder finds what the root installs. For someone who installs only that package, it is missing.
 import { isBuiltin } from "node:module";
-import { comparisonManifest, inComparison, mayUsePayload } from "../imports/comparison.ts";
+import { comparisonFolders, inComparison, placeForOutside } from "../imports/comparison.ts";
 import { inServerTests, serverTestManifest } from "../imports/in-servers.ts";
 import { type Package, packageOf, packagesOf } from "../packages.ts";
 import type { Result } from "../result.ts";
@@ -117,8 +117,8 @@ function checkUse(
 }
 
 /**
- * In a folder that is installed on its own, code may use the packages from outside that the folder lists. In the comparison
- * with Payload, only the code in with-payload/ may.
+ * In a folder that is installed on its own, code may use the packages from outside that the folder lists. In a
+ * comparison, only the code in one of its folders may.
  */
 function checkOwnFolder(imports: readonly Import[], place: string, lists: Manifest, scope: string): string[] {
   return imports.flatMap(({ file, line, from = "." }) => {
@@ -129,10 +129,11 @@ function checkOwnFolder(imports: readonly Import[], place: string, lists: Manife
     if (used === undefined || used === "node") {
       return [];
     }
-    if (inComparison(file) && !mayUsePayload(file)) {
+    const own = placeForOutside(file);
+    if (own !== undefined) {
       return [
         `${file}:${line}: "${used}" is not installed here (comparison rule). ` +
-          "Code that needs a package from outside stands in comparisons/payload/with-payload/.",
+          `Code that needs a package from outside stands in ${own}.`,
       ];
     }
     return lists.dependencies?.[used] === undefined && lists.devDependencies?.[used] === undefined
@@ -156,10 +157,7 @@ export function checkOutsidePackages(files: Record<string, string>, scope: strin
       ),
     ),
   );
-  const ownFolders = [
-    [inComparison, comparisonManifest],
-    [inServerTests, serverTestManifest],
-  ] as const;
+  const ownFolders = [...comparisonFolders, [inServerTests, serverTestManifest] as const];
   const problems = ownFolders.flatMap(([isIn, place]) =>
     checkOwnFolder(
       imports.filter(({ file }) => isIn(file)),

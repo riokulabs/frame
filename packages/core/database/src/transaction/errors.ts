@@ -18,6 +18,8 @@ export interface ServerCause {
   /** Of PostgreSQL a text, of MariaDB a number. */
   readonly code: string | number;
   readonly constraint?: string;
+  /** Where `constraint` stands. */
+  readonly table?: string;
   /** With placeholders. */
   readonly statement?: string;
 }
@@ -87,8 +89,12 @@ export const tooSlow = (cause?: ServerCause) =>
 /** Too many connections, of all or of this account. */
 const full: ReadonlySet<string | number> = new Set(["53300", 1040, 1203, 1226]);
 
+/** The account may not do this with a table that is there. */
+const forbidden: ReadonlySet<string | number> = new Set(["42501", 1142, 1143]);
+
 export const isAway = (cause: ServerCause | undefined) => cause !== undefined && away.has(cause.code);
 export const isFull = (cause: ServerCause | undefined) => cause !== undefined && full.has(cause.code);
+export const isForbidden = (cause: ServerCause | undefined) => cause !== undefined && forbidden.has(cause.code);
 
 /** `broke`: another connection may do it. `hung`: the server had its time, so it is not asked again (rule 47). */
 export type Beginning = "broke" | "hung";
@@ -125,7 +131,10 @@ export function refused(
     return new DatabaseError("database.failed", "The database refused a statement.");
   }
   const { code, constraint, table } = refusal;
-  const cause: ServerCause = { code, ...(constraint === undefined ? {} : { constraint }), statement };
+  const cause: ServerCause = {
+    ...{ code, statement },
+    ...(constraint !== undefined && { constraint, ...(table !== undefined && { table }) }),
+  };
   if (away.has(code)) {
     return unavailable(cause);
   }

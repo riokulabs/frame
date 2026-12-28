@@ -25,17 +25,28 @@ function saidGoodbye(sent: Buffer): boolean {
   return sent.subarray(at).equals(goodbye);
 }
 
-/** PostgreSQL gets each statement as one piece, and MariaDB in several: of these, the one that runs it counts. */
+/** The first letter of what the server answers. PostgreSQL: a whole text, however many statements stand in it, and the end of a prepared one. */
+const asks: readonly number[] = {
+  postgres: [0x51, 0x53], // Q and S
+  mariadb: [0x03, 0x16, 0x17, 0x1f], // a text, preparing one, running a prepared one, and cleaning the connection
+}[engine];
+/** How many messages with an answer of their own begin in this piece. */
 function statementsIn(piece: Buffer): number {
-  if (engine === "postgres") {
-    return 1;
+  // The first one to PostgreSQL has its length in front and no letter. It asks nothing.
+  if (engine === "postgres" && piece[0] === 0) {
+    return 0;
   }
+  const letterAt = engine === "postgres" ? 0 : 4;
   let count = 0;
-  for (let at = 0; at + 4 < piece.length; at += lengthAt(piece, at)) {
-    count += piece[at + 4] === 0x03 || piece[at + 4] === 0x17 ? 1 : 0;
+  for (let at = 0; at + 4 < piece.length; at += lengthOf(piece, at)) {
+    count += asks.includes(piece[at + letterAt] ?? 0) ? 1 : 0;
   }
   return count;
 }
+const lengthOf = {
+  postgres: (piece: Buffer, at: number) => 1 + piece.readUInt32BE(at + 1),
+  mariadb: lengthAt,
+}[engine];
 
 const { host, port: serverPort, user, password } = server;
 export const setup = {
@@ -171,10 +182,24 @@ export async function watched(t: TestContext, target?: TestServer, change = (ans
   /** What was asked about the rows of the processes, in the order of its arrival. */
   const processes = () => asked(sent, /(?:INSERT INTO|DELETE FROM) sys_process(?: WHERE \w+)?/g);
   const statements = () => sent.reduce((all, piece) => all + statementsIn(piece), 0);
+  /** What was asked so far, message by message. A prepared statement of PostgreSQL goes by a name, and stands here with its text. */
+  const texts = () => {
+    const named = new Map<string, string>();
+    for (const [, name = "", text = ""] of Buffer.concat(sent)
+      .toString("latin1")
+      .matchAll(/(s_[0-9a-f]{40})\0([^\0]+)\0/g)) {
+      named.set(name, text);
+    }
+    return sent
+      .filter((piece) => statementsIn(piece) > 0)
+      .map((piece) => piece.toString("latin1").replace(/s_[0-9a-f]{40}/g, (name) => named.get(name) ?? name))
+      .map((text) => text.replace(/[^ -~]+/g, " "));
+  };
   const hasSent = (text: string) => Buffer.concat(sent).includes(text);
   return {
     seen,
     statements,
+    texts,
     hasSent,
     changes,
     processes,

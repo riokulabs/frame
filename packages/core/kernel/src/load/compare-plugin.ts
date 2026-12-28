@@ -38,6 +38,7 @@ const manifestFields = [
   "actions",
   "answers",
   "extends",
+  "follows",
   "format",
   "framework",
   "hooks",
@@ -200,25 +201,60 @@ function statedIn(manifest: object, { kind, namedBy }: PluginKind): Map<string, 
 
 /** The same of each kind in any order, and all that the kind wants to be stated. */
 function checkEntries({ entries, others }: Contributions, manifest: object, plugin: string, report: Report) {
-  const ofKinds = pluginKinds.flatMap((kind) => {
-    // The start refuses one without a name, and two of one name (RFC 20 rule 22).
-    const named = entries.filter((entry) => entry.kind === kind.kind && entry.name !== "");
-    const inCode = new Map(named.map((entry) => [entry.name, entry]));
-    const inManifest = statedIn(manifest, kind);
-    const field = `${kind.kind}s`;
-    return inOrder([...inCode.keys(), ...inManifest.keys()]).flatMap((name) => {
-      const entry = inCode.get(name);
-      if (entry === undefined || !inManifest.has(name)) {
-        return [onOneSide({ field, name }, entry !== undefined, plugin, report)];
-      }
-      const ofEntry: Report = (place, message, repair, given) => report(place, message, repair, [name, ...given]);
-      const stated = kind.manifest({ ...entry, definition: inManifest.get(name) });
-      return Object.entries(kind.manifest(entry)).flatMap(([what, ours]) =>
-        difference({ field: `${placeOf(field, name)}.${what}` }, ours, stated[what], plugin, ofEntry),
-      );
+  const ofKinds = pluginKinds
+    .filter(({ kind }) => kind !== "on")
+    .flatMap((kind) => {
+      // The start refuses one without a name, and two of one name (RFC 20 rule 22).
+      const named = entries.filter((entry) => entry.kind === kind.kind && entry.name !== "");
+      const inCode = new Map(named.map((entry) => [entry.name, entry]));
+      const inManifest = statedIn(manifest, kind);
+      const field = `${kind.kind}s`;
+      return inOrder([...inCode.keys(), ...inManifest.keys()]).flatMap((name) => {
+        const entry = inCode.get(name);
+        if (entry === undefined || !inManifest.has(name)) {
+          return [onOneSide({ field, name }, entry !== undefined, plugin, report)];
+        }
+        const ofEntry: Report = (place, message, repair, given) => report(place, message, repair, [name, ...given]);
+        const stated = kind.manifest({ ...entry, definition: inManifest.get(name) });
+        return Object.entries(kind.manifest(entry)).flatMap(([what, ours]) =>
+          difference({ field: `${placeOf(field, name)}.${what}` }, ours, stated[what], plugin, ofEntry),
+        );
+      });
     });
-  });
-  return [...others.map((other) => refusedAt(other, plugin, report)), ...ofKinds];
+  const ofFollows = checkFollows(entries, manifest, plugin, report);
+  return [...others.map((other) => refusedAt(other, plugin, report)), ...ofKinds, ...ofFollows];
+}
+
+/** One list for all that follows events. So whoever reads the manifest, or what an update changes in it, sees what the plugin hears. */
+function checkFollows(
+  entries: Contributions["entries"],
+  manifest: object,
+  plugin: string,
+  report: Report,
+): LoadProblem[] {
+  const field = "follows";
+  const texts = (list: readonly unknown[]) => list.filter((one) => typeof one === "string");
+  const inCode = new Set(
+    entries
+      .filter(({ kind }) => kind === "on")
+      .flatMap(({ definition }) => {
+        const events = isPlainObject(definition) ? storedValue(definition, "events") : undefined;
+        return typeof events === "string" ? [events] : texts(storedList(events));
+      }),
+  );
+  const stated = texts(storedList(entriesOf(manifest).get(field)));
+  return inOrder([...inCode, ...stated])
+    .filter((name) => !(inCode.has(name) && stated.includes(name)))
+    .map((name) => {
+      const isInCode = inCode.has(name);
+      const message = isInCode
+        ? `The code of ${plugin} follows the event ${safeText(name)}, and its manifest does not name it.`
+        : `The manifest of ${plugin} names the event ${safeText(name)}, and nothing in its code follows it.`;
+      const repair = isInCode
+        ? `add ${quoted(name)} to "${field}" in ${manifestFile}, or take it out of its code`
+        : `take ${quoted(name)} out of "${field}" in ${manifestFile}, or follow it in its code`;
+      return report(placeOf(field, name), message, repair, [name]);
+    });
 }
 
 /** Who may do what, and what stands around the code of others, is said by the app alone. */
@@ -229,7 +265,7 @@ function refusedAt({ file, value }: ExportedValue, plugin: string, report: Repor
     return report(
       file,
       message,
-      `write in "contributes" only what defineAction, defineHook, job, route, service and singleton give`,
+      `write in "contributes" only what defineAction, defineHook, job, on, route, service and singleton give`,
       [],
     );
   }

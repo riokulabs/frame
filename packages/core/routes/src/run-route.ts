@@ -1,5 +1,5 @@
 // Runs the code of a route for one request.
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncResource } from "node:async_hooks";
 import { byName } from "@unpublished/actions";
 import {
   type AppServices,
@@ -346,10 +346,11 @@ export function never<Answer>(life: RequestLife): Promise<Answer> {
 const askedIn = (life: RequestLife) => {
   // Also a question from elsewhere, such as from a timer of the app, belongs to its request, and so does one that comes too late.
   // Otherwise nobody would know whose it is when it is refused and nobody waits for it, and that ends the app.
-  const inRequest = AsyncLocalStorage.snapshot();
+  // It remembers what surrounds the code here, as `AsyncLocalStorage.snapshot()` does, which costs ten times as much.
+  const inRequest = new AsyncResource("request");
   return <Given extends readonly unknown[], Answer>(ask: (...given: Given) => Promise<Answer>) =>
     (...given: Given): Promise<Answer> =>
-      inRequest(() => {
+      inRequest.runInAsyncScope(() => {
         if (life.isOver) {
           life.askedLate();
           return never(life);

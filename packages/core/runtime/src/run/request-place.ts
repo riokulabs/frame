@@ -53,14 +53,27 @@ class RequestPlace {
     return this.#refusal === undefined;
   }
 
-  async during<T>(code: () => Promise<T>, tooLong: () => void): Promise<T> {
+  during<T>(code: () => Promise<T>, tooLong: () => void): Promise<T> {
     this.#running += 1;
     this.#tooLong = tooLong;
-    try {
-      return await code();
-    } finally {
+    const ended = () => {
       this.#running -= 1;
       this.#look();
+    };
+    try {
+      return code().then(
+        (value) => {
+          ended();
+          return value;
+        },
+        (error) => {
+          ended();
+          throw error;
+        },
+      );
+    } catch (error) {
+      ended();
+      return Promise.reject(error);
     }
   }
 

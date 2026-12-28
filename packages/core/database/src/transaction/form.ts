@@ -1,5 +1,6 @@
 // The form of a statement: all of its tree without the values (RFC 58, "What a request may cost the database"). Two
 // statements with one form have the same text, and the check of their ties to the workspace gives the same for both.
+import { type AliasedExpression, expressionBuilder } from "kysely";
 import type { Engine } from "../connect/connect.ts";
 import { wordsOfNodes } from "./allowed.ts";
 import { evenList } from "./lists.ts";
@@ -27,9 +28,18 @@ const mostValues = 2000;
 const signs = new Map(wordsOfNodes.map((word, index) => [word, String.fromCharCode(0x80 + index)]));
 const written = (text: string) => signs.get(text) ?? `${text.length}"${text}`;
 
-/** Nothing for a statement that is better not kept. It reads each part once, as `plain` does. */
-export function formOf(tree: unknown, engine: Engine, workspaceId: string): Form | undefined {
-  const reader = new FormReader(engine, workspaceId);
+/**
+ * The piece of the key for the nodes of `columnAs`, and for no other one. It is found by the node itself, so a copy or a node that
+ * looks the same has none.
+ */
+const pieces = new WeakMap<object, string>();
+
+/**
+ * Nothing for a statement that is better not kept. It reads each part once, as `plain` does. `isCompared`: it also reads what it
+ * knows, and fails if that is something else.
+ */
+export function formOf(tree: unknown, engine: Engine, workspaceId: string, isCompared = false): Form | undefined {
+  const reader = new FormReader(engine, workspaceId, isCompared);
   reader.read(tree);
   const { key, values, places } = reader;
   return reader.canBeKept && key.length <= longestKey && values.length <= mostValues
@@ -44,10 +54,12 @@ class FormReader {
   readonly places: Places = new Map();
   readonly #engine: Engine;
   readonly #workspaceId: string;
+  readonly #isCompared: boolean;
 
-  constructor(engine: Engine, workspaceId: string) {
+  constructor(engine: Engine, workspaceId: string, isCompared: boolean) {
     this.#engine = engine;
     this.#workspaceId = workspaceId;
+    this.#isCompared = isCompared;
   }
 
   /** Each text says its length, so no name can look like the end of itself and the beginning of something else. */
@@ -69,6 +81,25 @@ class FormReader {
   }
 
   #readNode(node: Readonly<Record<string, unknown>>): void {
+    const known = pieces.get(node);
+    if (known === undefined) {
+      this.#readParts(node);
+      return;
+    }
+    if (this.#isCompared) {
+      const before = this.key.length;
+      this.#readParts(node);
+      if (this.key.slice(before) !== known) {
+        throw new TypeError(
+          "What is known of a column is not what stands in it. The statement was not sent to the database.",
+        );
+      }
+    } else {
+      this.key += known;
+    }
+  }
+
+  #readParts(node: Readonly<Record<string, unknown>>): void {
     const { kind } = node;
     this.key += "{";
     // Also what a node inherits, because Kysely reads that too.
@@ -121,4 +152,61 @@ class FormReader {
     this.key += isOwn ? "w" : "v";
     this.values.push(isOwn ? this.#workspaceId : value);
   }
+}
+
+type Column = AliasedExpression<unknown, string>;
+const builder = expressionBuilder<Record<string, Record<string, unknown>>, string>();
+const columns = new Map<string, Column>();
+/** Whoever asks chooses the order of the fields, and so which column gets which name. */
+const mostColumns = 5000;
+
+/**
+ * For `select`: this column under this name, such as `t.title` as `value0`. Most lists ask for the same ones again and again, so each
+ * is made once, and `formOf` need not read it again. It holds names and never a value.
+ */
+export function columnAs(column: string, name: string): Column {
+  const key = `${column.length} ${column}${name}`;
+  const known = columns.get(key);
+  if (known !== undefined) {
+    return known;
+  }
+  const made = builder.ref(column).as(name);
+  const node = made.toOperationNode();
+  const once: Column = Object.freeze({
+    ...{ expression: made.expression, alias: made.alias, isAliasedExpression: true as const },
+    toOperationNode: () => node,
+  });
+  remember(node);
+  if (columns.size >= mostColumns) {
+    columns.delete(columns.keys().next().value ?? "");
+  }
+  columns.set(key, once);
+  return once;
+}
+
+/** Frozen before it is read, so what is known stays true. */
+function remember(node: object): void {
+  if (!isFrozenData(node)) {
+    return;
+  }
+  // Neither the server nor the workspace counts here: a node with a value is not remembered.
+  const reader = new FormReader("postgres", "", false);
+  reader.read(node);
+  if (reader.canBeKept && reader.values.length === 0) {
+    pieces.set(node, reader.key);
+  }
+}
+
+/** Freezes it all the way down. False if something in it could still say something else later, such as a getter. */
+function isFrozenData(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) {
+    return typeof value !== "function";
+  }
+  if (Object.getPrototypeOf(value) !== Object.prototype) {
+    return false;
+  }
+  Object.freeze(value);
+  return Object.values(Object.getOwnPropertyDescriptors(value)).every(
+    (one) => "value" in one && isFrozenData(one.value),
+  );
 }

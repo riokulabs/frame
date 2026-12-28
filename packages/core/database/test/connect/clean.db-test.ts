@@ -63,10 +63,34 @@ for (const engine of engines) {
       );
       assert.deepEqual(await seen(), before);
 
-      await work(
-        [engine === "postgres" ? "BEGIN" : "START TRANSACTION", "INSERT INTO ticket VALUES (1)", ...leave],
-        () => {},
-      );
+      const begin = engine === "postgres" ? "BEGIN" : "START TRANSACTION";
+      const ended = (texts: readonly string[]) =>
+        pool.use(async ({ query, finish }) => {
+          for (const text of [begin, ...texts, ...leave]) {
+            await query(text, []);
+          }
+          return finish("COMMIT");
+        });
+      assert.equal(await ended([]), true);
+      assert.deepEqual(await seen(), before);
+      if (engine === "postgres") {
+        // It has a statement that failed, so the server undoes it and says so.
+        const undone = await pool.use(async ({ query, finish }) => {
+          await query(begin, []);
+          await query("SELECT 1 / 0", []).catch(() => {});
+          return finish("COMMIT");
+        });
+        assert.equal(undone, false);
+        // Refused only at its end. The server then leaves out the cleaning that stands behind it, so nobody else gets this connection.
+        await pool.use(({ query }) => query("CREATE TABLE late (id bigint UNIQUE DEFERRABLE INITIALLY DEFERRED)", []));
+        await assert.rejects(ended(["INSERT INTO late VALUES (1), (1)"]), { code: "database.unique" });
+        const { number, ...next } = await seen();
+        assert.deepEqual(next, { setting: before.setting, others: 0 });
+        assert.notEqual(number, before.number);
+        before.number = number;
+      }
+
+      await work([begin, "INSERT INTO ticket VALUES (1)", ...leave], () => {});
       const { number, setting, others } = await seen();
       assert.deepEqual({ setting, others }, { setting: before.setting, others: 0 });
       assert.equal(await saved(), 0, "the open transaction was undone");

@@ -3,6 +3,7 @@ import type { Engine, Pool } from "../connect/connect.ts";
 import type { MigrationProblem } from "../plan/plan.ts";
 import { formTable, ownForm } from "../transaction/transaction.ts";
 import type { Asks, Query } from "./journal.ts";
+import { isClosedToAccount, notOpenedYet } from "./no-rights.ts";
 
 export { formTable, ownForm };
 
@@ -75,6 +76,8 @@ export async function formProblem(
 }
 
 /**
+ * An app waits for the rights that the first run gives it. For a run, a table that it may not read is a fault.
+ *
  * Asks once more if the answer would be that nobody knows the version. On MariaDB, the names of the tables can be newer than the rows
  * that one transaction sees, and then a first run beside it looks like half a restore.
  */
@@ -84,7 +87,13 @@ export async function askForm(
   use: FormUse,
   range?: FormRange,
 ): Promise<MigrationProblem | undefined> {
-  const look = () => ask(pool, engine, (query) => formProblem(query, engine, use, range));
+  const look = () =>
+    ask(pool, engine, (query) => formProblem(query, engine, use, range)).catch((error: unknown) => {
+      if (use === "serve" && isClosedToAccount(error)) {
+        return notOpenedYet(formTable);
+      }
+      throw error;
+    });
   const problem = await look();
   return problem?.code === "migration.unknown_version" ? look() : problem;
 }

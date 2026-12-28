@@ -16,6 +16,8 @@ export interface Order {
 export interface Heard {
   /** Those with a 2xx, in one second. */
   readonly answers: number;
+  /** The same, in all of the time. */
+  readonly count: number;
   /** By status and code. */
   readonly refused: Readonly<Record<string, number>>;
   /** In milliseconds. */
@@ -132,7 +134,7 @@ const together = (parts: readonly Part[], seconds: number): Heard => {
     refused[what] = (refused[what] ?? 0) + count;
   }
   const at = (share: number) => times[Math.floor(times.length * share)] ?? 0;
-  return { answers: times.length / seconds, refused, half: at(0.5), most95: at(0.95) };
+  return { answers: times.length / seconds, count: times.length, refused, half: at(0.5), most95: at(0.95) };
 };
 
 /** Each order is a line of the input, and each answer a line of the output. */

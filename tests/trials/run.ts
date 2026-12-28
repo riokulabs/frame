@@ -1,10 +1,12 @@
 // node tests/trials/run.ts killed-servers [--database=postgres] [--minutes=60] [--seed=4711] [--prove]
 // node tests/trials/run.ts database [--database=postgres] [--minutes=60] [--seed=4711] [--prove]
 // node tests/trials/run.ts processes [--database=postgres] [--rounds=3]
+// node tests/trials/run.ts beside [--rounds=3]
 import { execFileSync } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { loadavg } from "node:os";
 import { parseArgs } from "node:util";
+import { measureBeside } from "./beside/trial.ts";
 import { plantedFaults } from "./day/planted.ts";
 import { type DayResult, runDay } from "./day/trial.ts";
 import { faults } from "./killed-servers/faults.ts";
@@ -27,7 +29,12 @@ node tests/trials/run.ts database [options]
 node tests/trials/run.ts processes [options]
 
   --database=postgres   as above
-  --rounds=3            how often 1, 2, 4 and 8 processes are measured. Nothing else may run on the computer meanwhile`;
+  --rounds=3            how often 1, 2, 4 and 8 processes are measured. Nothing else may run on the computer meanwhile
+
+node tests/trials/run.ts beside [--rounds=3]
+
+  Our app beside Fastify and NestJS, on PostgreSQL. First, each has to show that it does the same. Nothing else may run on the
+  computer meanwhile`;
 
 /** With how busy the computer is: other programs on it can make every answer slow. */
 const report = (line: string) =>
@@ -40,7 +47,9 @@ const onOpen = (how: () => Promise<void>) => {
 function printed({ count, database, kills }: TrialResult): void {
   console.log(`\n${database}, ${kills} kills`);
   printedRows(count.rows);
-  console.table(count.hits);
+  const { faults: met, ...hits } = count.hits;
+  console.table({ ...hits, ...met });
+  console.table(count.explained);
 }
 
 interface PrintedRow {
@@ -159,6 +168,11 @@ const breaking = plantedFaults.map((fault) => ({
 const trials: Partial<Record<string, () => Promise<boolean>>> = {
   "killed-servers": () => (values.prove ? prove(chosen, killing) : killServers(chosen, minutes, seed)),
   database: () => (values.prove ? prove(chosen, breaking) : breakDatabases(chosen, minutes, seed)),
+  async beside() {
+    await measureBeside({ rounds, report, onOpen });
+    console.log(`\ncommit ${commitNow()}`);
+    return true;
+  },
   async processes() {
     for (const engine of chosen) {
       await measureProcesses({ engine, rounds, report, onOpen });

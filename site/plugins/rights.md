@@ -88,6 +88,10 @@ A plugin cannot say `roles` in a route, because it does not know those of the ap
 
 A collection of the plugin can have a relation to one of the app. With `"onDelete": "cascade"` or `"unlink"`, that needs no yes. With `"restrict"`, which is the default, nobody could delete an invoice any more that the plugin points to, also if a customer asks for it. So it needs `"mayHold": { "board": ["invoice"] }`.
 
+## Hear of what happens
+
+To follow the [events](../core/events.md) of a collection of the app, the plugin has to be allowed to read all of its records, without a condition. For an event that an action of the app names, the app says so by its name, in `mayHear`. See [follow something in the app](./hooks-and-jobs.md#follow-something-in-the-app).
+
 ## What it cannot bring
 
 Roles for people, restrictions, attributes, and rules around routes: they say who may do what, and that is for the app alone. Neither can it change a route of the app or of another plugin.
@@ -96,7 +100,8 @@ Roles for people, restrictions, attributes, and rules around routes: they say wh
 
 | `code`                     | When                                                                                           |
 | -------------------------- | ---------------------------------------------------------------------------------------------- |
-| `access.needs_yes`         | A grant is for something of the app, and `mayUse` does not have it                             |
+| `access.needs_yes`         | `mayUse` does not have the right of a grant, or `mayHear` not the event of an action           |
+| `job.invalid_definition`   | It follows events of a collection of which it may not read everything                          |
 | `action.write_not_allowed` | `writes` names a collection of the app, and `mayWrite` does not                                |
 | `access.invalid_rule`      | A grant names a right that is not there, or `runsAs` in the code is not the role of the plugin |
 | `schema.needs_yes`         | A relation with `restrict`, and `mayHold` does not have the collection                         |

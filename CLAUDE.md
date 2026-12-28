@@ -25,7 +25,8 @@ rules, and says how to fix it.
   the table in `scripts/check/outside-packages/outside-packages.ts`. A new entry is a pull request of its own.
 - `tests/` may use every package, by its name and only through its `exports`.
 - `comparisons/payload/` follows the rules of `tests/`, with its own tests in `test/`. Payload is never installed by `check`,
-  so code that imports it stands in `with-payload/` alone, and nothing outside imports from there.
+  so code that imports it stands in `with-payload/` alone, and nothing outside imports from there. The same holds for
+  `comparisons/fastify-and-nestjs/`, with `with-packages/`.
 - A folder of a package is a subject, such as `resolve/`, and never a kind, such as `types/` or `utils/`. A subject
   starts as one file and becomes a folder at the third. Two folders below `src/` at most.
 - The file with the folder's name is its door: other folders import `resolve/resolve.ts` and nothing else from

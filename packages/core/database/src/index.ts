@@ -84,7 +84,7 @@ export {
   type Form,
   type FormChange,
   type FormStep,
-  fits,
+  fitsWhole,
   type GivenOutTask,
   hasNoRights,
   type KeptDays,
@@ -168,6 +168,7 @@ export {
 export { enterPart, inTrace, type PartEnd, partOf, Trace } from "./trace/trace.ts";
 export {
   type CallOptions,
+  columnAs,
   DatabaseError,
   fromOther,
   type Reading,
