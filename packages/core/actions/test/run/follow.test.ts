@@ -15,6 +15,7 @@ const [tell, robot, trusting] = [
   knownJob("note.robot", { note: field({ collection: "note" }) }, { runsAs: "robot" }),
   knownJob("note.trust", { note: field({ collection: "note", asRole: true }) }, { runsAs: "robot" }),
 ];
+const ofDiary = knownJob("diary.page.write", { note: field({ collection: "note" }) }, { owner: "diary" });
 const [first, second] = ["019b0000-0000-7000-8000-000000000001", "019b0000-0000-7000-8000-000000000002"] as const;
 const happenedTo = (record: string, name = "note.updated", more: Partial<Happened> = {}): Happened => ({
   ...{ name, record, version: 2, changed: ["title"], isOfChange: true },
@@ -26,13 +27,14 @@ interface Given extends AppOptions {
   readonly code?: (ctx: ActionContext) => void;
   /** Such as `runsAs`. */
   readonly action?: object;
+  /** Whose code follows. */
+  readonly owner?: string;
 }
 /** An action after which these run, by the name of the event. */
 function followedBy(follows: Readonly<Record<string, Follow | readonly Follow[]>>, given: Given) {
-  const { code = () => {}, action, more, ...options } = given;
+  const { code = () => {}, action, more, owner = "app", ...options } = given;
   const byEvent = Object.entries(follows).map(
-    ([event, all]) =>
-      [event, [all].flat().map((follow) => ({ file: "jobs/follow.ts", follow, owner: "app" }))] as const,
+    ([event, all]) => [event, [all].flat().map((follow) => ({ file: "jobs/follow.ts", follow, owner }))] as const,
   );
   const odd = defineAction("note.odd", {
     ...{ summary: "Test", input: {}, output: {}, risk: "low", ...action },
@@ -41,7 +43,7 @@ function followedBy(follows: Readonly<Record<string, Follow | readonly Follow[]>
       return {};
     },
   });
-  const jobs = [tell, robot, trusting];
+  const jobs = [tell, robot, trusting, ofDiary];
   return appOf({ definitions: [odd], jobs, ...options, more: { ...more, follows: new Map(byEvent) } });
 }
 
@@ -158,13 +160,13 @@ test("(S) the record of the change is not looked up, and any other one is, with 
       later(job.definition, { note: record ?? event.record } as never);
   const elsewhere = happenedTo(first, "note.sent", { isOfChange: false, by: "note.odd" });
   /** Whose rights counted, and what the caller hears. Only a role may read a record here, and Ana may not. */
-  const outcomeOf = async (follow: Follow, happened: Happened, action: object) => {
+  const outcomeOf = async (follow: Follow, happened: Happened, action: object, owner = "app") => {
     const readers: string[] = [];
     const holds: AppOptions["holds"] = ({ readers: all }) => {
       readers.push(...all.map(({ kind }) => kind));
       return all.every(({ kind }) => kind === "system");
     };
-    const app = followedBy({ [happened.name]: follow }, { happened: [happened], action, holds });
+    const app = followedBy({ [happened.name]: follow }, { happened: [happened], action, holds, owner });
     const answer = await app.run("note.odd", {});
     return [readers, answer.ok ? "saved" : answer.code, app.data.jobs.length];
   };
@@ -177,6 +179,9 @@ test("(S) the record of the change is not looked up, and any other one is, with 
     // The field of the job says asRole.
     assert.deepEqual(await outcomeOf(start(trusting), elsewhere, action), [["system"], "saved", 1]);
   }
+  // For the code of a plugin, the plugin itself has to be allowed to read it too.
+  const both = [["member", "system"], "data.not_found", 0];
+  assert.deepEqual(await outcomeOf(start(ofDiary, second), happenedTo(first), {}, "diary"), both);
 });
 
 test("(S) in a route with a role and nobody signed in, that role has to be able to read another record", async () => {

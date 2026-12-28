@@ -206,7 +206,7 @@ export function enqueuedBy(
         later(...given) {
           const { known, values } = enqueue({ name: action, owner: follower }, false, count, given);
           add(known, () =>
-            recordsIn({ name: action, owner }, known, values, asking()).filter(
+            recordsIn({ name: action, owner }, known, values, asking(), follower).filter(
               (one) => one.record.id !== record || !isKnown(one.record),
             ),
           );
@@ -256,11 +256,18 @@ function checkedInput(checkJob: Actions["checkInput"], { name }: KnownJob, given
 }
 
 /** Of a job that has a role of its own. */
-function recordsIn(by: Author, job: KnownJob, values: Checked["values"], asking: readonly Principal[]): ToLookUp[] {
+function recordsIn(
+  by: Author,
+  job: KnownJob,
+  values: Checked["values"],
+  asking: readonly Principal[],
+  follower = by.owner,
+): ToLookUp[] {
   const names = namesIn(job, values);
   // Never with the `runsAs` of the code: it could hand on what is hidden from whoever asks. A plugin gets only records
-  // that the app has opened to it as well.
-  const readers = by.owner === "app" ? asking : bearersOf({ heldTo: `${by.owner}.system` }, asking);
+  // that the app has opened to it as well. For an event, that holds for whoever named it and for whoever follows it.
+  const plugins = [...new Set([by.owner, follower])].filter((owner) => owner !== "app");
+  const readers = plugins.reduce((all, owner) => bearersOf({ heldTo: `${owner}.system` }, all), asking);
   return readBy(names, job, readers).map((record, index) => ({
     ...{ record, job: job.name, place: names[index]?.place ?? "", field: names[index]?.field ?? "", by },
   }));
