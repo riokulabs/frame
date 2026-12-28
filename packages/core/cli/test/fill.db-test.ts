@@ -4,6 +4,7 @@ import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import {
+  describeCode,
   expand as expandDatabase,
   finishMigration,
   openDatabase,
@@ -12,7 +13,7 @@ import {
   type Shape,
   stored,
 } from "@unpublished/database";
-import { readModel } from "@unpublished/runtime";
+import { expandApp, readModel } from "@unpublished/runtime";
 import { addressOf, appAfter, engine, files, line, setup } from "./support/database-app.ts";
 import { runBeside } from "./support/program.ts";
 
@@ -201,7 +202,7 @@ async function customersWithCode(t: TestContext, change: string) {
       readdirSync(join(app, "migrations")).find((one) => one.endsWith("-names.ts")) ?? assert.fail("no code");
     const types = `./${file.replace(/ts$/, "types.ts")}`;
     writeFileSync(join(app, "migrations", file), codeWith(changed).replace("./next.types.ts", types));
-    await works("finish");
+    assert.ok((await finishMigration(app, {}, describeCode)).ok);
   };
   const names = async (workspace: string) => {
     const shape = { id: "id", full_name: "text", version: "integer", edit_version: "integer" } as const;
@@ -212,7 +213,7 @@ async function customersWithCode(t: TestContext, change: string) {
       ),
     );
   };
-  return { name, expand, correct, database, add, names, send };
+  return { app, name, expand, correct, database, add, names, send };
 }
 const joined = 'return { fullName: last === null ? name : name + " " + last };';
 
@@ -281,7 +282,7 @@ test(`S-088.1 ${engine}: code that is stopped among 2,000 records goes on, chang
 });
 
 test(`S-088.1 ${engine}: records that do not fit are named without a value, and each correction of the code goes over all of them again`, async (t) => {
-  const { expand, correct, add, names, send } = await customersWithCode(t, joined);
+  const { app, name, correct, add, names, send } = await customersWithCode(t, joined);
   await add(acme, [
     { id: 1000, name: "Kim", last: "Berg" },
     { id: 1001, name: "Ana", last: "Lind" },
@@ -293,16 +294,17 @@ test(`S-088.1 ${engine}: records that do not fit are named without a value, and 
       VALUES ('${acme}', '${id(2000)}', 1, 1, '2027-01-01', '2027-01-01', 'Rexington')`,
   );
   const outcome = async () => {
-    const { stdout } = await expand();
-    const { result, problems } = JSON.parse(stdout);
-    const left = problems.map(({ message }: { message: string }) => message.replace(/^.*? not work out /u, ""));
-    return { left, result, stdout };
+    const past = await readHistory(app);
+    assert.ok(past.ok);
+    const done = await expandApp({ database: { ...setup, name }, history: past.history });
+    const left = done.ok ? [] : done.problems.map(({ message }) => message.replace(/^.*? not work out /u, ""));
+    return { left, workedOut: done.ok ? done.workedOut : [], all: JSON.stringify(done) };
   };
   const first = await outcome();
   assert.deepEqual(first.left, [
     "12 records of customer: a value that fullName does not take (12). 1 records of pet: a value that tag does not take (1). The others are done.",
   ]);
-  assert.doesNotMatch(first.stdout, /xxx|Rexington/u);
+  assert.doesNotMatch(first.all, /xxx|Rexington/u);
   await send(`UPDATE customer SET full_name = 'Entered', version = 3 WHERE id = '${id(1001)}'`);
 
   const toms = (text: (at: number) => string) => Array.from({ length: 12 }, (_, at) => text(at));
@@ -318,7 +320,7 @@ test(`S-088.1 ${engine}: records that do not fit are named without a value, and 
   // The code from before comes back. It had done all customers once, and has to do them again.
   await correct(lastFirst);
   await send("UPDATE pet SET name = 'Rex'");
-  assert.deepEqual((await outcome()).result.workedOut, [
+  assert.deepEqual((await outcome()).workedOut, [
     { collection: "customer", value: 13, empty: 0, nothing: 0, kept: 1 },
     { collection: "pet", value: 1, empty: 0, nothing: 0, kept: 0 },
   ]);

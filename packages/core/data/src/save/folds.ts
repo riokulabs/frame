@@ -6,6 +6,7 @@ import { atOnce, type Put } from "../held-writes.ts";
 import { columnsOf } from "./columns.ts";
 import type { Filled } from "./content.ts";
 import { tableIn } from "./places.ts";
+import { updateEach } from "./update-each.ts";
 
 type Text = Pick<Filled, "field" | "value">;
 interface OfRecord {
@@ -41,6 +42,26 @@ export async function addFolds(
 /** The lock of the record covers this row too. If no short text changes, nothing is sent (rule 13). */
 export const changeFolds = (writing: Writing, { id, ...change }: OfRecord) =>
   changeAllFolds(writing.session, writing.tables, { ...change, ids: [id] }, writing.put);
+
+/** Other texts for each of many records, which are locked and written already. */
+export async function changeFoldsOfEach(
+  session: Session,
+  tables: readonly Table[],
+  collection: Collection,
+  records: readonly Omit<OfRecord, "collection">[],
+): Promise<void> {
+  const folds = foldsOf(tables, collection);
+  if (folds === undefined) {
+    return;
+  }
+  const rows = records
+    .map(({ id, filled }) => ({ id, values: columnsOf(folds, filled.flatMap(folded)) }))
+    .filter(({ values }) => Object.keys(values).length > 0);
+  const count = await updateEach(session, folds.name, rows);
+  if (count < rows.length) {
+    await addMissing(session, tables, { collection, ids: rows.map(({ id }) => id) }, count);
+  }
+}
 
 /** The same texts for many records, which are locked and written already. */
 export async function changeAllFolds(

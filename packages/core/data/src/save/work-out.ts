@@ -20,9 +20,10 @@ import { type RecordChange, writeHistory } from "../history/history.ts";
 import { columnsOf } from "./columns.ts";
 import { asSaved } from "./content.ts";
 import { valuesOf } from "./current.ts";
-import { changeAllFolds } from "./folds.ts";
+import { changeFoldsOfEach } from "./folds.ts";
 import { tableIn } from "./places.ts";
 import { countOfLinks, linksOfAll } from "./several-links.ts";
+import { updateEach } from "./update-each.ts";
 
 export interface CodePlace {
   readonly database: Database;
@@ -353,22 +354,21 @@ async function writeRecords(
   { collection, table }: Fields,
   next: readonly Next[],
 ): Promise<void> {
-  const { build, workspaceId } = session;
-  for (const one of next.filter(isNew)) {
-    const { id, version } = one.now;
-    const filled = one.changed.map(({ field, value }) => ({ field, value }));
-    const own = {
-      ...columnsOf(table, filled),
-      ...(filled.length > 0 && { version: version + 1 }),
-      [byCodeColumn]: stored("json", one.digests),
-    };
-    await session.run(
-      build.updateTable(table.name).set(own).where("workspace_id", "=", workspaceId).where("id", "=", id),
-    );
-    if (filled.some(({ field }) => field.type === "string")) {
-      await changeAllFolds(session, tables, { collection, ids: [id], filled });
-    }
+  const filledOf = ({ changed }: Next) => changed.map(({ field, value }) => ({ field, value }));
+  const rows = next.filter(isNew).map((one) => ({
+    id: one.now.id,
+    values: { ...columnsOf(table, filledOf(one)), [byCodeColumn]: stored("json", one.digests) },
+    raisesVersion: one.changed.length > 0,
+  }));
+  if ((await updateEach(session, table.name, rows)) !== rows.length) {
+    throw new TypeError("A record that is locked was not there when it was written.");
   }
+  await changeFoldsOfEach(
+    session,
+    tables,
+    collection,
+    next.map((one) => ({ id: one.now.id, filled: filledOf(one) })),
+  );
   const changes = next.flatMap(({ now: { id, version }, changed }): RecordChange[] => {
     const fields = changed.map(({ field, old, value }) => ({ field, old, now: value }));
     return changed.length === 0 ? [] : [{ collection, id, kind: "update", version: version + 1, part: 0, fields }];
