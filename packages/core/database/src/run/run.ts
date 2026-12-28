@@ -389,7 +389,8 @@ async function finish(means: Means, finished: Finished): Promise<void> {
     for (const table of made.filter(({ splitBy }) => splitBy !== undefined)) {
       await takeTurn(means, { name: `make-months ${table.name}` }, (query) => makeMonths(query, engine, table));
     }
-    for (const one of await lease.hold((query) => tablesWithoutHint(query, engine))) {
+    const ours = new Set(made.map(({ name }) => name));
+    for (const one of await lease.hold((query) => tablesWithoutHint(query, engine, ours))) {
       await takeTurn(means, { name: `hint-workspaces ${one.name}` }, (query) => hintWorkspaces(query, one));
     }
     const { historyDays } = means;
