@@ -3,6 +3,7 @@
 import type { Answer, AppPool, Connection, Engine } from "../connect/connect.ts";
 import { DatabaseError, failedByName, isAway, isFull, notBegun, unavailable } from "./errors.ts";
 import { type Ending, isConflict } from "./repeat.ts";
+import { proofOfSettings } from "./settings.ts";
 import { type Ask, usualMs } from "./sharing.ts";
 
 /** The two that there are. They read different tables, and one of these can be locked alone. */
@@ -17,9 +18,20 @@ export interface Look {
   readonly kind: LookKind;
   readonly statement: Readonly<Record<Engine, (own: string) => string>>;
   readonly values: Readonly<Record<Engine, readonly unknown[]>>;
+  /** A column that is never empty in a row that was found. */
+  readonly key: string;
 }
 /** With this in front of a look, a server that is set to give fewer rows, or no time, gives the same answer. */
 const limits = `SET STATEMENT max_statement_time = ${usualMs / 1000}, sql_select_limit = 18446744073709551615 FOR `;
+
+/**
+ * On a connection that keeps its settings, the answer also proves them (RFC 81 rule 3), and it has a row for that when nothing was
+ * found. PostgreSQL says with each answer whether a transaction is open, and MariaDB is asked.
+ */
+const proving = (engine: Engine, text: string) =>
+  `SELECT p.*, l.* FROM (SELECT ${proofOfSettings[engine]} AS fw_proof${
+    engine === "mariadb" ? ", @@in_transaction + 0 AS fw_open" : ""
+  }) AS p LEFT JOIN (${text}) AS l ON true`;
 
 /** Of one opened database. */
 class LooksAlone {
@@ -69,36 +81,61 @@ export interface LookOnce {
   inTransaction(query: Ask): Promise<Rows>;
 }
 
-export function lookOnce(engine: Engine, pool: AppPool, { kind, statement, values }: Look): LookOnce {
+export function lookOnce(engine: Engine, pool: AppPool, { kind, statement, values, key }: Look): LookOnce {
   const all = looksOn(pool);
   const text = statement[engine](pool.ownSchema);
   let wasOpen = false;
+  let needsTransaction = false;
+  const again = (connection: Connection): never => {
+    connection.breakOff();
+    throw notBegun(unavailable(), "broke");
+  };
   const send = async (connection: Connection, hasNames: boolean): Promise<Ending<Rows>> => {
-    let isHung = false;
+    const proof = connection.proof?.();
+    let [isHung, hasOther] = [false, false];
     const limit = setTimeout(() => {
       isHung = true;
       connection.breakOff();
     }, usualMs + 1000);
     try {
-      const asks = () => connection.query(engine === "mariadb" ? limits + text : text, values[engine], hasNames);
-      const { rows } = await all.run(kind, connection, asks);
-      if (await connection.isAsFound()) {
-        return { value: rows };
+      if (proof !== undefined) {
+        // The server itself ends what is too slow here, so any number of them can go at once.
+        const { rows } = await connection.query(proving(engine, text), values[engine], hasNames);
+        const [first] = rows;
+        hasOther = first?.["fw_proof"] !== proof;
+        if (!hasOther && Number(first?.["fw_open"] ?? 0) === 0 && (await connection.isAsFound())) {
+          return { value: rows.filter((row) => row[key] !== null) };
+        }
+      } else {
+        const asks = () => connection.query(engine === "mariadb" ? limits + text : text, values[engine], hasNames);
+        const { rows } = await all.run(kind, connection, asks);
+        if (await connection.isAsFound()) {
+          return { value: rows };
+        }
       }
     } catch (error) {
       return endOf(error, isHung);
     } finally {
       clearTimeout(limit);
     }
+    if (hasOther) {
+      needsTransaction = true; // It gives its own settings.
+      return again(connection);
+    }
     // Its time and its records are those of the beginning of a transaction that somebody has left open. That says nothing about how
     // quick the database is, so the second look goes alone too: a transaction would not notice another open one.
-    connection.breakOff();
-    const isSecond = wasOpen;
+    if (wasOpen) {
+      connection.breakOff();
+      throw unavailable();
+    }
     wasOpen = true;
-    throw isSecond ? unavailable() : notBegun(unavailable(), "broke");
+    return again(connection);
   };
   return {
-    alone: (connection, hasNames) => (all.mayBegin(kind) ? send(connection, hasNames) : undefined),
+    alone(connection, hasNames) {
+      const mayBegin = connection.proof?.() !== undefined || all.mayBegin(kind);
+      return mayBegin && !needsTransaction ? send(connection, hasNames) : undefined;
+    },
     async inTransaction(query) {
       const { rows } = await query(text, values[engine], undefined, true);
       all.hasRead(kind);

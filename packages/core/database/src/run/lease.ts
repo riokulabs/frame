@@ -2,8 +2,9 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Engine, Pool } from "../connect/connect.ts";
 import type { MigrationProblem } from "../plan/plan.ts";
+import { numberOf } from "../transaction/transaction.ts";
 import { onServer, type Query, setUp, usualIdleMs } from "./journal.ts";
-import { connectionShared, numberOf, numbersSeen } from "./program-between.ts";
+import { connectionShared, numbersSeen } from "./program-between.ts";
 
 /** Ends a run. `problem` is what the person hears. */
 export class RunStopped extends Error {

@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { hashOf } from "@unpublished/schema";
 import { accountsOf } from "../../src/accounts/accounts.ts";
-import { type Database, type DatabaseOptions, openDatabase, poolOf } from "../../src/connect/connect.ts";
+import { type Database, type DatabaseOptions, type Engine, openDatabase, poolOf } from "../../src/connect/connect.ts";
 import { expand } from "../../src/run/run.ts";
 import { findTokens } from "../../src/tokens/look-up.ts";
 import { tokenKeysOf } from "../../src/tokens/tokens.ts";
+import { staysOf } from "../../src/transaction/settings.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines, onceOf } from "../support/empty-database.ts";
@@ -113,15 +114,13 @@ for (const engine of engines) {
   });
 }
 
-const withToken = ({
-  workspace,
-  member,
-  token,
-}: Readonly<Record<"workspace" | "member" | "token", string | undefined>>) => [
+const clock = { postgres: "now()", mariadb: "UTC_TIMESTAMP(3)" };
+type Ids = Readonly<Record<"workspace" | "member" | "token", string | undefined>>;
+const withToken = ({ workspace, member, token }: Ids, engine: Engine = "postgres") => [
   `INSERT INTO sys_member (workspace_id, id, version, edit_version, kind, state, created_at, updated_at)
-   VALUES ('${workspace}', '${member}', 1, 1, 'person', 'active', now(), now())`,
+   VALUES ('${workspace}', '${member}', 1, 1, 'person', 'active', ${clock[engine]}, ${clock[engine]})`,
   `INSERT INTO sys_token (workspace_id, id, version, member_id, name, scope, days, made_at, ends_at)
-   VALUES ('${workspace}', '${token}', 1, '${member}', 'shop', 'read', 90, now(), now() + interval '1 day')`,
+   VALUES ('${workspace}', '${token}', 1, '${member}', 'shop', 'read', 90, ${clock[engine]}, ${clock[engine]} + ${engine === "postgres" ? "interval '1 day'" : "INTERVAL 1 DAY"})`,
 ];
 
 onceOf(test)(
@@ -164,19 +163,18 @@ onceOf(test)(
   },
 );
 
-onceOf(test)(
-  "postgres: (S) a token that was stopped does not count because connections still have an old transaction open",
-  async (t) => {
+for (const engine of engines) {
+  test(`${engine}: (S) a token that was stopped does not count because connections still have an old transaction open`, async (t) => {
     let database: Database | undefined;
     t.after(() => database?.close());
-    const options = await emptyDatabase(t, "postgres");
+    const options = await emptyDatabase(t, engine);
     assert.ok((await expand({ database: options, history: await history(t) })).ok);
     const [workspace, member, token, secret] = [idOf(1), idOf(2), idOf(3), idOf(4)];
     await askServer(
       options,
-      ...withToken({ workspace, member, token }),
+      ...withToken({ workspace, member, token }, engine),
       `INSERT INTO sys_token_secret (workspace_id, id, token_id, hash, first, made_at, ends_at)
-     VALUES ('${workspace}', '${secret}', '${token}', 'hash', 'fwt_', now(), NULL)`,
+     VALUES ('${workspace}', '${secret}', '${token}', 'hash', 'fwt_', ${clock[engine]}, NULL)`,
     );
     const opened = await openDatabase({ ...options, max: 2 });
     database = opened;
@@ -184,7 +182,10 @@ onceOf(test)(
     let begun = 0;
     const leaveOpen = () =>
       poolOf(opened).use(async (connection) => {
-        await connection.query("BEGIN ISOLATION LEVEL REPEATABLE READ", []);
+        await connection.query(
+          engine === "postgres" ? "BEGIN ISOLATION LEVEL REPEATABLE READ" : "START TRANSACTION",
+          [],
+        );
         await connection.query("SELECT 1 FROM sys_token", []);
         connection.clean = async () => {}; // It would end the transaction.
         begun += 1;
@@ -194,9 +195,70 @@ onceOf(test)(
         await both.promise;
       });
     await Promise.all([leaveOpen(), leaveOpen()]);
-    await askServer(options, "UPDATE sys_token SET stopped_at = now()");
+    await askServer(options, `UPDATE sys_token SET stopped_at = ${clock[engine]}`);
     const counts = async () => (await findTokens(opened, workspace, [secret])).get(secret)?.counts;
     await assert.rejects(counts(), { code: "database.unavailable" });
     assert.equal(await counts(), false); // Both connections are closed.
+  });
+}
+
+/** Another value for each setting that stays. With some of them, an ended token counts or a row is missing. */
+const others = {
+  postgres: {
+    ...{ search_path: "pg_catalog", TimeZone: "Asia/Tokyo", DateStyle: "SQL, DMY", extra_float_digits: "0" },
+    ...{ client_encoding: "LATIN1", lock_timeout: "1", idle_in_transaction_session_timeout: "1" },
+    ...{
+      plan_cache_mode: "force_generic_plan",
+      statement_timeout: "0",
+      default_transaction_isolation: "read committed",
+    },
   },
-);
+  mariadb: {
+    ...{ time_zone: "'+09:00'", foreign_key_checks: "0", sql_select_limit: "0", sql_mode: "''" },
+    ...{ innodb_lock_wait_timeout: "1", idle_transaction_timeout: "1", max_statement_time: "0" },
+    ...{ transaction_isolation: "'READ-UNCOMMITTED'", transaction_read_only: "1", autocommit: "0" },
+    group_concat_max_len: "4",
+  },
+};
+for (const engine of engines) {
+  test(`${engine}: (S) a setting that somebody has changed on a connection is noticed, and the look is right`, async (t) => {
+    assert.deepEqual(Object.keys(others[engine]), staysOf(engine));
+    let database: Database | undefined;
+    t.after(() => database?.close());
+    const options = await emptyDatabase(t, engine);
+    assert.ok((await expand({ database: options, history: await history(t) })).ok);
+    const [workspace, member, token, good, ended] = [idOf(1), idOf(2), idOf(3), idOf(4), idOf(5)];
+    const now = clock[engine];
+    const secret = (id: string, ends: string) =>
+      `INSERT INTO sys_token_secret (workspace_id, id, token_id, hash, first, made_at, ends_at)
+       VALUES ('${workspace}', '${id}', '${token}', 'hash', 'fwt_', ${now}, ${ends})`;
+    await askServer(
+      options,
+      ...withToken({ workspace, member, token }, engine),
+      secret(good, "NULL"),
+      secret(ended, engine === "postgres" ? "now() - interval '1 second'" : `${now} - INTERVAL 1 SECOND`),
+    );
+    const opened = await openDatabase({ ...options, max: 1 });
+    database = opened;
+    const look = async () =>
+      [...(await findTokens(opened, workspace, [good, ended]))].map(([id, { counts }]) => [id, counts]).sort();
+    const right = [
+      [good, true],
+      [ended, false],
+    ];
+    const numberNow = () => poolOf(opened).use(async (connection) => connection.openedAs?.());
+    for (const [name, value] of Object.entries(others[engine])) {
+      assert.deepEqual(await look(), right);
+      const before = await numberNow();
+      await poolOf(opened).use(async (connection) => {
+        await connection.query(
+          engine === "postgres" ? `SET ${name} = '${value.replaceAll("'", "")}'` : `SET ${name} = ${value}`,
+          [],
+        );
+        connection.clean = async () => {}; // It would give the setting again.
+      });
+      assert.deepEqual(await look(), right, name);
+      assert.notEqual(await numberNow(), before, `${name} was not noticed`);
+    }
+  });
+}

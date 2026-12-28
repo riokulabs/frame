@@ -180,7 +180,7 @@ All running apps together may open more connections than the database allows. Lo
 
 ## database.names_off
 
-The database did not keep a statement that the app had prepared, as behind PgBouncer. Everything works, only a little slower. Set `max_prepared_statements` of PgBouncer to 100 or more, and start the app again.
+The database did not keep a statement that the app had prepared, as behind PgBouncer. Everything works, only a little slower. Set `max_prepared_statements` of PgBouncer to 100 or more. On MariaDB, set `max_prepared_stmt_count` to 100 for each connection that `max_connections` allows. Then start the app again.
 
 ## numbers.not_sent
 

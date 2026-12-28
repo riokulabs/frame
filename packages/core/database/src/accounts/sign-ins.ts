@@ -49,6 +49,7 @@ export async function findSignIns(
   const hashes = secrets.map(hashOf);
   const rows = await look({
     kind: "sign-in",
+    key: "hash",
     statement: { postgres: inPostgres, mariadb: (own) => inMariadb(own, placesFor(hashes)) },
     values: { postgres: [hashes], mariadb: hashes },
   });

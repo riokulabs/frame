@@ -29,6 +29,8 @@ export function settingsOf(options: DatabaseOptions, socket: Socket) {
     jsonStrings: true,
     // connect.ts has the only time limit.
     connectTimeout: 0,
+    // A connection can stay for long, and each prepared statement takes memory of the server.
+    prepareCacheLength: 100,
     // Without `setNoDelay`, which the driver calls only for a socket of its own, a call waits 40 milliseconds for TCP.
     stream: (use: (error: undefined, stream: Socket) => void) =>
       use(undefined, socket.setNoDelay(true).connect(port, host)),
@@ -127,7 +129,12 @@ export async function openMariadb(options: DatabaseOptions, socket: Socket): Pro
       const [row] = await connection.query<Record<string, unknown>[]>(questionOfPart);
       return partOfBlock(text, Number(row?.["part"]));
     },
-    clean: () => connection.reset(),
+    async clean(behind) {
+      await connection.reset();
+      if (behind !== undefined) {
+        await connection.query(behind);
+      }
+    },
     openedAs: connection.threadId ?? undefined,
     end: () => connection.end(),
   };
