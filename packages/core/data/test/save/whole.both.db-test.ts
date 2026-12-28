@@ -9,6 +9,7 @@ import { type Acting, acme, begun, idOf, member } from "./support/desk.ts";
 
 const event = { name: "ticket.passed", record: ticket, part: 0 };
 const raise: Acting = { ...code(), head: { action: "ticket.raise", id: idOf(950), now: later } };
+const asked: Acting = { ...raise, part: { name: "ticket.update", asked: true } };
 const work = ({ data }: ReturnType<typeof begun>) => data("ticket").update(ticket, { title: "b" }, { version: 1 });
 const isLost = { code: /^database\.(?:unavailable|outcome_unknown)$/ };
 
@@ -22,7 +23,7 @@ test(`${engine}: (S) cut at any statement, and while it is saved: all of the act
   const undone = new Error("undone");
   let sent = 0;
   /** Cuts right before this statement. */
-  const act = async (cutAt: number, end = () => {}) => {
+  const act = async (cutAt: number, acting: Acting, end = () => {}) => {
     sent = 0;
     const counted =
       <A extends unknown[], T>(ask: (...given: A) => Promise<T>) =>
@@ -39,7 +40,7 @@ test(`${engine}: (S) cut at any statement, and while it is saved: all of the act
         ...{ ...session, run: counted(run), runAll: counted(runAll), rows: counted(rows) },
         ...{ lock: counted(lock), lockRow: counted(lockRow) as Session["lockRow"] },
       };
-      const action = begun(cutting, tables, raise);
+      const action = begun(cutting, tables, acting);
       await work(action);
       await action.save.end([event]);
       end();
@@ -49,20 +50,25 @@ test(`${engine}: (S) cut at any statement, and while it is saved: all of the act
   const undo = () => {
     throw undone;
   };
-  await assert.rejects(act(0, undo), (error) => error === undone);
-  const all = sent;
-  // What is locked and read, the change, its text for searching, and the history.
-  assert.ok(all >= 4, String(all));
-  for (let at = 1; at <= all; at += 1) {
-    await assert.rejects(act(at), isLost, `at statement ${at}`);
-    assert.deepEqual(await everything(), before, `at statement ${at}`);
+  // Code saves its change at once. What the request itself asked for goes in one message with the history.
+  for (const [acting, fewest] of [
+    [raise, 4],
+    [asked, 2],
+  ] as const) {
+    await assert.rejects(act(0, acting, undo), (error) => error === undone);
+    const all = sent;
+    assert.ok(all >= fewest, String(all));
+    for (let at = 1; at <= all; at += 1) {
+      await assert.rejects(act(at, acting), isLost, `at statement ${at}`);
+      assert.deepEqual(await everything(), before, `at statement ${at}`);
+    }
   }
   atCommit = "before";
-  await assert.rejects(act(0), isLost);
+  await assert.rejects(act(0, asked), isLost);
   assert.deepEqual(await everything(), before);
   // The server has saved it, but nobody could tell. So whoever asked does not hear "saved", and nothing is missing.
   atCommit = "answered";
-  await assert.rejects(act(0), isLost);
+  await assert.rejects(act(0, asked), isLost);
   const { sys_commit: commits = [], changes = [], ticket: tickets = [] } = await everything();
   assert.deepEqual([commits.length, changes.length], [2, 2]);
   assert.equal((tickets[0] as { title: string }).title, "b");
