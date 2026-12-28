@@ -18,6 +18,9 @@ interface Plan {
 
 /** Stands behind the 4 bytes at the head of each message to MariaDB. */
 const prepare = 0x16;
+/** The driver of MariaDB prepares a statement that has values: the server answers to its text first, and does it later. */
+export const answersBefore = ({ engine }: Pick<DatabaseOptions, "engine">, said: Buffer): number =>
+  engine === "mariadb" && said[4] === prepare ? 1 : 0;
 
 function cutAfter(client: Socket, answer: Buffer, after: string | undefined): void {
   if (after === undefined) {
@@ -32,8 +35,6 @@ function cutAfter(client: Socket, answer: Buffer, after: string | undefined): vo
  * statement, so its answer is there, and only the client does not know it.
  */
 export async function proxyTo(t: TestContext, options: DatabaseOptions) {
-  /** The driver of MariaDB prepares a statement that has values: the server answers to its text first, and does it later. */
-  const answersBefore = (data: Buffer) => (options.engine === "mariadb" && data[4] === prepare ? 1 : 0);
   const lines = new Set<readonly [Socket, Socket]>();
   const held: (() => void)[] = [];
   const said: string[] = [];
@@ -55,7 +56,7 @@ export async function proxyTo(t: TestContext, options: DatabaseOptions) {
         return;
       }
       if (plan !== undefined && isMeant) {
-        due = { ...plan, answersLeft: answersBefore(data) };
+        due = { ...plan, answersLeft: answersBefore(options, data) };
       }
       real.write(data);
     });
