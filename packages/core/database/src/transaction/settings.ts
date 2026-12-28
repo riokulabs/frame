@@ -17,8 +17,9 @@ const inPostgres = (statementMs: number) => ({
 /**
  * In a transaction that writes, only statements by a whole key have a name, and one plan is right for each of them. It can have been
  * made while the table was small, and reading all of it would stay when it has grown. So the server takes an index wherever there is one.
+ * Where there is none, it still reads the whole table, but expects a cost at which it would compile the statement first.
  */
-export const plansOfWrites = { plan_cache_mode: "auto", enable_seqscan: "off" };
+export const plansOfWrites = { plan_cache_mode: "auto", enable_seqscan: "off", jit: "off" };
 const inMariadb = (statementMs: number) => ({
   ...{ time_zone: "'+00:00'", foreign_key_checks: "1", sql_select_limit: "18446744073709551615" },
   sql_mode: "'STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,NO_ZERO_DATE,NO_ZERO_IN_DATE'",

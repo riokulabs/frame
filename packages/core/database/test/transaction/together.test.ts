@@ -11,7 +11,7 @@ import { sessionsOn } from "../../src/transaction/transaction.ts";
 const acme = "019b0000-0000-7000-8000-00000000000a";
 const [one, two] = ["019b0000-0000-7000-8000-000000000001", "019b0000-0000-7000-8000-000000000002"];
 const nobody = async (): Promise<never> => assert.fail("Nothing is sent.");
-const buildFor = (engine: Engine) => sessionsOn(engine)(acme, nobody, nobody).build;
+const buildFor = (engine: Engine) => sessionsOn(engine)(acme, nobody, nobody, "transaction").build;
 type Build = Session["build"];
 
 const change = (build: Build, value: string) =>

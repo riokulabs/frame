@@ -119,7 +119,7 @@ export function sessionsOn(
     isInCluster,
     collectionOf: collectionOf ?? (() => undefined),
   };
-  return (workspaceId: string, query: Ask, work: Work, kind: keyof Calls = "read"): Session =>
+  return (workspaceId: string, query: Ask, work: Work, kind: keyof Calls): Session =>
     makeSession(server, workspaceId, query, work, kind);
 }
 
