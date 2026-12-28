@@ -28,8 +28,9 @@ export async function updateEach(
         ...Object.fromEntries(
           names.map((name) => {
             const [begin, ...others] = group.map(({ id, values }) => ({ id, value: values[name] }));
-            const begun = eb.case().when("id", "=", begin?.id).then(begin?.value);
-            const cases = others.reduce((all, { id, value }) => all.when("id", "=", id).then(value), begun);
+            // With `val`, each goes to the server apart. A number by itself would stand in the text of the statement.
+            const begun = eb.case().when("id", "=", begin?.id).then(eb.val(begin?.value));
+            const cases = others.reduce((all, { id, value }) => all.when("id", "=", id).then(eb.val(value)), begun);
             // It is never reached, and says of which type the values are.
             return [name, cases.else(eb.ref(name)).end()];
           }),

@@ -144,7 +144,11 @@ const customers = changeRecords<Before, After>()("customer", {
     ${change}
   },
 });
-const pets = changeRecords<Before, After>()("pet", { from: ["name"], to: ["tag"], change: ({ name }) => ({ tag: name }) });
+const pets = changeRecords<Before, After>()("pet", {
+  from: ["name"],
+  to: ["tag", "letters"],
+  change: ({ name }) => ({ tag: name, letters: name.length }),
+});
 export default [customers, pets];
 `;
 const pets = (...fields: readonly object[]) =>
@@ -153,6 +157,7 @@ const pets = (...fields: readonly object[]) =>
     fields: [{ id: "fld_call", name: "name", type: "text", required: false, personal: false }, ...fields],
   });
 const tag = { id: "fld_tag", name: "tag", type: "string", max: 5, required: false, personal: false };
+const letters = { id: "fld_letters", name: "letters", type: "integer", required: false, personal: false };
 
 /** Customers with a first and a last name, and a migration whose code makes one name of both. Pets get a short tag. */
 async function customersWithCode(t: TestContext, change: string) {
@@ -192,7 +197,7 @@ async function customersWithCode(t: TestContext, change: string) {
       }
     });
   withFields(surname, fullName());
-  writeFileSync(join(app, "schema/pet.json"), pets(tag));
+  writeFileSync(join(app, "schema/pet.json"), pets(tag, letters));
   writeFileSync(join(app, "migrations/next.ts"), codeWith(change));
   await works("plan");
   await works("finish", "--name=names");
