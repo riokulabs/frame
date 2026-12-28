@@ -2,7 +2,7 @@
 import { once } from "node:events";
 import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import type { TestContext } from "node:test";
-import type { DatabaseOptions } from "../../src/connect/connect.ts";
+import type { DatabaseOptions, Engine } from "../../src/connect/connect.ts";
 
 interface Plan {
   /** The statement that starts it. It must not have been sent before on the same connection: MariaDB remembers its text. */
@@ -22,6 +22,21 @@ const prepare = 0x16;
 export const answersBefore = ({ engine }: Pick<DatabaseOptions, "engine">, said: Buffer): number =>
   engine === "mariadb" && said[4] === prepare ? 1 : 0;
 
+/** Gives the client another number for its connection than the server did, as a program does that shares connections. */
+function giveNumber(engine: Engine | undefined, server: Socket): void {
+  const change = (said: Buffer) => {
+    // PostgreSQL has a message for it, with its length. MariaDB writes it behind the version, which ends with a zero.
+    const at = engine === "postgres" ? said.indexOf("K\0\0\0\f", 0, "latin1") + 5 : said.indexOf(0, 5) + 1;
+    if (at >= 5) {
+      said.writeUInt8(said.readUInt8(at) ^ 1, at);
+      server.off("data", change);
+    }
+  };
+  if (engine !== undefined) {
+    server.on("data", change); // Before whoever passes it on.
+  }
+}
+
 function cutAfter(client: Socket, answer: Buffer, after: string | undefined): void {
   if (after === undefined) {
     client.destroy();
@@ -34,7 +49,7 @@ function cutAfter(client: Socket, answer: Buffer, after: string | undefined): vo
  * The same server at another port. But for `delay`, it passes on what the client says. The plan begins when the server has done the
  * statement, so its answer is there, and only the client does not know it.
  */
-export async function proxyTo(t: TestContext, options: DatabaseOptions) {
+export async function proxyTo(t: TestContext, options: DatabaseOptions, isShared = false) {
   const lines = new Set<readonly [Socket, Socket]>();
   const held: (() => void)[] = [];
   const said: string[] = [];
@@ -43,6 +58,7 @@ export async function proxyTo(t: TestContext, options: DatabaseOptions) {
     const real = connect(Number(options.port), options.host);
     const line = [client, real] as const;
     lines.add(line);
+    giveNumber(isShared ? options.engine : undefined, real);
     /** Settled when the statement passes: a test can take its plan back before the server has answered. */
     let due: (Omit<Plan, "at"> & { answersLeft: number }) | undefined;
     let isHeld = false;

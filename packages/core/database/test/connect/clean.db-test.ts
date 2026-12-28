@@ -33,10 +33,16 @@ const traces = {
   },
 };
 
-for (const engine of engines) {
-  test(`${engine}: RFC 16 rule 50: a connection is clean when the next caller gets it`, async (t) => {
-    const pool = await openPool({ ...(await emptyDatabase(t, engine)), max: 1 });
+/** Of a migration, and of a running app, whose connections are not reset after each transaction. */
+const pools = [
+  ["", false],
+  [", also where its settings stay", true],
+] as const;
+for (const [engine, [which, keepsSettings]] of engines.flatMap((one) => pools.map((pool) => [one, pool] as const))) {
+  test(`${engine}: RFC 16 rule 50: a connection is clean when the next caller gets it${which}`, async (t) => {
+    const pool = await openPool({ ...(await emptyDatabase(t, engine)), max: 1, keepsSettings });
     const { leave, see } = traces[engine];
+    const begin = engine === "postgres" ? "BEGIN" : "START TRANSACTION";
     try {
       await pool.use(({ query }) => query("CREATE TABLE ticket (id bigint)", []));
       const saved = async () => (await pool.use(({ query }) => query("SELECT id FROM ticket", []))).count;
@@ -47,7 +53,10 @@ for (const engine of engines) {
       const before = await seen();
       assert.equal(before.others, 0);
       const work = async (texts: readonly string[], end: () => void) =>
-        pool.use(async ({ query }) => {
+        pool.use(async ({ query, finish }) => {
+          // What comes behind a transaction that can leave nothing still counts.
+          await query(begin, []);
+          await finish("COMMIT", true);
           for (const text of texts) {
             await query(text, []);
           }
@@ -63,7 +72,6 @@ for (const engine of engines) {
       );
       assert.deepEqual(await seen(), before);
 
-      const begin = engine === "postgres" ? "BEGIN" : "START TRANSACTION";
       const ended = (texts: readonly string[]) =>
         pool.use(async ({ query, finish }) => {
           for (const text of [begin, ...texts, ...leave]) {
@@ -106,7 +114,8 @@ for (const engine of engines) {
       await pool.close(AbortSignal.timeout(2000));
     }
   });
-
+}
+for (const engine of engines) {
   once(`${engine}: a connection on which a statement still runs is closed, and nobody else gets it`, async (t) => {
     const pool = await openPool({ ...(await emptyDatabase(t, engine)), max: 1 });
     const numberNow = async () => {

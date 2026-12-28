@@ -118,4 +118,18 @@ for (const engine of engines) {
       await Promise.all(open.map((one) => one.close(AbortSignal.timeout(2000))));
     }
   });
+
+  test(`${engine}: (S) behind a program that shares connections, no setting is left on one that others get`, async (t) => {
+    const { database: records } = await expanded(t, engine, first);
+    for (const isShared of [false, true]) {
+      const line = await proxyTo(t, records, isShared);
+      const database = await openDatabase({ ...line.options, max: 1 });
+      try {
+        await database.read(idOf(1), async (session) => session.now());
+      } finally {
+        await database.close(AbortSignal.timeout(2000));
+      }
+      assert.equal(line.said().includes(stays[engine]), !isShared, `shared: ${isShared}`);
+    }
+  });
 }
