@@ -2,6 +2,7 @@
 import { withoutMember } from "@unpublished/access";
 import type { Session } from "@unpublished/database";
 import { noted, readableBy, readRows } from "../find/find.ts";
+import { isAboutColumns } from "./about-columns.ts";
 import type { Place } from "./lock.ts";
 import { isId, readableIn, tableIn } from "./places.ts";
 import type { NamedRecord } from "./save.ts";
@@ -103,6 +104,7 @@ async function thereFor(
     ...{ model, collection, tables, table: tableIn(tables, collection), rule, select: [], sort: [] },
     offset: 0,
     readable: readableBy({ model, access }, readers),
+    isByKey: isAboutColumns(rule.where),
   };
   return versionsOf(session, listed, ids);
 }

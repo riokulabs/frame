@@ -94,6 +94,10 @@ test("S-055.1 in a change, only what goes by a whole key keeps its plan, or a li
     "one by its key": (session) => session.rows(listOf(session).where("id", "=", one), { id: "id" }, { isByKey: true }),
     lock: (session) => session.lock("note", [one]),
     "a change of one": (session) => session.run(change(session.build, "Tent")),
+    "one more in one": (session) => {
+      const more = session.build.updateTable("note").set(({ eb }) => ({ turn: eb("turn", "+", 1) }));
+      return session.run(more.where("workspace_id", "=", acme).where("id", "=", one));
+    },
     "a change of all": (session) => session.run(rename(session)),
   };
   const found = async (kind: "read" | "transaction") => {
@@ -105,6 +109,6 @@ test("S-055.1 in a change, only what goes by a whole key keeps its plan, or a li
     }
     return all;
   };
-  assert.deepEqual(await found("transaction"), ["one by its key", "lock", "a change of one"]);
+  assert.deepEqual(await found("transaction"), ["one by its key", "lock", "a change of one", "one more in one"]);
   assert.deepEqual(await found("read"), Object.keys(asks));
 });
