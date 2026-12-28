@@ -262,7 +262,7 @@ test(`${engine}: (S) S-049.3: what comes along is asked for by what lies in the 
 test(`${engine}: S-088.1: what the run has noted of a value that code worked out comes back while its column is there`, async (t) => {
   const { database, tables, send } = await databaseFor(t, model);
   const { act, restore } = releaseOn({ model, own, database, tables, from: 700_000 });
-  await send(`ALTER TABLE ticket ADD COLUMN sys_by_code ${engine === "postgres" ? "jsonb" : "json"}`);
+  await send(`ALTER TABLE ticket ADD COLUMN sys_by_code_ ${engine === "postgres" ? "jsonb" : "json"}`);
   await send(
     `INSERT INTO ticket (workspace_id, id, version, edit_version, created_at, updated_at, title)
       VALUES ('${acme}', '${first}', 1, 1, '2026-12-24', '2026-12-24', 'worked out')`,
@@ -272,7 +272,7 @@ test(`${engine}: S-088.1: what the run has noted of a value that code worked out
   );
   const noted = { "app.fld_title": "salt:digest" };
   const ofTicket = async () => {
-    const [row] = await send("SELECT id, title, sys_by_code AS noted FROM ticket");
+    const [row] = await send("SELECT id, title, sys_by_code_ AS noted FROM ticket");
     const text = row?.["noted"];
     return {
       id: String(row?.["id"]),
@@ -280,14 +280,14 @@ test(`${engine}: S-088.1: what the run has noted of a value that code worked out
       noted: typeof text === "string" ? JSON.parse(text) : text,
     };
   };
-  await send(`UPDATE ticket SET sys_by_code = '${JSON.stringify(noted)}'`);
+  await send(`UPDATE ticket SET sys_by_code_ = '${JSON.stringify(noted)}'`);
   const { id } = await ofTicket();
   await act(all, "ticket.delete", (data) => data("ticket").delete(id));
   await restore(all, "ticket", id);
   assert.deepEqual(await ofTicket(), { id, title: "worked out", noted });
   // Once the migration is over, the column is gone, and the record comes back all the same.
   await act(all, "ticket.delete", (data) => data("ticket").delete(id));
-  await send("ALTER TABLE ticket DROP COLUMN sys_by_code");
+  await send("ALTER TABLE ticket DROP COLUMN sys_by_code_");
   await restore(all, "ticket", id);
   assert.equal((await send("SELECT title FROM ticket"))[0]?.["title"], "worked out");
 });

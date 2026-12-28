@@ -101,6 +101,7 @@ Worked out for customer: 48195 got a value, 0 are empty now, 12 had nothing to r
 ```
 
 - **What somebody entered stays.** If a person fills the new field meanwhile, the code never writes over it.
+- **After `expand`, only the new version brings back what was deleted before.** The old one refuses with `migration.release_too_old`, because it does not know the new field.
 - **You can stop it.** Start `expand` again, and it goes on. No record is changed twice, and each change stands in the history.
 - **The code sees one record and nothing else:** no file, no network, no password, no other record and no time of day. What it prints is not shown.
 - **Every new field in `to` needs a type that holds one value:** a text, a number, an amount, a yes or no, a day, a moment or an `enum`. It cannot be `unique`.

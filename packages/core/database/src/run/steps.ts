@@ -16,8 +16,11 @@ import { has, isIndexOf, notYetUnique, type Pair, pairsOf } from "./pairs.ts";
 import * as sql from "./sql.ts";
 import { isSame, storedTables } from "./stored-tables.ts";
 
-/** In it stands what the run has saved last in each field that code worked out. It is there until the migration is contracted. */
-export const byCodeColumn = "sys_by_code";
+/**
+ * In it stands what the run has saved last in each field that code worked out. It is there until the migration is contracted. The
+ * name of a field never ends with `_`, so no column of the app can be this one.
+ */
+export const byCodeColumn = "sys_by_code_";
 
 /** The journal keeps `name`, so it stays the same in every version of the framework. */
 export type Step = { readonly name: string } & (

@@ -282,7 +282,7 @@ test(`S-088.1 ${engine}: code that is stopped among 2,000 records goes on, chang
 });
 
 test(`S-088.1 ${engine}: records that do not fit are named without a value, and each correction of the code goes over all of them again`, async (t) => {
-  const { app, name, correct, add, names, send } = await customersWithCode(t, joined);
+  const { app, name, correct, database, add, names, send } = await customersWithCode(t, joined);
   await add(acme, [
     { id: 1000, name: "Kim", last: "Berg" },
     { id: 1001, name: "Ana", last: "Lind" },
@@ -314,9 +314,32 @@ test(`S-088.1 ${engine}: records that do not fit are named without a value, and 
   await correct(lastFirst);
   assert.deepEqual((await outcome()).left, onlyPet);
   assert.deepEqual(await all(), ["Berg, Kim", "Entered", ...toms((at) => `xxxxx, Tom ${at}`)]);
+  // The release that runs deletes the last one. It does not know the new field, so that goes along by the name of its column.
+  const gone = id(1013);
+  const [row] = await send(`SELECT sys_by_code_ AS noted FROM customer WHERE id = '${gone}'`);
+  const noted = typeof row?.["noted"] === "string" ? JSON.parse(row["noted"]) : row?.["noted"];
+  const deletedAt = stored("datetime", new Date().toISOString());
+  await database.transaction(acme, ({ build, run }) =>
+    run(
+      build.insertInto("sys_trash").values({
+        ...{ workspace_id: acme, record: gone, collection: "app.col_customer", deletion: id(9) },
+        ...{ at: deletedAt, form: 1, version: 3 },
+        values: stored("json", { "app.fld_name": "Tom 11", "app.fld_last": "xxxxxx" }),
+        columns: stored("json", { full_name: "xxxxx, Tom 11", sys_by_code_: noted }),
+      }),
+    ),
+  );
+  await send(`DELETE FROM customer WHERE id = '${gone}'`);
   await correct("return { fullName: name };");
   assert.deepEqual((await outcome()).left, onlyPet);
-  assert.deepEqual(await all(), ["Kim", "Entered", ...toms((at) => `Tom ${at}`)]);
+  assert.deepEqual(await all(), ["Kim", "Entered", ...toms((at) => `Tom ${at}`).slice(0, 11)]);
+  const [trashed] = await database.read(acme, ({ build, rows }) =>
+    rows(build.selectFrom("sys_trash").select(["values", "columns"]).where("workspace_id", "=", acme), {
+      ...{ values: "json", columns: "json" },
+    }),
+  );
+  const [inValues, inColumns] = [Object(trashed?.values), Object(trashed?.columns)];
+  assert.deepEqual([inValues["app.fld_full"], Object.keys(inColumns)], ["Tom 11", ["sys_by_code_"]]);
   // The code from before comes back. It had done all customers once, and has to do them again.
   await correct(lastFirst);
   await send("UPDATE pet SET name = 'Rex'");
@@ -324,5 +347,5 @@ test(`S-088.1 ${engine}: records that do not fit are named without a value, and 
     { collection: "customer", value: 13, empty: 0, nothing: 0, kept: 1 },
     { collection: "pet", value: 1, empty: 0, nothing: 0, kept: 0 },
   ]);
-  assert.deepEqual(await all(), ["Berg, Kim", "Entered", ...toms((at) => `xxxxx, Tom ${at}`)]);
+  assert.deepEqual(await all(), ["Berg, Kim", "Entered", ...toms((at) => `xxxxx, Tom ${at}`).slice(0, 11)]);
 });

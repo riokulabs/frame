@@ -81,12 +81,12 @@ With Prisma or TypeORM, in NestJS too, this is SQL by hand or a script of one's 
 ### While expanding
 
 23. After the new columns are there, the run goes through all records. A new, empty database does not run the code.
-24. The table gets a column `sys_by_code` until `contract`. In it stands, for each field in `to`, a digest of the value that the run has saved there last, with a random salt. Nobody can ask for this column. If somebody's values are removed from the history (RFC 25 rule 36), their digests go too.
+24. The table gets a column `sys_by_code_` until `contract`. The name of a field never ends with `_`, so the app can have no such column. In it stands, for each field in `to`, a digest of the value that the run has saved there last, with a random salt. Nobody can ask for this column. If somebody's values are removed from the history (RFC 25 rule 36), their digests go too.
 25. **A record keeps what it has in a field in `to` if that is not what the run has saved there last.** So what a person entered stays, however short the history is kept. A field that is empty and was never worked out is worked out. So that the database never fills it for the older release, the column of a field in `to` gets its `default` only while contracting, and not by RFC 19 rule 3.
 26. If the result is what the record has already, nothing is saved but the digest. So a run that goes on after a stop, or begins anew, changes nothing twice.
 27. The run saves in groups, in the way of [RFC 19](./0019-running-a-migration.md) rules 31, 34 and 35: `version` rises, `edit_version` does not, the cause in the history is `migration`, and no permission, hook or guard is asked. Its rules 32 and 33, which pass on what is not empty, do not hold here.
 28. No lock is held while the code works. If a field in `from` or `to` changed meanwhile, the record is worked out again.
-29. For a record in the trash, the value and the digest go into its row in `sys_trash`. Its version stays, and the history gets no entry: restoring gives it one, and the next version ([RFC 25](./0025-deleting-restoring-and-history.md) rule 24). Restoring knows `sys_by_code`: it comes back if the table has it, and is left out if not. It never counts as a column of a newer release (RFC 25 rule 27).
+29. For a record in the trash, the value and the digest go into its row in `sys_trash`. If the older release deleted it, the value stood there by the name of its column: that one goes. Its version stays, and the history gets no entry: restoring gives it one, and the next version ([RFC 25](./0025-deleting-restoring-and-history.md) rule 24). Restoring knows `sys_by_code_`: it comes back if the table has it, and is left out if not. It never counts as a column of a newer release (RFC 25 rule 27).
 
 ### What is left
 
@@ -107,7 +107,7 @@ With Prisma or TypeORM, in NestJS too, this is SQL by hand or a script of one's 
 
 ## Tables and types
 
-`sys_by_code` is `jsonb` or `json` and may be empty, so it is added at once, and an older release can go on writing rows without it. The file of a migration gets `code` after `hash` ([RFC 18](./0018-planning-a-migration.md) rule 3). `changes` has nothing of the code: RFC 18 rule 31 stays as it is.
+`sys_by_code_` is `jsonb` or `json` and may be empty, so it is added at once, and an older release can go on writing rows without it. The file of a migration gets `code` after `hash` ([RFC 18](./0018-planning-a-migration.md) rule 3). `changes` has nothing of the code: RFC 18 rule 31 stays as it is.
 
 ```ts
 export declare function changeRecords<Before, After>(): <

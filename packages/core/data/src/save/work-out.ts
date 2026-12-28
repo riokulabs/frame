@@ -319,7 +319,7 @@ export async function saveWorkedOut(place: CodePlace, task: CodeTask, records: r
         next.push(nextOf(now, checked));
       }
     }
-    await (task.isInTrash ? writeTrash(session, next) : writeRecords(session, place, fields, next));
+    await (task.isInTrash ? writeTrash(session, fields, next) : writeRecords(session, place, fields, next));
     return {
       done: next.map(({ now: { id } }) => ({
         id,
@@ -381,14 +381,23 @@ async function writeRecords(
   }
 }
 
-/** Its version stays, and the history gets nothing: restoring gives it an entry. */
-async function writeTrash({ build, run, workspaceId }: Session, next: readonly Next[]): Promise<void> {
+/**
+ * Its version stays, and the history gets nothing: restoring gives it an entry. If the older release deleted it, the value stands there
+ * by the name of its column, and that one would count when the record is restored. So it goes.
+ */
+async function writeTrash(
+  { build, run, workspaceId }: Session,
+  { table }: Fields,
+  next: readonly Next[],
+): Promise<void> {
   for (const { now, changed, digests } of next.filter(isNew)) {
     const { values = {}, columns = {} } = now.row ?? {};
     const worked = Object.fromEntries(changed.map(({ field, value }) => [keyOf(field), value]));
+    const replaced = new Set(changed.flatMap(({ field }) => columnsFor(table, field).map(({ name }) => name)));
+    const others = Object.fromEntries(Object.entries(columns).filter(([name]) => !replaced.has(name)));
     const own = {
       values: stored("json", { ...values, ...worked }),
-      columns: stored("json", { ...columns, [byCodeColumn]: digests }),
+      columns: stored("json", { ...others, [byCodeColumn]: digests }),
     };
     await run(
       build.updateTable("sys_trash").set(own).where("workspace_id", "=", workspaceId).where("record", "=", now.id),
