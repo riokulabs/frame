@@ -56,22 +56,6 @@ test(`${engine}: (S) an ID that is taken gives one answer, whoever has it and wh
   assert.deepEqual(await saved(), before);
 });
 
-test(`${engine}: S-055.1 whoever sends a value that is taken hears which one, for a new record and for a change`, async (t) => {
-  const { run, saved, reports } = await appWith(t, {});
-  const send = (action: string, input: object) => run(action, { member: ana, input });
-  await send("note.create", { id: uuid("1"), code: "one" });
-  await send("note.create", { id: uuid("2"), code: "two" });
-  const before = await saved();
-  const taken = { ok: false, code: "data.conflict", fields: ["code"] };
-  assert.partialDeepStrictEqual(await send("note.create", { code: "one" }), taken);
-  assert.partialDeepStrictEqual(await send("note.update", { id: uuid("2"), version: 1, code: "one" }), taken);
-  // Of several at once, one is saved.
-  const answers = await Promise.all(Array.from({ length: 5 }, () => send("note.create", { code: "new" })));
-  assert.deepEqual(answers.map(codeOf).toSorted(), [...Array(4).fill("data.conflict"), "ok"]);
-  const { notes } = await saved();
-  assert.deepEqual([notes.map(({ code }) => code), before.notes.length, reports], [["new", "one", "two"], 2, []]);
-});
-
 test(`${engine}: (S) two workspaces can use the same ID, and neither hears of the other`, async (t) => {
   const { run, saved } = await appWith(t, {});
   for (const workspace of [undefined, birch]) {

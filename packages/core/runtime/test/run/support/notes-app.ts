@@ -112,7 +112,7 @@ function rightsAndActions(code: Readonly<Record<string, Code>>, tries: readonly 
   const makes = ["note.create", "task.create", "stay.create"].map((name) => allow(name));
   const grants = [
     ...makes,
-    ...["note.read", "note.update", "task.read", "stay.read", ...Object.keys(code)].map((name) => allow(name)),
+    ...["note.read", "task.read", "stay.read", ...Object.keys(code)].map((name) => allow(name)),
   ];
   const outcome = makeAccess({
     ...{ model, catalog, plugins: [], shown: () => ({ and: [] }), holdsSecret: () => false },
