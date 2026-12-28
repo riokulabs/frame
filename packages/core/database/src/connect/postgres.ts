@@ -100,6 +100,7 @@ export async function openPostgres(options: DatabaseOptions, socket: Socket): Pr
         throw new Error("A transaction was left open.");
       }
     },
+    isInTransaction: () => client.getTransactionStatus() !== "I",
     // The types of the driver leave it out.
     openedAs: (client as unknown as { readonly processID: number | null }).processID ?? undefined,
     end: () => client.end(),

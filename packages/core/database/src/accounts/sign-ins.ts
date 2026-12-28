@@ -1,5 +1,7 @@
 // Who is signed in (RFC 45 rules 20 and 27 to 29). The table has only the hash of the secret in the cookie.
 import { hashOf } from "@unpublished/schema";
+import type { Answer } from "../connect/connect.ts";
+import type { Look } from "../transaction/transaction.ts";
 import { checkSecret, onBoth, placesFor, type Send } from "./send.ts";
 
 // In hours, because a day has 23 or 25 in some time zones.
@@ -10,15 +12,15 @@ const add = {
     "INSERT INTO sys_sign_in (hash, user_id, made_at, ends_at) " +
     "VALUES (?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3) + INTERVAL 720 HOUR)",
 };
-// Whoever signed in lately proves with it who they are. Only the clock of the database counts, for both times.
-const findIn = (hashes: string) => ({
-  postgres: onBoth(
-    `SELECT hash, user_id, made_at >= now() - interval '10 minutes' AS proven FROM sys_sign_in WHERE hash IN (${hashes}) AND ends_at > now()`,
-  ).postgres,
-  mariadb:
-    "SELECT hash, user_id, made_at >= UTC_TIMESTAMP(3) - INTERVAL 10 MINUTE AS proven " +
-    `FROM sys_sign_in WHERE hash IN (${hashes}) AND ends_at > UTC_TIMESTAMP(3)`,
-});
+// Whoever signed in lately proves with it who they are. Only the clock of the database counts, for both times. On PostgreSQL, all says
+// its schema, as in the look at a token.
+const inPostgres = (own: string) => `SELECT hash, user_id,
+  made_at OPERATOR(pg_catalog.>=) (pg_catalog.now() OPERATOR(pg_catalog.-) '10 minutes'::pg_catalog.interval) AS proven
+FROM ${own}.sys_sign_in
+WHERE hash OPERATOR(pg_catalog.=) ANY ($1::pg_catalog.text[]) AND ends_at OPERATOR(pg_catalog.>) pg_catalog.now()`;
+const inMariadb = (own: string, hashes: string) =>
+  "SELECT hash, user_id, made_at >= UTC_TIMESTAMP(3) - INTERVAL 10 MINUTE AS proven " +
+  `FROM ${own}.sys_sign_in WHERE hash IN (${hashes}) AND ends_at > UTC_TIMESTAMP(3)`;
 
 export interface FoundSignIn {
   readonly user: string;
@@ -38,14 +40,18 @@ export async function addSignIn(send: Send, user: string, secret: string): Promi
  * (rule 29).
  */
 export async function findSignIns(
-  send: Send,
+  look: (one: Look) => Promise<Answer["rows"]>,
   secrets: readonly string[],
 ): Promise<readonly (FoundSignIn | undefined)[]> {
   if (secrets.length === 0) {
     return [];
   }
   const hashes = secrets.map(hashOf);
-  const rows = await send(findIn(placesFor(hashes)), hashes);
+  const rows = await look({
+    kind: "sign-in",
+    statement: { postgres: inPostgres, mariadb: (own) => inMariadb(own, placesFor(hashes)) },
+    values: { postgres: [hashes], mariadb: hashes },
+  });
   const found = new Map(
     rows.map((row) => [String(row.hash), { user: String(row.user_id), proven: Number(row.proven) === 1 }]),
   );
