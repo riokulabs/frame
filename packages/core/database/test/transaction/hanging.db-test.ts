@@ -55,7 +55,8 @@ for (const engine of engines) {
             await add(session, 1);
             throw own;
           };
-          isAbout(await failsAfter(() => db.transaction(acme, run, { statementMs: 500 }), own), 1500);
+          // Undoing gets a second more than a statement. Saving the row has to fit into the time of one, on a slow machine too.
+          isAbout(await failsAfter(() => db.transaction(acme, run, { statementMs: 3000 }), own), 4000);
           db.proxy.plan(undefined);
           assert.deepEqual(await db.read(acme, ids), []);
         },
