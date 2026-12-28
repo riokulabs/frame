@@ -28,7 +28,11 @@ export async function databaseWithJournal(t: TestContext, app: string) {
   const keyOf = (table: string, ...columns: string[]) => [{ kind: "pk", name: `${table}_pk`, columns }] as const;
   const columns = [
     like("workspace_id", "workspace_id"),
-    ...["migration", "part", "step", "name"].map((name) => like(name, "name")),
+    // Shorter than a name of the app, or the three would be too long for a key of MariaDB.
+    ...["migration", "part", "step", "name"].map((name) => {
+      const column = like(name, "name");
+      return { ...column, type: column.type.replace(/\(\d+\)/, "(190)") };
+    }),
     ...["started_at", "finished_at"].map((name) => like(name, "created_at")),
   ];
   const { name, remove } = await makeTestDatabase({ ...setup, name: first }, [
@@ -45,7 +49,7 @@ export async function databaseWithJournal(t: TestContext, app: string) {
     },
     {
       ...{ name: "sys_migration_lease", collection: { owner: "core", id: "sys_migration_lease" } },
-      columns: [like("id", "id"), like("holder", "version"), like("expires_at", "created_at")],
+      columns: [like("id", "version"), like("holder", "version"), like("expires_at", "created_at")],
       keys: keyOf("sys_migration_lease", "id"),
     },
     {
