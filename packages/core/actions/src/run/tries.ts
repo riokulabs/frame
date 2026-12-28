@@ -115,11 +115,12 @@ export function tries(call: Ready, signal: AbortSignal): Tries {
       ...{ asker, asking: () => asking, secret: request.secret, request: number, from, most: mostJobs },
     });
     const { later, jobs } = enqueued;
+    const own = inputFor(action, values, ofRoute !== undefined);
     const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
     const checked = change
       ? await change(world, request, { action, values, seen, save, signal, tokenKey })
       : await perform(
-          { world, request, action, seen, values: inputFor(action, values, ofRoute !== undefined), ...(ofRoute && { ofRoute }) },
+          { world, request, action, seen, values: own, ...(ofRoute && { ofRoute }) },
           part,
           {
             ...{ bearers, now, newId, later, emit, signal, level: 1 },

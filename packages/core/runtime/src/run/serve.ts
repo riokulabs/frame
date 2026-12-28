@@ -59,7 +59,9 @@ export const byToken =
       return { kind: "nobody", code: "system.busy" };
     }
     const together = togetherNow();
-    const asked = together ? together.ask("token", bearer, open.tokens.whoAskEach) : open.tokens.whoAsks(bearer, { secret, by });
+    const asked = together
+      ? together.ask("token", bearer, open.tokens.whoAskEach)
+      : open.tokens.whoAsks(bearer, { secret, by });
     const answer = await asked.catch((error: unknown) => {
       heardOfCaller(undefined);
       throw error;
