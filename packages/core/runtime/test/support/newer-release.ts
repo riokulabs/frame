@@ -24,6 +24,8 @@ export async function databaseWithJournal(t: TestContext, app: string) {
     assert.ok(found);
     return { name, form: found.form, type: found.type, required: false };
   };
+  /** Under the names that a run gives them: an app does not start without them. */
+  const keyOf = (table: string, ...columns: string[]) => [{ kind: "pk", name: `${table}_pk`, columns }] as const;
   const columns = [
     like("workspace_id", "workspace_id"),
     ...["migration", "part", "step", "name"].map((name) => like(name, "name")),
@@ -35,9 +37,19 @@ export async function databaseWithJournal(t: TestContext, app: string) {
         ? { ...table, columns: [...table.columns, like("workspace_id", "workspace_id")] }
         : table,
     ),
-    { name: "sys_migration", collection: { owner: "core", id: "sys_migration" }, columns, keys: [] },
     {
-      ...{ name: "sys_form", collection: { owner: "core", id: "sys_form" }, keys: [] },
+      name: "sys_migration",
+      collection: { owner: "core", id: "sys_migration" },
+      columns,
+      keys: keyOf("sys_migration", "migration", "part", "step"),
+    },
+    {
+      ...{ name: "sys_migration_lease", collection: { owner: "core", id: "sys_migration_lease" } },
+      columns: [like("id", "id"), like("holder", "version"), like("expires_at", "created_at")],
+      keys: keyOf("sys_migration_lease", "id"),
+    },
+    {
+      ...{ name: "sys_form", collection: { owner: "core", id: "sys_form" }, keys: keyOf("sys_form", "one") },
       columns: [
         like("workspace_id", "workspace_id"),
         ...["one", "begun", "expanded", "oldest", "filled"].map((name) => like(name, "version")),
@@ -51,7 +63,7 @@ export async function databaseWithJournal(t: TestContext, app: string) {
         ...["form", "connections"].map((name) => like(name, "version")),
         ...["seen_at", "started_at", "settled_at"].map((name) => like(name, "created_at")),
       ],
-      keys: [{ kind: "pk", name: "pk_sys_process", columns: ["id"] }],
+      keys: keyOf("sys_process", "id"),
     },
   ]);
   atEnd(t, remove);
