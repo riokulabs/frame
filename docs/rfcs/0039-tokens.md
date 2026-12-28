@@ -69,7 +69,7 @@ HTTP/1.1 200 OK
    | 4    | Is the member active?                                                | `auth.principal_inactive` |
    | 5    | Do the token and this secret still count (rules 12, 16 and 20)?      | `auth.token_ended`        |
 
-7. Steps 3 to 5 are one statement, with the time of the database. It uses the pool and the limits of every other read. Both hashes and both seals are compared with `timingSafeEqual`.
+7. Steps 3 to 5 are one statement, with the time of the database. It goes alone, without a transaction of its own ([RFC 16](./0016-connections-and-transactions.md) rules 93 to 98). It uses the pool and the limits of every other read. Both hashes and both seals are compared with `timingSafeEqual`.
 8. Nothing of it is kept for the next request, also not that a text was wrong. The exception is what [RFC 64](./0064-fair-turns.md) rule 3 says, which decides about the queue for the database alone. A token that could not be looked up is never treated as if there were none.
 9. A workspace in a secret that the directory does not have gives `auth.required`.
 10. The asker is `{ kind: "token", token, member, scope }`, with the ID of the token and not of the secret. So the repeat key (RFC 23 rule 36) goes on after a replacement, and the history names both the member and the token.
