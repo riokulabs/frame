@@ -137,6 +137,13 @@ async function runWith(
   if (finished.length === 0) {
     return { ok: true, done: [] };
   }
+  const withCode = finished.find(({ migration }) => migration.code !== undefined);
+  if (withCode !== undefined) {
+    const message = "This version of the framework cannot run the code of a migration yet.";
+    const fix = "Take the code out and plan again, and fill the field with an action of the app.";
+    const where = [{ file: `migrations/${withCode.name}.ts` }];
+    return { ok: false, problems: [{ code: "migration.unsupported_change", message, where, fix }] };
+  }
   signal?.throwIfAborted();
   // A step and the lease try again by rules of their own (rules 16 and 18).
   const pool = await openPool({ ...database, max: 2, triesAgain: false });

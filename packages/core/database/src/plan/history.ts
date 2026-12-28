@@ -2,7 +2,15 @@
 import { access, lstat, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readJson, safeText, safeValue } from "@unpublished/contracts";
-import { type History, hashOfMigration, type Migration, type MigrationProblem, type Outcome } from "./migration.ts";
+import { readCodeTexts, wrongCode } from "./code-files.ts";
+import {
+  type FinishedMigration,
+  type History,
+  hashOfMigration,
+  type Migration,
+  type MigrationProblem,
+  type Outcome,
+} from "./migration.ts";
 import { findForged, findWithoutYes, withCheckedModel } from "./verify.ts";
 
 const folderName = "migrations";
@@ -22,8 +30,14 @@ const unreadable = (file: string, error: unknown) =>
   invalid(file, `This cannot be read (${(error as NodeJS.ErrnoException).code}).`, "Repair it, or allow reading it.");
 const pathOf = (file: string) => `${folderName}/${safeText(file)}`;
 
-/** Everything in a history that this gives is checked, also what somebody else wrote (rules 31 and 32). */
-export async function readHistory(folder: string): Promise<Outcome<{ readonly history: History }>> {
+/**
+ * Everything in a history that this gives is checked, also what somebody else wrote. `mayCorrect` lets through code that was changed since,
+ * for the command that writes down the new one.
+ */
+export async function readHistory(
+  folder: string,
+  { mayCorrect = false }: { readonly mayCorrect?: boolean } = {},
+): Promise<Outcome<{ readonly history: History }>> {
   const names = await namesIn(folder);
   if (!Array.isArray(names)) {
     return { ok: false, problems: [names] };
@@ -38,10 +52,23 @@ export async function readHistory(folder: string): Promise<Outcome<{ readonly hi
   const finished = all
     .filter(({ name }) => name !== nextName)
     .map(({ name, migration }) => ({ name: name.replace(/\.json$/, ""), migration }));
-  return checkChain(finished, next);
+  const { texts, problems: unread } = await readCodeTexts(folder);
+  const wrong = [...unread, ...wrongCode(finished, texts, { mayCorrect })];
+  const checked = checkChain(withTexts(finished, texts), next);
+  if (!checked.ok || wrong.length > 0) {
+    return { ok: false, problems: checked.ok ? wrong : checked.problems };
+  }
+  const nextCode = texts.get("next");
+  return nextCode === undefined ? checked : { ok: true, history: { ...checked.history, nextCode } };
 }
 
 type Checked = Outcome<{ readonly history: History }>;
+
+const withTexts = (finished: Finished, texts: ReadonlyMap<string, string>): Finished =>
+  finished.map((one) => {
+    const code = texts.get(one.name);
+    return code === undefined ? one : { ...one, code };
+  });
 
 function checkChain(finished: Finished, next?: Migration): Checked {
   const wrongStarts = findWrongStarts(finished);
@@ -57,6 +84,7 @@ function checkChain(finished: Finished, next?: Migration): Checked {
 export function checkGiven({ finished }: History): Checked {
   const checked: Finished[number][] = [];
   const problems: MigrationProblem[] = [];
+  const texts = new Map(finished.flatMap(({ name, code }) => (code === undefined ? [] : [[name, code] as const])));
   for (const { name, migration } of finished) {
     const read = checkContent(pathOf(`${name}.json`), { ...migration }, true);
     if (read.ok) {
@@ -65,7 +93,8 @@ export function checkGiven({ finished }: History): Checked {
       problems.push(...read.problems);
     }
   }
-  return problems.length > 0 ? { ok: false, problems } : checkChain(checked);
+  problems.push(...wrongCode(checked, texts));
+  return problems.length > 0 ? { ok: false, problems } : checkChain(withTexts(checked, texts));
 }
 
 /** Of the first file that is wrong: those after it build on it. */
@@ -192,6 +221,24 @@ const finishedParts: typeof parts = [...parts, ["hash", "a text", isText]];
 /** Absent where no disabled plugin left a field (RFC 49 rule 21). */
 const mayBeAbsent: typeof parts = [["hiddenFields", "a list", Array.isArray]];
 
+const isRef = (value: unknown) =>
+  isObject(value) && isText(value.owner) && isText(value.id) && Object.keys(value).length === 2;
+const isCodeField = (value: unknown) =>
+  isObject(value) &&
+  isRef(value.collection) &&
+  isRef(value.field) &&
+  Array.isArray(value.from) &&
+  value.from.every(isRef);
+/** Only in a finished file, and only with code. Whether it fits the migration is looked at later. */
+const ofCode: typeof parts = [
+  [
+    "code",
+    "the hash and the fields of the code",
+    (value) =>
+      isObject(value) && isText(value.hash) && Array.isArray(value.fields) && value.fields.every(isCodeField),
+  ],
+];
+
 function mistakeIn(content: Record<string, unknown>, isFinished: boolean): string | undefined {
   if (!Object.hasOwn(content, "format")) {
     return '"format" is missing.';
@@ -204,7 +251,8 @@ function mistakeIn(content: Record<string, unknown>, isFinished: boolean): strin
   if (missing !== undefined) {
     return `"${missing[0]}" is missing.`;
   }
-  const there = [...expected, ...mayBeAbsent.filter(([name]) => Object.hasOwn(content, name))];
+  const optional = isFinished ? [...mayBeAbsent, ...ofCode] : mayBeAbsent;
+  const there = [...expected, ...optional.filter(([name]) => Object.hasOwn(content, name))];
   const unknown = Object.keys(content).find((name) => name !== "format" && !there.some(([known]) => known === name));
   if (unknown !== undefined) {
     return `No ${safeValue(unknown)} belongs here.`;
@@ -213,7 +261,7 @@ function mistakeIn(content: Record<string, unknown>, isFinished: boolean): strin
   return wrong && `"${wrong[0]}" has to be ${wrong[1]}.`;
 }
 
-type Finished = History["finished"];
+type Finished = readonly FinishedMigration[];
 
 /** Rule 8. */
 function findWrongStarts(finished: Finished): MigrationProblem[] {

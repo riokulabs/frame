@@ -1,31 +1,66 @@
 // Finishes the plan of an app, and finds an app without a finished migration (RFC 18 rules 1, 23 to 27 and 30).
 import { safeValue } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
+import type { ChangeRef } from "./compare.ts";
+import { isHalfFinished } from "./code-files.ts";
 import { differenceSince } from "./difference.ts";
 import { readHistory } from "./history.ts";
 import { findOpen } from "./losses.ts";
-import { hashOfMigration, type MigrationProblem, type Outcome } from "./migration.ts";
-import { removeUnfinished, unfinishedName, writeMigration } from "./write.ts";
+import {
+  type FinishedMigration,
+  type History,
+  hashOfMigration,
+  type MigrationProblem,
+  type Outcome,
+  type RecordedCode,
+} from "./migration.ts";
+import { type CodeAnswers, type DescribeCode, hashOfCode, recordCode } from "./record-code.ts";
+import { codeFor, removeUnfinished, renameCode, unfinishedName, writeMigration } from "./write.ts";
 
 const slugForm = /^[a-z0-9-]{1,40}$/;
 const pathOf = (name: string) => `migrations/${name}.json`;
 const nextPath = pathOf(unfinishedName);
+const nextCodePath = `migrations/${unfinishedName}.ts`;
 
-/** Gives the path of the finished file, from the folder of the app. Throws for a wrong slug, or if it cannot write. */
+export interface FinishOptions {
+  /** Not needed if only the code of finished migrations is corrected. */
+  readonly slug?: string;
+  /** A yes for what code takes from a personal field. The plan has all others. */
+  readonly confirm?: readonly ChangeRef[];
+}
+/** Paths from the folder of the app. */
+export interface MigrationFinished {
+  /** Absent if there was no plan, and only code was corrected. */
+  readonly file?: string;
+  /** The finished files that say something else of their code now. */
+  readonly corrected?: readonly string[];
+}
+
+/** `describe` loads the code of a migration, if one has any. Throws for a wrong slug, or if it cannot write. */
 export async function finishMigration(
   folder: string,
-  { slug }: { readonly slug: string },
-): Promise<Outcome<{ readonly file: string }>> {
-  if (!slugForm.test(slug)) {
+  { slug, confirm = [] }: FinishOptions,
+  describe: DescribeCode = cannotLoad,
+): Promise<Outcome<MigrationFinished>> {
+  if (slug !== undefined && !slugForm.test(slug)) {
     throw new RangeError(
       `A slug has 1 to 40 small letters, digits and hyphens. This one does not: ${safeValue(slug)}.`,
     );
   }
-  const read = await readHistory(folder);
+  const read = await readHistory(folder, { mayCorrect: true });
   if (!read.ok) {
     return read;
   }
-  const { finished, next } = read.history;
+  const { finished, next, nextCode } = read.history;
+  const correction = await correctCode(folder, finished, confirm, describe);
+  if (!correction.ok) {
+    return correction;
+  }
+  const { corrected } = correction;
+  const alsoCorrected = corrected.length === 0 ? {} : { corrected };
+  if (next === undefined && corrected.length > 0) {
+    return { ok: true, corrected };
+  }
   if (next === undefined) {
     const message = "There is no unfinished migration.";
     return failed({ code: "migration.missing", message, where: [{ file: nextPath }], fix: "Plan one first." });
@@ -33,8 +68,12 @@ export async function finishMigration(
   const last = finished.at(-1);
   const hash = hashOfMigration(next);
   if (last !== undefined && last.migration.hash === hash) {
-    await removeUnfinished(folder); // It ended here the last time.
-    return { ok: true, file: pathOf(last.name) };
+    // It ended here the last time.
+    if (nextCode !== undefined && isHalfFinished(last, nextCode)) {
+      await renameCode(folder, last.name, nextCode);
+    }
+    await removeUnfinished(folder);
+    return { ok: true, file: pathOf(last.name), ...alsoCorrected };
   }
   if (next.after !== (last?.migration.hash ?? null)) {
     const message =
@@ -48,10 +87,68 @@ export async function finishMigration(
   if (open.length > 0) {
     return failed(...open);
   }
+  if (slug === undefined) {
+    throw new RangeError("A migration needs a name to be finished.");
+  }
   const name = freeName(slug, new Set(finished.map((one) => one.name)));
-  await writeMigration(folder, name, { ...next, hash });
+  if (nextCode === undefined) {
+    await writeMigration(folder, name, { ...next, hash });
+  } else {
+    const text = codeFor(name, nextCode);
+    const code = await codeOf(describe, { file: nextCodePath, text }, { migration: next, name }, last, { confirm });
+    if (!code.ok) {
+      return code;
+    }
+    // This file first: a run that stops here finds the code under its old name, and goes on.
+    await writeMigration(folder, name, { ...next, hash, code: code.code });
+    await renameCode(folder, name, nextCode);
+  }
   await removeUnfinished(folder);
-  return { ok: true, file: pathOf(name) };
+  return { ok: true, file: pathOf(name), ...alsoCorrected };
+}
+
+const cannotLoad: DescribeCode = () => {
+  throw new TypeError("A migration of this app has code, and nobody said how it is loaded.");
+};
+
+async function codeOf(
+  describe: DescribeCode,
+  given: { readonly file: string; readonly text: string },
+  { migration }: FinishedMigration,
+  before: FinishedMigration | undefined,
+  answers: CodeAnswers,
+): Promise<Outcome<{ readonly code: RecordedCode }>> {
+  const described = await describe(given);
+  return described.ok
+    ? recordCode(migration, before?.migration, { ...given, changes: described.changes }, answers)
+    : described;
+}
+
+/** What the files say of code that was changed since. Nothing is written if one of them is wrong. */
+async function correctCode(
+  folder: string,
+  finished: History["finished"],
+  confirm: readonly ChangeRef[],
+  describe: DescribeCode,
+): Promise<Outcome<{ readonly corrected: readonly string[] }>> {
+  const corrected: FinishedMigration[] = [];
+  for (const [at, one] of finished.entries()) {
+    const { name, migration, code: text } = one;
+    const { code: known } = migration;
+    if (known === undefined || text === undefined || hashOfCode(text) === known.hash) {
+      continue;
+    }
+    const given = { file: `migrations/${name}.ts`, text };
+    const code = await codeOf(describe, given, one, finished[at - 1], { confirm, known });
+    if (!code.ok) {
+      return code;
+    }
+    corrected.push({ name, migration: { ...migration, code: code.code } });
+  }
+  for (const { name, migration } of corrected) {
+    await writeMigration(folder, name, migration);
+  }
+  return { ok: true, corrected: corrected.map(({ name }) => pathOf(name)) };
 }
 
 const failed = (...problems: MigrationProblem[]) => ({ ok: false, problems }) as const;
@@ -76,11 +173,16 @@ export async function checkHistory(
   if (!read.ok) {
     return read.problems;
   }
-  const { finished, next } = read.history;
+  const { finished, next, nextCode } = read.history;
   if (next !== undefined) {
     const fix = "Finish it, or remove it if nothing changed.";
     const message = "The migration next.json is not finished.";
     return [{ code: "migration.unfinished", message, where: [{ file: nextPath }], fix }];
+  }
+  if (nextCode !== undefined) {
+    const fix = "Plan its migration and finish it, or remove the code.";
+    const message = "The code in next.ts belongs to no finished migration, so it never ran.";
+    return [{ code: "migration.unfinished", message, where: [{ file: nextCodePath }], fix }];
   }
   const difference = differenceSince(finished.at(-1)?.migration, model, packages);
   if (difference.ok && difference.changes.length === 0 && difference.adopted.length === 0) {
