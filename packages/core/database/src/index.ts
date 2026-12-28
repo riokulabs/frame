@@ -84,7 +84,7 @@ export {
   type Form,
   type FormChange,
   type FormStep,
-  fits,
+  fitsWhole,
   type GivenOutTask,
   hasNoRights,
   type KeptDays,

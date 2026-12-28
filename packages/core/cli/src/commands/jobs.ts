@@ -7,7 +7,7 @@ import {
   type DirectoryRow,
   type FailedJobs,
   failedJobsOf,
-  fits,
+  fitsWhole,
   type History,
   listFits,
   openDatabase,
@@ -72,7 +72,7 @@ async function inDatabase<Result extends Listed | Scheduled | Started>(
   { records, list, history }: Address,
   work: (open: Open) => Promise<CliAnswer<Result>>,
 ): Promise<CliAnswer<Result>> {
-  const unfit = (await listFits(database, list)) ?? (await fits(database, history));
+  const unfit = (await listFits(database, list)) ?? (await fitsWhole(database, history));
   if (unfit !== undefined) {
     return failed([unfit]);
   }

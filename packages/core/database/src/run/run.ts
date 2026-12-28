@@ -47,6 +47,7 @@ export { announce, fits, type ProcessAbout, withdraw } from "./fits.ts";
 export { changesOfForms, type Form, type FormChange, type FormStep } from "./forms.ts";
 export { readAsApp } from "./journal.ts";
 export { type LookedAt, lookAtDatabases } from "./look.ts";
+export { fitsWhole } from "./missing-parts.ts";
 export {
   type MonthsWaiting,
   type NightlyWork,

@@ -7,7 +7,7 @@ import {
   type Database,
   type DatabaseOptions,
   type DirectoryRow,
-  fits,
+  fitsWhole,
   listFits,
   newIdAt,
   openDatabase,
@@ -153,7 +153,7 @@ async function addTo(
   }
   const database = await openDatabase(options);
   try {
-    const unfit = (await listFits(database, list)) ?? (await fits(database, past.history));
+    const unfit = (await listFits(database, list)) ?? (await fitsWhole(database, past.history));
     if (unfit !== undefined) {
       return failed<Added>([unfit]);
     }
