@@ -208,7 +208,7 @@ export async function inTransaction<T>(
         // From before the transaction begins, so `contract` waits for each one that may have read an older form.
         const open = formsOf(pool)?.enter();
         try {
-          const ended = await inside.run(own, async () => alone?.(connection, hasNames && !withoutNames));
+          const ended = alone && (await inside.run(own, alone, connection, hasNames && !withoutNames));
           if (ended !== undefined) {
             return ended;
           }
