@@ -294,7 +294,7 @@ for (const [world, [workspace, last]] of Object.entries({
 }
 
 once(
-  "postgres: S-055.1 each table with a workspace has the hint, also a month, and one of an older release gets it",
+  "postgres: S-055.1 each table of ours has the hint, also a month and one of an older release, and a foreign one stays as it was",
   async (t) => {
     const database = await emptyDatabase(t, "postgres");
     const history = await historyOf(t, [[team], {}]);
@@ -314,9 +314,10 @@ once(
       ...["team", "sys_commit_rest"].map(
         (table) => `ALTER TABLE ${table} ALTER COLUMN workspace_id RESET (n_distinct)`,
       ),
+      "CREATE TABLE report (workspace_id uuid, day date, PRIMARY KEY (workspace_id, day))",
     );
-    assert.deepEqual(await without(), ["sys_commit_rest", "team"]);
+    assert.deepEqual(await without(), ["report", "sys_commit_rest", "team"]);
     assert.ok((await expand({ database, history })).ok);
-    assert.deepEqual(await without(), []);
+    assert.deepEqual(await without(), ["report"]);
   },
 );
