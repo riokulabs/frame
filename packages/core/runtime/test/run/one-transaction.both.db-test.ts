@@ -63,7 +63,7 @@ const counting = `import { createHook } from "node:async_hooks";
     const name = place(lines[at]) + how;
     made.set(name, (made.get(name) ?? 0) + 1);
   } }).enable();
-  process.on("count", () => { const all = [...made]; made = new Map(); console.log("counted " + JSON.stringify(all)); });
+  process.on("count", () => { const all = [...made]; made = new Map(); const often = all.filter(([, count]) => count >= 50); const rest = all.reduce((sum, [, count]) => sum + (count < 50 ? count : 0), 0); console.log("counted " + JSON.stringify([...often, ["all others", rest]]) + " end"); });
   ${known}`;
 const openRoute = {
   "routes/open.ts": `import { route } from "@unpublished/sdk";
@@ -78,8 +78,8 @@ test("for a trial: the places that make the promises of a request", async (t) =>
   const madeSoFar = async (): Promise<Places> => {
     counts += 1;
     app.tell("count");
-    const all = () => [...app.output.stdout.matchAll(/^counted (.*)$/gm)];
-    await app.said(new RegExp(`(?:^counted .*$[^]*){${counts}}`, "m"));
+    const all = () => [...app.output.stdout.matchAll(/^counted (.*) end$/gm)];
+    await app.said(new RegExp(`(?:^counted .* end$[^]*){${counts}}`, "m"));
     return JSON.parse(all()[counts - 1]?.[1] ?? "");
   };
   const headers = { Host: "desk.example.com" };
