@@ -1,12 +1,7 @@
-# What takes too long for a pull request.
+# Each night, a database of every released version is brought to the version of today, and an app looks for all that was in it. It takes
+# too long for a pull request. If it is red, a new version would lose something of somebody who installs it.
 #
-# old-databases: a database of every released version is brought to the version of today, and an app looks for all that was in it. If it
-# is red, a new version would lose something of somebody who installs it. Before a release, somebody starts it by hand.
-#
-# speed: main beside an earlier commit of its own, on the same computer in the same run. It has no limit yet: first a few nights have
-# to show how far the numbers lie apart when nothing has changed.
-#
-# Both may only read.
+# Before a release, somebody starts it by hand. It may only read.
 # scripts/check/workflows/workflows.test.ts fails when the events or the rights change.
 name: Each night
 
@@ -49,29 +44,3 @@ jobs:
         run: node tests/old-databases/run.ts upgrade --prove
       - name: Upgrade a database of each version
         run: node tests/old-databases/run.ts upgrade
-  speed:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # The earlier commit has to be found, and that it is one of main.
-          fetch-depth: 0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - name: Show the Node.js version and the commit
-        run: node --version && git rev-parse HEAD
-      # Before the install, so that nothing is downloaded from a lock file that is refused.
-      - name: Check the age of the packages
-        run: node scripts/check/package-age/package-age.ts
-      - name: Install
-        run: npx --yes pnpm@12.29.0 install --frozen-lockfile
-      - name: Build
-        run: node --run build
-      - name: Measure main beside an earlier commit
-        run: node tests/trials/run.ts earlier --rounds=3
