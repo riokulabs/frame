@@ -26,7 +26,7 @@ test("S-055.1 the values of each write stay with it, or a change would save what
   const onPostgres = together("postgres", (build) => [change(build, "Tent"), note(build, two)]);
   assert.deepEqual(onPostgres, {
     sql:
-      'WITH w0 AS (update "ticket" set "title" = $1 where "workspace_id" = $2 and "id" = $3 RETURNING 1), ' +
+      'WITH w0 AS (update "ticket" set "title" = $1 where "workspace_id" = (select cast($2 as uuid)) and "id" = $3 RETURNING 1), ' +
       'w1 AS (insert into "note" ("workspace_id", "id") values ($4, $5) RETURNING 1) ' +
       "SELECT (SELECT count(*) FROM w0) AS n0, (SELECT count(*) FROM w1) AS n1",
     parameters,

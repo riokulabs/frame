@@ -130,7 +130,7 @@ test("RFC 20 rule 34: what the database is opened with, for both engines", async
     const environment = { ...onServer, ...secrets, APP__CORE__DATABASE_ENGINE: engine };
     const where = { engine, host: "db.internal", name: "helpdesk", user: "helpdesk_app" };
     const { database: short } = await prepared(plain, environment);
-    const { keyOf, collectionOf, ...options } = short ?? assert.fail("no database");
+    const { keyOf, collectionOf, keysOf, ...options } = short ?? assert.fail("no database");
     assert.deepEqual(options, { ...where, max: 10, statements: "kept" });
     const unencrypted = await prepared(plain, { ...environment, APP__CORE__DATABASE_TLS: "false" });
     assert.equal(unencrypted.database?.tls, false);

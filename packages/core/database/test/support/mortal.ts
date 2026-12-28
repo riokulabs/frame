@@ -8,8 +8,8 @@ import { answersBefore } from "./proxy.ts";
 /** What changes a table, fills one of the framework or ends a step in the journal. The table that each run only tries out does not count. */
 const changes =
   /(?:CREATE|ALTER|DROP) (?:UNIQUE )?(?:TABLE|INDEX)[^\0]*|UPDATE sys_migration SET|UPDATE .sys_member. SET[^\0]*/;
-/** Its text holds statements for tables. Each run looks for it after its migrations, as it does for the rights. */
-const isProcedure = /CREATE OR REPLACE PROCEDURE/;
+/** No step of a migration: each run looks for these after its migrations, as it does for the rights. */
+const isLookedForAnew = /CREATE OR REPLACE PROCEDURE|SET \(n_distinct/;
 const isTried = /sys_try_|sys_migration["`]|sys_migration_lease["`]|sys_process["`]/;
 
 interface Mortal {
@@ -51,7 +51,7 @@ export async function mortal(
     client.on("data", (data: Buffer) => {
       const said = data.toString("latin1");
       asked += /pg_stat_activity|information_schema\.processlist/.test(said) ? 1 : 0;
-      const [text] = isProcedure.test(said) ? [] : (changes.exec(said) ?? []);
+      const [text] = isLookedForAnew.test(said) ? [] : (changes.exec(said) ?? []);
       if (text !== undefined && !isTried.test(text)) {
         const isEnd = death !== undefined && text.includes(death.at);
         if (isEnd && death.when === "before") {
