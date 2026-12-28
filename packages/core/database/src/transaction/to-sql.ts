@@ -20,6 +20,12 @@ export const maximumValues = 60_000;
 export class TooManyValues extends TypeError {}
 
 export function toSql(statement: RootOperationNode, engine: Engine) {
+  const { sql, parameters } = sqlFrom(statement, engine);
+  return { sql, parameters: parameters.map(asParameter) };
+}
+
+/** Its parameters are what stands in the statement, and not yet what a driver takes. */
+export function sqlFrom(statement: RootOperationNode, engine: Engine) {
   // What `stored` gave becomes a part of the statement only here, after the check.
   const { sql, parameters } = compiled(new ValuesFor(engine), statement, engine);
   if (parameters.length > maximumValues) {
@@ -27,7 +33,7 @@ export function toSql(statement: RootOperationNode, engine: Engine) {
       `A statement has at most ${maximumValues} values, and this one has ${parameters.length}. It was not sent to the database.`,
     );
   }
-  return { sql, parameters: parameters.map(asParameter) };
+  return { sql, parameters };
 }
 
 /** Every text that a session sends is written here. */

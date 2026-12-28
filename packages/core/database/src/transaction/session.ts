@@ -19,6 +19,7 @@ import { aboutQuery, aboutStatement, isTraced, type NewPart } from "../trace/tra
 import { type Claimed, claimWith } from "./claim.ts";
 import { asKept, type Check, isKept } from "./kept.ts";
 import { lockStatement } from "./lock.ts";
+import { type Preparing, type Question, type Ready, readyFor } from "./prepared.ts";
 import { refuse } from "./refuse.ts";
 import type { Work } from "./repeat.ts";
 import { type Row, rowsOf, type Shape, type Whole, wholeOf } from "./rows.ts";
@@ -26,6 +27,11 @@ import { type Ask, sharing } from "./sharing.ts";
 import { treeOf } from "./tied.ts";
 import { countsOf, writesTogether } from "./together.ts";
 import { type TokenKeyRow, tokenKeyStatements, tokenKeysFrom } from "./token-keys.ts";
+
+export interface PreparedRows<Given, About> extends Pick<Ready<Given, About>, "about" | "count"> {
+  /** What this statement gives for these values. */
+  rows<const S extends Shape>(index: number, given: Given, shape: S): Promise<readonly Row<S>[]>;
+}
 
 export interface Session {
   readonly workspaceId: string;
@@ -42,6 +48,8 @@ export interface Session {
   /** For a selection: the values of this column in their order, as one list. Read it with the form `json`. */
   listOf(column: string): AliasableExpression<string | null>;
   rows<const S extends Shape>(query: Compilable<unknown>, shape: S): Promise<readonly Row<S>[]>;
+  /** For a question that comes again and again with other values: its statements are built once for each form. */
+  prepared<Given, About>(question: Question<Given, About>): PreparedRows<Given, About>;
   /** Gives the number of rows that the condition found. */
   run(query: Compilable<unknown>): Promise<number>;
   /**
@@ -87,7 +95,7 @@ const clocks: Readonly<Record<Engine, string>> = {
 };
 
 /** What all sessions of one database share. */
-export interface Server {
+export interface Server extends Pick<Preparing, "questions" | "keeping"> {
   readonly engine: Engine;
   readonly check: Check;
   readonly isInCluster: () => boolean;
@@ -134,6 +142,16 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
         (answer) => rowsOf(answer, shape),
         aboutOf(() => treeOf(statement)),
       ),
+    prepared(question) {
+      const ready = readyFor({ ...server, workspaceId }, question);
+      return {
+        ...{ about: ready.about, count: ready.count },
+        rows(index, given, shape) {
+          const { statement, part } = ready.statementFor(index, given);
+          return send(statement, (answer) => rowsOf(answer, shape), isTraced() ? part : undefined);
+        },
+      };
+    },
     run: (statement) =>
       send(
         checked(statement),

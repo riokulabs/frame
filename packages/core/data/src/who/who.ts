@@ -2,6 +2,8 @@
 
 export { type Guess, type Guesses, guessesOn, isSamePrincipal } from "./guess.ts";
 export {
+  type AskerSlots,
+  heldAsker,
   type MemberWithRoles,
   memberOf,
   membersOf,

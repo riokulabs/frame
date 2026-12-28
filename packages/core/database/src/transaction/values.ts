@@ -25,7 +25,15 @@ const maximumDepth = 31;
 
 /** A value in the form that a server reads without a loss (rule 40). It throws a `TypeError` for any other. */
 export function stored<F extends keyof Forms>(form: F, value: Forms[F] | null): Expression<unknown> {
-  const node = ValueNode.create(new Stored(value === null ? same(null) : sentAs(form, value)));
+  return expressionOf(new Stored(value === null ? same(null) : sentAs(form, value)));
+}
+
+/** The same for a part that is made for one engine. */
+export const asStored = (sent: OperationNode): Expression<unknown> =>
+  expressionOf(new Stored({ postgres: sent, mariadb: sent }));
+
+function expressionOf(value: Stored): Expression<unknown> {
+  const node = ValueNode.create(value);
   return { expressionType: undefined, toOperationNode: () => node };
 }
 

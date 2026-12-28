@@ -7,7 +7,7 @@ import { type Database, openDatabase, type Session, stored, tryAgain } from "@un
 import { roleStore } from "../../src/roles/roles.ts";
 import { makeRecordStore } from "../../src/run/run.ts";
 import type { At, Attempt } from "../../src/save/save.ts";
-import { principalFrom, rolesWith } from "../../src/who/who.ts";
+import { heldAsker, principalFrom, rolesWith } from "../../src/who/who.ts";
 import { accessFor, acme, birch, idOf, model, reads } from "../find/support/desk.ts";
 import { databaseFor, engine, onceOf } from "../support/database.ts";
 import { breakable } from "../support/line.ts";
@@ -249,7 +249,9 @@ once(`${engine}: (S) of 60 who are looked up at once, only those who lost someth
     assert.deepEqual(await asked(asker), expected[index]);
     if (asker.kind === "token") {
       // Beside a list, the same person comes as one value. Nobody and somebody without a role are not the same.
-      const [row] = await database.read(acme, (session) => session.rows(rolesWith(session, asker), { roles: "json" }));
+      const [row] = await database.read(acme, (session) =>
+        session.rows(rolesWith(session, heldAsker(asker)), { roles: "json" }),
+      );
       assert.deepEqual([principalFrom(asker, row?.roles)].filter(Boolean), expected[index]);
     }
   }

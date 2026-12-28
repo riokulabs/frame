@@ -10,7 +10,7 @@ export {
   type Tries,
   triesOf,
 } from "./accounts/accounts.ts";
-export { type ConditionAt, conditionOn as whereOf } from "./conditions/conditions.ts";
+export { type ConditionAt, conditionOn as whereOf, type ParamSlots } from "./conditions/conditions.ts";
 export {
   type Database,
   type DatabaseOptions,
@@ -172,15 +172,20 @@ export {
 } from "./tokens/tokens.ts";
 export { enterPart, inTrace, type PartEnd, partOf, Trace } from "./trace/trace.ts";
 export {
+  asItIs,
   type CallOptions,
   columnAs,
   DatabaseError,
+  evenCount,
   fromOther,
+  held,
   type Reading,
   type Row,
   readingOn,
   type Session,
   type Shape,
+  type Slot,
+  type SlotOf,
   stored,
   type TokenKeyRow,
   TooManyValues,

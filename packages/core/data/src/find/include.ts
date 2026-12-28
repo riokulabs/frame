@@ -2,7 +2,7 @@
 import type { Access, Principal } from "@unpublished/access";
 import type { Part } from "@unpublished/conditions";
 import type { FoundRecord, Page, Ref } from "@unpublished/contracts";
-import { type Session, type Table, tryAgain } from "@unpublished/database";
+import { held, type Session, type Table, tryAgain } from "@unpublished/database";
 import { collectionIn, type Model, placeIn, pointsToSeveral } from "@unpublished/schema";
 import type { Guess } from "../who/who.ts";
 import { AnswerSize, type CountedRecords, type TimesInAnswer } from "./answer-size.ts";
@@ -98,10 +98,11 @@ export function isOneStatement(
   }
   const listed = { ...listedOf(place, asked), ...(mark && { after: mark }) };
   const mayBeLong = textsIn(listed).length > 0 && wasLong(place.model, aboutTexts(workspaceId, listed, limit));
+  const values = mark && [...mark.values, mark.id].map((value) => held(value));
   return (
     !mayBeLong &&
     (several !== "ids" || idsIn(place, asked).fields.length === 0) &&
-    orderOf({ ...listed, isFirst: (offset ?? 0) === 0 }).halves.length === 1
+    orderOf({ ...listed, isFirst: (offset ?? 0) === 0, ...(values && { mark: values }) }).halves.length === 1
   );
 }
 

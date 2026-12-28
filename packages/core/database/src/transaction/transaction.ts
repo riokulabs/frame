@@ -18,6 +18,7 @@ import {
 import { type FormStage, formsOf, formTable, stageAlone } from "./form-in-use.ts";
 import { checkFor, type Keeping } from "./kept.ts";
 import { type Look, lookOnce } from "./look-alone.ts";
+import { PreparedQuestions } from "./prepared.ts";
 import { type Alone, aloneOn } from "./proven.ts";
 import { type Ending, isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
@@ -43,12 +44,15 @@ export {
 export { columnAs } from "./form.ts";
 export { countedOn, type FormInUse, formsOf, formTable, ownForm, trackForms } from "./form-in-use.ts";
 export type { Keeping } from "./kept.ts";
+export { evenCount } from "./lists.ts";
 export type { Look } from "./look-alone.ts";
 export { type Reading, readingOn } from "./reading.ts";
+export type { Question } from "./prepared.ts";
 export { isConflict, tryAgain, type Work } from "./repeat.ts";
 export type { Row, Shape, Whole } from "./rows.ts";
-export type { Session } from "./session.ts";
+export type { PreparedRows, Session } from "./session.ts";
 export { asNumber, numberOf, proofOfSettings, settingsThatStay } from "./settings.ts";
+export { asItIs, held, type Slot, type SlotOf } from "./slots.ts";
 export { checkedStatement } from "./tied.ts";
 export { TooManyValues } from "./to-sql.ts";
 export { isTogether, partOfBlock, questionOfPart } from "./together.ts";
@@ -106,10 +110,10 @@ interface CallsOptions {
  * Makes the session of one workspace in a transaction that has begun. Inside this package only: whoever has it can write
  * for any workspace that they name.
  */
-export function sessionsOn(engine: Engine, { keeping, isInCluster = () => false, collectionOf }: CallsOptions = {}) {
+export function sessionsOn(engine: Engine, { keeping = "compared", isInCluster = () => false, collectionOf }: CallsOptions = {}) {
   const server = {
     engine,
-    check: checkFor(engine, keeping),
+    ...{ keeping, questions: new PreparedQuestions(), check: checkFor(engine, keeping) },
     isInCluster,
     collectionOf: collectionOf ?? (() => undefined),
   };
