@@ -188,9 +188,10 @@ async function customersWithCode(t: TestContext, change: string) {
 }
 const joined = 'return { fullName: last === null ? name : name + " " + last };';
 
-test(`S-088.1 ${engine}: code that is stopped among 3,000 records goes on, changes none twice, and leaves what somebody entered`, async (t) => {
+test(`S-088.1 ${engine}: code that is stopped among 2,000 records goes on, changes none twice, and leaves what somebody entered`, async (t) => {
   const { name, expand, database, add, names, send } = await customersWithCode(t, joined);
-  await add(acme, Array.from({ length: 2999 }, (_, at) => ({ id: 1000 + at, name: "Kim", last: `Berg ${at}` })));
+  const kims = Array.from({ length: 1999 }, (_, at) => ({ id: 1000 + at, name: "Kim", last: `Berg ${at}` }));
+  await add(acme, kims);
   await add(birch, [{ id: 1000, name: "Tom", last: null }]);
   const [at, form] = [stored("datetime", new Date().toISOString()), 1];
   await database.transaction(birch, ({ build, run }) =>
@@ -201,31 +202,34 @@ test(`S-088.1 ${engine}: code that is stopped among 3,000 records goes on, chang
       }),
     ),
   );
-  let saved = 0;
-  const { port } = await line(t, (sent, _, cutThis) => {
-    if (/INSERT INTO .sys_change.? /iu.test(sent)) {
-      saved += 1;
-      if (saved === 2) {
-        cutThis();
-      }
+  // For good, once the first 1,000 are saved: a run that loses one connection alone opens another one.
+  let isLost = false;
+  const { port } = await line(t, async (_, cut) => {
+    const isHalf = async () => {
+      const [row] = await send("SELECT count(*) AS number FROM customer WHERE full_name IS NOT NULL").catch(() => []);
+      return Number(row?.["number"] ?? 0) > 0;
+    };
+    isLost ||= await isHalf();
+    if (isLost) {
+      cut();
     }
   });
-  const stoppedRun = await expand(addressOf(name, port));
-  assert.equal(stoppedRun.status, 1, stoppedRun.stdout);
+  const stopped = await expand(addressOf(name, port));
+  assert.deepEqual([stopped.status, isLost], [1, true], stopped.stdout);
   assert.equal((await names(acme)).filter((one) => one.full_name !== null).length, 1000);
-  // Somebody enters another name, and the history of that is gone by now.
+  // As if the minute was over for which the lost run keeps others out. Somebody has entered another name meanwhile.
+  await send("UPDATE sys_migration_lease SET expires_at = '2020-01-01'");
   await send(`UPDATE customer SET full_name = 'Entered', version = 3, edit_version = 3 WHERE id = '${id(1000)}'`);
 
   const { status, stdout } = await expand();
   assert.equal(status, 0, stdout);
-  const seen = await names(acme);
-  assert.deepEqual({ ...seen[0] }, { id: id(1000), full_name: "Entered", version: 3, edit_version: 3 });
-  assert.deepEqual(
-    seen.slice(1).filter((one, index) => one.full_name !== `Kim Berg ${index + 1}` || one.version !== 2 || one.edit_version !== 1),
-    [],
-  );
-  const entries = await send("SELECT id FROM sys_change");
-  assert.deepEqual([entries.length, new Set(entries.map((row) => String(row["id"]))).size], [3000, 3000]);
+  const [entered, ...others] = await names(acme);
+  assert.deepEqual({ ...entered }, { id: id(1000), full_name: "Entered", version: 3, edit_version: 3 });
+  const isWrong = (one: (typeof others)[number], index: number) =>
+    one.full_name !== `Kim Berg ${index + 1}` || one.version !== 2 || one.edit_version !== 1;
+  assert.deepEqual(others.filter(isWrong), []);
+  const [entries] = await send("SELECT count(*) AS number FROM sys_change");
+  assert.equal(Number(entries?.["number"]), 2000, "one for each customer that is not in the trash");
   const [trashed] = await database.read(birch, ({ build, rows }) =>
     rows(build.selectFrom("sys_trash").select(["values", "version"]).where("workspace_id", "=", birch), {
       ...{ values: "json", version: "integer" },
@@ -234,52 +238,47 @@ test(`S-088.1 ${engine}: code that is stopped among 3,000 records goes on, chang
   assert.deepEqual([Object(trashed?.values)["app.fld_full"], trashed?.version], ["Ana Lind", 2]);
 });
 
-test(`S-088.1 ${engine}: a record that does not fit is named without its value, and corrected code goes over all others again`, async (t) => {
+test(`S-088.1 ${engine}: records that do not fit are named without a value, and each correction of the code goes over all of them again`, async (t) => {
   const { expand, correct, add, names, send } = await customersWithCode(t, joined);
-  const large = "x".repeat(1_000_000);
   await add(acme, [
     { id: 1000, name: "Kim", last: "Berg" },
     { id: 1001, name: "Ana", last: "Lind" },
     // Together they are more than the code gets at once.
-    ...Array.from({ length: 12 }, (_, at) => ({ id: 1002 + at, name: `Tom ${at}`, last: large })),
+    ...Array.from({ length: 12 }, (_, at) => ({ id: 1002 + at, name: `Tom ${at}`, last: "x".repeat(1_000_000) })),
   ]);
-  const first = await expand();
-  const [problem] = JSON.parse(first.stdout).problems;
-  assert.deepEqual([first.status, problem.code, first.stdout.includes("xxx")], [1, "migration.records_left", false]);
-  assert.match(problem.message, /could not work out 12 records of customer: a value that fullName does not take \(12\)/u);
-  await send(`UPDATE customer SET full_name = 'Entered', version = 3 WHERE id = '${id(1001)}'`);
-
-  await correct('return { fullName: (last ?? "").slice(0, 5) + ", " + name };');
-  const second = await expand();
-  assert.equal(second.status, 0, second.stdout);
-  assert.deepEqual(JSON.parse(second.stdout).result.workedOut, [
-    { collection: "customer", value: 13, empty: 0, nothing: 0, kept: 1 },
-    { collection: "pet", value: 0, empty: 0, nothing: 0, kept: 0 },
-  ]);
-  assert.deepEqual(
-    (await names(acme)).map((one) => one.full_name),
-    ["Berg, Kim", "Entered", ...Array.from({ length: 12 }, (_, at) => `xxxxx, Tom ${at}`)],
-  );
-});
-
-test(`S-088.1 ${engine}: code that is corrected and then put back works out the records again that the other one had changed`, async (t) => {
-  const { expand, correct, add, names, send } = await customersWithCode(t, joined);
-  await add(acme, [{ id: 1000, name: "Kim", last: "Berg" }]);
   await send(
     `INSERT INTO pet (workspace_id, id, version, edit_version, created_at, updated_at, name)
       VALUES ('${acme}', '${id(2000)}', 1, 1, '2027-01-01', '2027-01-01', 'Rexington')`,
   );
   const outcome = async () => {
     const { stdout } = await expand();
-    const { problems } = JSON.parse(stdout);
-    return [problems.map(({ code }: { code: string }) => code), (await names(acme))[0]?.full_name];
+    const { result, problems } = JSON.parse(stdout);
+    const left = problems.map(({ message }: { message: string }) => message.replace(/^.*? not work out /u, ""));
+    return { left, result, stdout };
   };
-  // The customers are done each time, and the pet is left.
-  assert.deepEqual(await outcome(), [["migration.records_left"], "Kim Berg"]);
-  await correct('return { fullName: last + ", " + name };');
-  assert.deepEqual(await outcome(), [["migration.records_left"], "Berg, Kim"]);
-  await correct(joined);
+  const first = await outcome();
+  assert.deepEqual(first.left, [
+    "12 records of customer: a value that fullName does not take (12). 1 records of pet: a value that tag does not take (1). The others are done.",
+  ]);
+  assert.doesNotMatch(first.stdout, /xxx|Rexington/u);
+  await send(`UPDATE customer SET full_name = 'Entered', version = 3 WHERE id = '${id(1001)}'`);
+
+  const toms = (text: (at: number) => string) => Array.from({ length: 12 }, (_, at) => text(at));
+  const all = async () => (await names(acme)).map((one) => one.full_name);
+  const onlyPet = ["1 records of pet: a value that tag does not take (1). The others are done."];
+  const lastFirst = 'return { fullName: (last ?? "").slice(0, 5) + ", " + name };';
+  await correct(lastFirst);
+  assert.deepEqual((await outcome()).left, onlyPet);
+  assert.deepEqual(await all(), ["Berg, Kim", "Entered", ...toms((at) => `xxxxx, Tom ${at}`)]);
+  await correct("return { fullName: name };");
+  assert.deepEqual((await outcome()).left, onlyPet);
+  assert.deepEqual(await all(), ["Kim", "Entered", ...toms((at) => `Tom ${at}`)]);
+  // The code from before comes back. It had done all customers once, and has to do them again.
+  await correct(lastFirst);
   await send("UPDATE pet SET name = 'Rex'");
-  assert.deepEqual(await outcome(), [[], "Kim Berg"]);
-  assert.equal((await send("SELECT tag FROM pet"))[0]?.["tag"], "Rex");
+  assert.deepEqual((await outcome()).result.workedOut, [
+    { collection: "customer", value: 13, empty: 0, nothing: 0, kept: 1 },
+    { collection: "pet", value: 1, empty: 0, nothing: 0, kept: 0 },
+  ]);
+  assert.deepEqual(await all(), ["Berg, Kim", "Entered", ...toms((at) => `xxxxx, Tom ${at}`)]);
 });

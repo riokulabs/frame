@@ -1,6 +1,6 @@
 // Works out new fields of the records that are there, with the code of a migration, while others go on saving them.
 import { safeText } from "@unpublished/contracts";
-import { listOf, type Model, type Ref } from "@unpublished/schema";
+import type { Model, Ref } from "@unpublished/schema";
 import type { Engine } from "../../connect/connect.ts";
 import { type MigrationProblem, storedCollections } from "../../plan/plan.ts";
 import { quoted } from "../../tables/tables.ts";
@@ -236,7 +236,7 @@ export interface LeftRecords {
 export function leftProblem({ name }: Pick<Finished[number], "name">, all: readonly LeftRecords[]): MigrationProblem {
   const sentences = all.map(({ collection, reasons: own }) => {
     const number = [...own.values()].reduce((sum, { count }) => sum + count, 0);
-    const why = listOf([...own].map(([reason, { count }]) => `${reason} (${count})`));
+    const why = [...own].map(([reason, { count }]) => `${reason} (${count})`).join(", ");
     return `${number} records of ${collection}: ${why}.`;
   });
   const printed = all.some(({ hasPrinted }) => hasPrinted) ? " The code printed something, which nobody sees." : "";
