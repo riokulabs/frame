@@ -96,8 +96,9 @@ class RequestPlace {
       this.#end();
     } else {
       this.#late ??= setTimeout(() => {
+        const tooLong = this.#tooLong;
         this.#end();
-        this.#tooLong?.();
+        tooLong?.();
       }, longestMs).unref();
     }
   }
@@ -105,6 +106,7 @@ class RequestPlace {
   #end(): void {
     clearTimeout(this.#late);
     this.#place?.end();
+    this.#tooLong = undefined; // It holds the whole request, which the garbage collector would find much later.
   }
 }
 
