@@ -1,7 +1,8 @@
 // What code reads outside of a change: a route, a job, or a hook before the transaction. Members too.
 import type { Asker, Principal } from "@unpublished/access";
 import { eachOf, type ReadAccess, type ReadCollection } from "@unpublished/contracts";
-import type { Database, Session } from "@unpublished/database";
+import { type Database, DatabaseError, type Session } from "@unpublished/database";
+import { type Guess, isAnswer } from "../who/who.ts";
 import { askedAgain, type BearersIn, findingIn } from "../find/find.ts";
 import { getWith, readableIn, type savesOf } from "../save/save.ts";
 import { historyOf } from "./history-of.ts";
@@ -12,7 +13,7 @@ type Options = Parameters<typeof savesOf>[0] & {
 };
 type InSession = <T>(work: (session: Session) => Promise<T>) => Promise<T>;
 type Reading = Options &
-  Pick<Parameters<typeof findingIn>[0], "from" | "bearers" | "asker" | "workspaceId" | "inSession">;
+  Pick<Parameters<typeof findingIn>[0], "from" | "bearers" | "asker" | "workspaceId" | "guess" | "inSession">;
 
 /**
  * Each call is one `read` of `database`. Two of them can see two states, unless they share a transaction there. The mark
@@ -29,25 +30,57 @@ export const readFrom =
       const page: ReadCollection["page"] = (question, more) => askedAgain(question, () => own.page(question, more));
       return { ...own, page, each: eachOf(page) };
     }
+    const as = (session: Session, bearers: readonly Principal[], guess?: Guess) =>
+      reading({ ...options, workspaceId, asker, from, bearers, guess, inSession: (work) => work(session) });
     const ask = <T>(question: (collection: ReadCollection) => Promise<T>) =>
-      inSession(async (session) =>
-        question(
-          reading({
-            ...{ ...options, workspaceId, asker, from },
-            bearers: await readers(session),
-            inSession: (work) => work(session),
-          }),
-        ),
-      );
+      inSession(async (session) => question(as(session, await readers(session))));
+    /** For a question that begins with a list. If it is the first one of its transaction, its answer also says who asks. */
+    const askFirst = async <T>(question: (collection: ReadCollection) => Promise<T>): Promise<T> => {
+      let open: Guess | undefined;
+      try {
+        return await inSession(async (session) => {
+          const { bearers, guess } = readers.guessed?.(session) ?? {};
+          if (bearers === undefined || guess === undefined) {
+            return question(as(session, await readers(session)));
+          }
+          open = guess;
+          const said = () => {
+            open = undefined;
+            guess.said?.();
+          };
+          try {
+            const answer = await question(as(session, bearers, { ...guess, said }));
+            if (open === undefined) {
+              return answer;
+            }
+          } catch (error) {
+            if (open === undefined || error instanceof DatabaseError) {
+              throw error;
+            }
+          }
+          // Nobody has said it, or it is another one. Nothing has failed, so the question goes once more at the same moment.
+          guess.forget();
+          open = undefined;
+          return question(as(session, await readers(session)));
+        });
+      } catch (error) {
+        const whoNow = () => inSession(readers);
+        if (open === undefined || !(error instanceof DatabaseError) || (await isAnswer(error, open, whoNow))) {
+          throw error;
+        }
+        open.forget();
+        return ask(question);
+      }
+    };
     const page: ReadCollection["page"] = (question, more) =>
-      askedAgain(question, () => ask((collection) => collection.page(question, more)));
+      askedAgain(question, () => askFirst((collection) => collection.page(question, more)));
     return {
-      get: (...given) => ask((collection) => collection.get(...given)),
-      find: (...given) => ask((collection) => collection.find(...given)),
+      get: (...given) => askFirst((collection) => collection.get(...given)),
+      find: (...given) => askFirst((collection) => collection.find(...given)),
       page,
       each: eachOf(page),
-      findOne: (...given) => ask((collection) => collection.findOne(...given)),
-      exists: (...given) => ask((collection) => collection.exists(...given)),
+      findOne: (...given) => askFirst((collection) => collection.findOne(...given)),
+      exists: (...given) => askFirst((collection) => collection.exists(...given)),
       count: (...given) => ask((collection) => collection.count(...given)),
       sum: (...given) => ask((collection) => collection.sum(...given)),
       history: (...given) => ask((collection) => collection.history(...given)),

@@ -419,16 +419,29 @@ test("a request sends exactly so many messages to the database, with a token and
 const poor = `import { allow, defineRole } from "@unpublished/sdk";
   export const poor = defineRole("poor", { grants: [
     allow("project.read", { fields: ["name"], where: ({ record }) => record.amount.lt(3) })] });`;
+/** Asks twice at once, and P5 gives an empty list to some. How many there are of each. */
+const pair = `import { route } from "@unpublished/sdk";
+  const asking = (questions: readonly object[]) => async ({ data }: { data: any }) =>
+    (await Promise.all(questions.map((where) => data.project.find({ where, select: ["name"] })))).map(({ length }) => length);
+  export const all = route("GET /all-first", { handle: asking([{}, { name: "P5" }]) });
+  export const one = route("GET /one-first", { handle: asking([{ name: "P5" }, {}]) });`;
 const listed = "api/v1/projects?sort=createdAt&select=name,amount&limit=9";
 
 test("(S) with a token, each list goes by the roles of that moment, and is empty for whoever may not ask any more", async (t) => {
-  const { ask, tokenFor, change } = await twoCompanies(t, {}, { "access/poor.ts": poor });
+  const { ask, tokenFor, change } = await twoCompanies(t, {}, { "access/poor.ts": poor, "routes/pair.ts": pair });
   // Of one person. Each is remembered by itself, so both questions meet the roles of last time.
   const [first, second] = [await tokenFor("acme"), await tokenFor("acme")];
   const asked = async (token: string, more = "") => {
     const { status, json } = await ask(`/w/acme/${listed}${more}`, { token });
     return status === 200 ? json.records.map((one: object) => Object.values(one).slice(2)) : [status, json.code];
   };
+  const [third, fourth] = [await tokenFor("acme"), await tokenFor("acme")];
+  const counted = async (token: string, path: string) => {
+    const { status, json } = await ask(`/w/acme/${path}`, { token });
+    return status === 200 ? json : [status, json.code];
+  };
+  /** The same in a route, whose first question brings along who asks. */
+  const inRoute = async () => [await counted(third, "all-first"), await counted(fourth, "one-first")];
   /** All, and then only P5, which gives an empty list to some. */
   const seen = async () => [await asked(first), await asked(second, "&filter[name]=P5")];
   const [row] = await change("acme", ({ build, rows, workspaceId }) =>
@@ -469,19 +482,31 @@ test("(S) with a token, each list goes by the roles of that moment, and is empty
     [],
   ];
   const refused = (status: number, code: string) => Array(2).fill([status, code]);
-  const steps: readonly (readonly [string, () => Promise<unknown>, unknown])[] = [
-    ["at first", async () => {}, all],
-    ["another role in its place", async () => [await take("lead"), await give("poor")], few],
-    ["one more role", () => give("worker"), all],
-    ["one role less", () => take("worker"), few],
-    ["no role", () => take("poor"), refused(403, "access.denied")],
-    ["a role again", () => give("worker"), all],
-    ["suspended", suspend, refused(401, "auth.principal_inactive")],
+  const [allCounted, fewCounted] = [
+    [
+      [5, 1],
+      [1, 5],
+    ],
+    [
+      [2, 0],
+      [0, 2],
+    ],
   ];
-  for (const [what, happens, wanted] of steps) {
+  const [denied, inactive] = [refused(403, "access.denied"), refused(401, "auth.principal_inactive")];
+  const steps: readonly (readonly [string, () => Promise<unknown>, overRest: unknown, inRoute: unknown])[] = [
+    ["at first", async () => {}, all, allCounted],
+    ["another role in its place", async () => [await take("lead"), await give("poor")], few, fewCounted],
+    ["one more role", () => give("worker"), all, allCounted],
+    ["one role less", () => take("worker"), few, fewCounted],
+    ["no role", () => take("poor"), denied, denied],
+    ["a role again", () => give("worker"), all, allCounted],
+    ["suspended", suspend, inactive, inactive],
+  ];
+  for (const [what, happens, wanted, counts] of steps) {
     await happens();
     // The first one finds other roles than last time, and the second one the same.
     assert.deepEqual([await seen(), await seen()], [wanted, wanted], what);
+    assert.deepEqual([await inRoute(), await inRoute()], [counts, counts], `${what}, in a route`);
   }
 });
 

@@ -4,6 +4,7 @@ import { type FoundRecord, type Got, type ReadCollection, safeText } from "@unpu
 import type { Collection } from "@unpublished/schema";
 import { notFound } from "../error.ts";
 import { checkStrong, hidden, listOf, namesIn, oneWith, readableBy, withHidden } from "../find/find.ts";
+import type { Guess } from "../who/who.ts";
 import type { Place } from "./lock.ts";
 import { isId } from "./places.ts";
 
@@ -19,6 +20,8 @@ interface Including extends Omit<Place, "catalog"> {
   readonly now: string;
   /** Hears of each record that the code gets. */
   readonly saw?: (id: string, version: number) => void;
+  /** The bearers have his roles of last time, and the answer says whether they are right. */
+  readonly guess?: Guess | undefined;
 }
 
 /** The same as `get`, and with `include` also what the relations of the record lead to, by the rules of a list. */
@@ -41,7 +44,7 @@ export async function getWith(
 }
 
 export async function get(
-  { model, tables, access, session }: Omit<Place, "catalog">,
+  { model, tables, access, session, guess }: Omit<Place, "catalog"> & Pick<Including, "guess">,
   { collection, bearers, id }: About,
   { select }: Options,
 ): Promise<Got> {
@@ -58,7 +61,7 @@ export async function get(
     include: [],
     limit: 1,
     several: "ids",
-    ...(parts && { select: parts }),
+    ...{ ...(parts && { select: parts }), ...(guess && { guess }) },
   } as const;
   const [record] = (await listOf(session, place, asked, [id])).records;
   return shownOf(record, select);

@@ -43,7 +43,7 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
   };
   /** What a look has found out of each. It ends right after it, so nothing here grows old. */
   const inLook = new Map<Asker, readonly Principal[]>();
-  const bearersOf: RequestDatabase["bearersOf"] = (asker) => async (session) => {
+  const lookingUp = (asker: Asker) => async (session: Session) => {
     const before = knownIn(session).get(asker);
     if (before !== undefined) {
       return before;
@@ -53,6 +53,15 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
     guesses.remember(session.workspaceId, asker, bearers);
     return bearers;
   };
+  const bearersOf: RequestDatabase["bearersOf"] = (asker) =>
+    Object.assign(lookingUp(asker), {
+      guessed(session: Session) {
+        const isKnown = knownIn(session).has(asker);
+        const guess = isKnown ? undefined : guesses.for(session.workspaceId, asker);
+        const said = () => void (guess && knownIn(session).set(asker, [guess.principal]));
+        return guess && { bearers: [guess.principal], guess: { ...guess, said } };
+      },
+    });
   /** The server knows this reason, whatever failed because of it. */
   const callerLeft = () => new CallerLeft("The caller is gone.", { cause: signal?.reason });
   const unlessLeft = <T>(question: Promise<T>): Promise<T> =>
