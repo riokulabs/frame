@@ -2,7 +2,7 @@
 
 import type { HookDefinition } from "./actions/actions.ts";
 import type { ActionDefinition } from "./define-action.ts";
-import type { JobDefinition } from "./jobs/jobs.ts";
+import type { JobDefinition, OnDefinition } from "./jobs/jobs.ts";
 import { defineKind, type EntryKind, type RegistryEntry } from "./registry.ts";
 import type { RouteDefinition } from "./routes/routes.ts";
 import type { ServiceDefinition, SingletonDefinition } from "./services/services.ts";
@@ -18,7 +18,13 @@ const checkedByCatalog = {
 
 /** `contributes` takes these. The manifest has a list for each kind, such as "actions". */
 export type Contribution =
-  ActionDefinition | HookDefinition | JobDefinition | RouteDefinition | ServiceDefinition | SingletonDefinition;
+  | ActionDefinition
+  | HookDefinition
+  | JobDefinition
+  | OnDefinition
+  | RouteDefinition
+  | ServiceDefinition
+  | SingletonDefinition;
 
 /** The packages that run routes and services check them. Here is only what the manifest states of each. */
 export type PluginKind = Pick<EntryKind<unknown, unknown, never>, "kind" | "namedBy" | "manifest">;
@@ -28,6 +34,8 @@ export const pluginKinds: readonly PluginKind[] = [
   defineKind({ ...checkedByCatalog, kind: "action", manifest: () => ({}) }),
   defineKind({ ...checkedByCatalog, kind: "hook", namedBy: "id", manifest: ({ definition }) => ofHook(definition) }),
   defineKind({ ...checkedByCatalog, kind: "job", manifest: () => ({}) }),
+  // The manifest names all events in one list, `follows`, and not each of these.
+  { kind: "on", manifest: () => ({}) },
   { kind: "route", manifest: ({ definition }) => ofRoute(definition) },
   { kind: "service", manifest: () => ({}) },
   { kind: "singleton", manifest: () => ({}) },

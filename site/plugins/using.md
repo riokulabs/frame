@@ -55,6 +55,7 @@ error access.needs_yes
 | -------------------- | ------------------------------- | --------------------------------------------------------------------------------- |
 | `mayUse`             | a right: `"invoice.read"`       | Use this right, in its hooks and jobs too                                         |
 | `mayWrite`           | a collection: `"invoice"`       | Create, change and delete all its records, with every field, in its own actions   |
+| `mayHear`            | an event: `"invoice.disputed"`  | Follow this event, which an action of yours names                                 |
 | `mayHold`            | a collection: `"invoice"`       | Keep you from deleting an invoice, as long as a record of the plugin points to it |
 | `mayOpen`            | an address: `"GET /board/open"` | Answer strangers there, take signed messages, or read with its own role           |
 

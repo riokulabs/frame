@@ -19,7 +19,7 @@ export interface PluginCode {
   provides?: Record<string, string>;
   /** The range of versions of each capability. */
   requires?: Record<string, string>;
-  /** All that it brings, in any order: what `defineAction`, `defineHook`, `job`, `route`, `service` and `singleton` give. */
+  /** All that it brings, in any order: what `defineAction`, `defineHook`, `job`, `on`, `route`, `service` and `singleton` give. */
   contributes?: readonly Contribution[];
   services?: { [N in CapabilityName]?: Service<Capabilities[N]> } & { "core.auth"?: AuthProvider };
   /** The plugin is ready when this has finished. The signal is aborted when nobody waits any more. */
@@ -47,6 +47,8 @@ export interface PluginManifest {
   hooks?: readonly ManifestHook[];
   /** The name of each job in the code. */
   jobs?: readonly string[];
+  /** Each event that something in the code follows, once. */
+  follows?: readonly string[];
   /** Each route in the code, with who may call it and what it may do. */
   routes?: readonly ManifestRoute[];
   /** The name of each service in the code. */

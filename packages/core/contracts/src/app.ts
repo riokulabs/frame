@@ -19,6 +19,8 @@ export interface AppConfig extends AppPlugins {
   mayWrite?: Record<string, readonly string[]>;
   /** The rights to what belongs to others that a plugin may use, in the same form (RFC 22 rule 19). */
   mayUse?: Record<string, readonly string[]>;
+  /** The events of others that an action names and that a plugin may follow, in the same form. */
+  mayHear?: Record<string, readonly string[]>;
   /** The collections of others whose records a plugin may keep from being deleted, in the same form (RFC 13 rule 90). */
   mayHold?: Record<string, readonly string[]>;
   /**

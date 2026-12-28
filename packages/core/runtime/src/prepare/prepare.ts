@@ -19,6 +19,7 @@ import { codeRoundsIn } from "./code-rounds.ts";
 import { type AppDatabase, databaseOf, historyOf, requiredFor } from "./database-options.ts";
 import { type EntriesResult, entriesOf, kindsOfApp, routesIn, singletonsIn, withDerived } from "./entries.ts";
 import { readOwnCode } from "./own-code.ts";
+import { heldToRights } from "./plugin-follows.ts";
 import { secretsOfPlugins } from "./plugin-secrets.ts";
 import type { AppProblem, Prepared, Step } from "./prepared.ts";
 import { type AppModel, configOf, modelOf, similarOf } from "./read-model.ts";
@@ -165,13 +166,21 @@ export async function prepareApp(
         wrongSignUpRole(loaded.app.core, rolesIn(own.code.entries)),
       );
     }));
-  if (!model.ok || !past?.ok || !stored?.ok || !catalog.ok || access?.ok !== true) {
-    return failed([model, past, stored, catalog, access], ...(access === undefined ? ["access" as const] : []));
+  const following =
+    access?.ok && catalog.ok
+      ? heldToRights({ model: model.value.model, catalog: catalog.value, access: access.access })
+      : undefined;
+  if (!model.ok || !past?.ok || !stored?.ok || !catalog.ok || access?.ok !== true || !following?.ok) {
+    return failed(
+      [model, past, stored, catalog, access, following],
+      ...(access === undefined ? ["access" as const] : []),
+    );
   }
   const { history, isCompared } = past;
   const { database } = stored;
   const value = {
     ...{ ...model.value, ...catalog.value, ...access.access, app: loaded.app, history },
+    follows: following.follows,
     ...{ entries: access.entries, notes: access.notes, secrets },
     roles: rolesIn(own.code.entries),
     written: await readWritten(folder),

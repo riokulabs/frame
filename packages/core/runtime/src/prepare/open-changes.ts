@@ -1,5 +1,6 @@
 // What the author of a route should know that saves without anybody being signed in: which records a stranger can change by
 // their ID, and which jobs would start there and cannot run.
+import { jobHasRole } from "@unpublished/actions";
 import { type CatalogAction, type EntryProblem, type Follow, type FollowInput, safeText } from "@unpublished/contracts";
 import { newIdAt } from "@unpublished/database";
 import type { KnownRoute } from "@unpublished/routes";
@@ -103,7 +104,7 @@ function jobsWithoutRole(
     ),
   );
   const without = started.flatMap(({ event, file, job }) =>
-    job === undefined || job.runsAs !== undefined ? [] : [{ event, file, name: job.name }],
+    job === undefined || jobHasRole(job) ? [] : [{ event, file, name: job.name }],
   );
   return [...Map.groupBy(without, ({ name }) => name)].map(([name, all]) => ({
     code: "job.needs_role",

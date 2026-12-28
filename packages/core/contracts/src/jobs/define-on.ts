@@ -16,7 +16,7 @@ export interface RecordEvent {
 }
 export interface FollowInput {
   readonly event: RecordEvent;
-  /** Saves the job with the change, or not at all. Up to 10 for each event. */
+  /** Saves the job with the change, or not at all. Up to 10 for each event, in each `on`. */
   readonly later: ActionContext["later"];
 }
 export type Follow = (given: FollowInput) => void;

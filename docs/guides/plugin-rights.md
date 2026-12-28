@@ -307,6 +307,7 @@ You cannot agree to a part. If the plugin asks for a right that you do not give,
 | -------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
 | `mayWrite`           | a collection, `ticket`         | an action of the plugin has a collection of yours in `writes`                                                      | creating, changing and deleting all its records, with every field            |
 | `mayUse`             | a right, `ticket.read`         | the plugin's role asks for a right to something that is not its own, or has a condition that looks at such records | this right, for as many records and fields as the manifest says at that time |
+| `mayHear`            | an event, `ticket.escalated`   | the plugin follows an event that an action of yours names                                                          | every time that it happens, with the ID of the record                        |
 | `mayOpen`            | an address, `GET /surveys/:id` | a route of the plugin is open to anybody, takes signed messages, or reads with the plugin's role                   | this method at this address, for exactly what you wrote                      |
 
 Some things to know:
