@@ -87,11 +87,11 @@ test("S-055.1 in a change, only what goes by a whole key keeps its plan, or a li
     return isNamed;
   };
   const listOf = ({ build }: Session) => build.selectFrom("note").select("id").where("workspace_id", "=", acme);
-  const rename = ({ build }: Session) => build.updateTable("note").set({ title: "Tent" }).where("workspace_id", "=", acme);
+  const rename = ({ build }: Session) =>
+    build.updateTable("note").set({ title: "Tent" }).where("workspace_id", "=", acme);
   const asks: Readonly<Record<string, (session: Session) => Promise<unknown>>> = {
     list: (session) => session.rows(listOf(session), { id: "id" }),
-    "one by its key": (session) =>
-      session.rows(listOf(session).where("id", "=", one), { id: "id" }, { isByKey: true }),
+    "one by its key": (session) => session.rows(listOf(session).where("id", "=", one), { id: "id" }, { isByKey: true }),
     lock: (session) => session.lock("note", [one]),
     "a change of one": (session) => session.run(change(session.build, "Tent")),
     "a change of all": (session) => session.run(rename(session)),

@@ -66,7 +66,10 @@ async function membersWhere(session: Session, column: "id" | "user_id", ids: rea
   const query = activeWithRoles(session)
     .select(`m.${column} as key`)
     .where(`m.${column}`, "in", [...new Set(ids)]);
-  return membersIn(await session.rows(query, { key: "id", member: "id", role: "text" }, { isByKey: true }), ({ key }) => key);
+  return membersIn(
+    await session.rows(query, { key: "id", member: "id", role: "text" }, { isByKey: true }),
+    ({ key }) => key,
+  );
 }
 
 async function membersWithTokens(session: Session, askers: readonly ByToken[]): Promise<Members> {
@@ -76,8 +79,9 @@ async function membersWithTokens(session: Session, askers: readonly ByToken[]): 
   const query = withToken(session, activeWithRoles(session))
     .select("token.id as token")
     .where("token.id", "in", [...new Set(askers.map(({ token }) => token))]);
-  return membersIn(await session.rows(query, { token: "id", member: "id", role: "text" }, { isByKey: true }), ({ token, member }) =>
-    keyOf({ token: String(token), member: String(member) }),
+  return membersIn(
+    await session.rows(query, { token: "id", member: "id", role: "text" }, { isByKey: true }),
+    ({ token, member }) => keyOf({ token: String(token), member: String(member) }),
   );
 }
 

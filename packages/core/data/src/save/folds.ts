@@ -102,7 +102,9 @@ async function textsOf(
   });
   const shape = Object.fromEntries(texts.map(({ column }): [string, "text"] => [column, "text"]));
   const query = build.selectFrom(table.name).select(Object.keys(shape));
-  const [row] = await rows(query.where("workspace_id", "=", workspaceId).where("id", "=", id), shape, { isByKey: true });
+  const [row] = await rows(query.where("workspace_id", "=", workspaceId).where("id", "=", id), shape, {
+    isByKey: true,
+  });
   return texts.map(({ field, column }) => ({ field, value: row?.[column] ?? null }));
 }
 

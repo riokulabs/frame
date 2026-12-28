@@ -230,10 +230,10 @@ function fill(links: string, workspace: string, from: number, to: number): reado
     each(links, "record, target", `${id}, ${own}`),
   ];
 }
-/** How many rows the server has read in all, once nobody else is there: a connection says it at its end. */
-async function rowsRead(database: Parameters<typeof askServer>[0]): Promise<number> {
+/** How many rows the server has read in all, once only so many are still there: a connection says it at its end. */
+async function rowsRead(database: Parameters<typeof askServer>[0], left = 0): Promise<number> {
   const others = "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()";
-  for (const end = Date.now() + 5000; (await askServer(database, others)).length > 0; ) {
+  for (const end = Date.now() + 5000; (await askServer(database, others)).length > left; ) {
     assert.ok(Date.now() < end, "Somebody is still there.");
   }
   const [row] = await askServer(
@@ -307,7 +307,10 @@ once("postgres: S-055.1 a change stays quick when its table was small as the ser
   );
   const keysOf = (name: string) => tables.find((table) => table.name === name)?.keys;
   const open = await openDatabase({ ...database, keysOf, max: 1 });
-  const [own, one] = ["000000000001", "000000000003"].map((end) => `019b0000-0000-7000-8000-${end}`) as [string, string];
+  const [own, one] = ["000000000001", "000000000003"].map((end) => `019b0000-0000-7000-8000-${end}`) as [
+    string,
+    string,
+  ];
   /** Ten, because the server makes a plan of its own for each of the first five. */
   const changeTen = async () => {
     for (let number = 0; number < 10; number += 1) {
@@ -320,10 +323,11 @@ once("postgres: S-055.1 a change stays quick when its table was small as the ser
   };
   await changeTen();
   // A team of its own for each, so that the first part of the filling is left out.
-  await askServer(database, ...fill(links, "1", 100_001, 108_000).slice(1), "SELECT pg_stat_reset()");
+  await askServer(database, ...fill(links, "1", 100_001, 108_000).slice(1));
+  const before = await rowsRead(database, 1);
   await changeTen();
   await open.close();
-  const read = await rowsRead(database);
+  const read = (await rowsRead(database)) - before;
   assert.ok(read < 500, `${read} rows were read.`);
 });
 
