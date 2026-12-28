@@ -4,7 +4,7 @@ import type { Json, Page, Ref } from "@unpublished/contracts";
 import { type Database, DatabaseError, type Session, type Table } from "@unpublished/database";
 import { collectionIn, entriesOf, type Model } from "@unpublished/schema";
 import { type DataError, RaisedDataError } from "../error.ts";
-import type { Guess } from "../who/who.ts";
+import { type Guess, isSamePrincipal } from "../who/who.ts";
 import { isOfRecords, markTooMany } from "./answer-size.ts";
 import { certainOf } from "./certain.ts";
 import { countOf } from "./count.ts";
@@ -57,22 +57,26 @@ interface Options extends Place {
 
 export function makeFinder({ markKeys = [], questionMs = mostMs, ...place }: Options): Finder {
   const { model } = place;
-  /** Nothing if it does not count, whatever the reason: then the question goes once more, and asks first who it is. */
+  /** Nothing if it does not count: then the question goes once more, and asks first who it is. */
   const guessed = async (
     database: Database,
     guess: Guess,
     question: unknown,
-    { about, ms, ...asking }: Guessing,
+    { about, ms, bearers, ...asking }: Guessing,
   ): Promise<Page | undefined> => {
+    const { workspaceId } = about;
     try {
       const { asked, list, isOne } = prepare(place, question, { ...asking, bearers: [guess.principal], ms });
-      const { workspaceId, ...rest } = about(asked);
       const alone = { alone: asking.several === "ids" ? "record" : "list" } as const;
       const options = { statementMs: ms, ...(isOne(workspaceId) && alone) };
-      return await markedPage(markKeys, { workspaceId, ...rest }, (mark) =>
+      return await markedPage(markKeys, about.markFor(asked), (mark) =>
         database.read(workspaceId, (session) => list(session, mark, undefined, guess), options),
       );
-    } catch {
+    } catch (error) {
+      const whoNow = () => inSession(database, { workspaceId, ms }, bearers);
+      if (error instanceof DatabaseError && (await isAnswer(error, guess, whoNow))) {
+        throw namedFor(error, ms);
+      }
       guess.forget();
       return undefined;
     }
@@ -80,13 +84,15 @@ export function makeFinder({ markKeys = [], questionMs = mostMs, ...place }: Opt
   const finder: Finder = {
     async find(database, workspaceId, question, { asker, bearers, guess, job = false, ...asking }) {
       const ms = job ? questionMs.job : questionMs.usual;
-      const about = (asked: ReadQuestion) => ({
+      const markFor = (asked: ReadQuestion) => ({
         ...{ workspaceId, asker, order: orderMark(model, asked), after: asked.after },
         question: Object.fromEntries(entriesOf(question) ?? []) as { [name: string]: Json },
       });
       if (typeof bearers === "function") {
         const page =
-          guess && "read" in database && (await guessed(database, guess, question, { ...asking, about, ms }));
+          guess &&
+          "read" in database &&
+          (await guessed(database, guess, question, { ...asking, about: { workspaceId, markFor }, ms, bearers }));
         if (page) {
           return page;
         }
@@ -95,7 +101,7 @@ export function makeFinder({ markKeys = [], questionMs = mostMs, ...place }: Opt
         );
       }
       const { asked, list } = prepare(place, question, { ...asking, bearers, ms });
-      return markedPage(markKeys, about(asked), (mark) =>
+      return markedPage(markKeys, markFor(asked), (mark) =>
         inSession(database, { workspaceId, ms }, (session) => list(session, mark)),
       );
     },
@@ -104,7 +110,11 @@ export function makeFinder({ markKeys = [], questionMs = mostMs, ...place }: Opt
 }
 
 interface Guessing extends Pick<Asking, "now" | "zone" | "isComplete" | "several"> {
-  readonly about: (asked: ReadQuestion) => MarkFor & { readonly after: string | undefined };
+  readonly about: {
+    readonly workspaceId: string;
+    readonly markFor: (asked: ReadQuestion) => MarkFor & { readonly after: string | undefined };
+  };
+  readonly bearers: BearersIn;
   readonly ms: number;
 }
 
@@ -223,6 +233,30 @@ function faultsOf({ code, faults }: Extract<QuestionRead, { ok: false }>): DataE
   return new RaisedDataError(code, message, [...new Set(faults.flatMap(({ field }) => field || []))]);
 }
 
+/**
+ * Whether an error of the database is the answer, though the question was written for the roles of a guess. By name, so that a new
+ * code goes the careful way. All of them say nothing about the question, and whoever asked once more would wait twice.
+ */
+const comesAtOnce: ReadonlySet<string> = new Set(["database.busy", "database.conflict", "database.unavailable"]);
+async function isAnswer(
+  { code }: DatabaseError,
+  guess: Guess,
+  whoNow: () => Promise<readonly Principal[]>,
+): Promise<boolean> {
+  if (comesAtOnce.has(code)) {
+    // Somebody may have locked a table that only the old roles need, so the next question asks first who it is.
+    if (code !== "database.busy") {
+      guess.forget();
+    }
+    return true;
+  }
+  const [now, ...others] = await whoNow().catch((error: unknown) => {
+    guess.forget();
+    throw error;
+  });
+  return now !== undefined && others.length === 0 && isSamePrincipal(now, guess.principal);
+}
+
 const failuresIn = (ms: number) =>
   ({
     "database.unavailable": ["workspace.unavailable", "The workspace cannot be reached. Try again later."],
@@ -245,12 +279,16 @@ async function inSession<T>(
   try {
     return await database.read(workspaceId, run, { statementMs: ms });
   } catch (error) {
-    const failures = failuresIn(ms);
-    const code = error instanceof DatabaseError ? error.code : "";
-    if (Object.hasOwn(failures, code)) {
-      const [known, message] = failures[code as keyof typeof failures];
-      throw new RaisedDataError(known, message);
-    }
-    throw error;
+    throw namedFor(error, ms);
   }
+}
+
+function namedFor(error: unknown, ms: number): unknown {
+  const failures = failuresIn(ms);
+  const code = error instanceof DatabaseError ? error.code : "";
+  if (!Object.hasOwn(failures, code)) {
+    return error;
+  }
+  const [known, message] = failures[code as keyof typeof failures];
+  return new RaisedDataError(known, message);
 }

@@ -423,13 +423,14 @@ const listed = "api/v1/projects?sort=createdAt&select=name,amount&limit=9";
 
 test("(S) with a token, each list goes by the roles of that moment, and is empty for whoever may not ask any more", async (t) => {
   const { ask, tokenFor, change } = await twoCompanies(t, {}, { "access/poor.ts": poor });
-  const token = await tokenFor("acme");
-  const asked = async (more = "") => {
+  // Of one person. Each is remembered by itself, so both questions meet the roles of last time.
+  const [first, second] = [await tokenFor("acme"), await tokenFor("acme")];
+  const asked = async (token: string, more = "") => {
     const { status, json } = await ask(`/w/acme/${listed}${more}`, { token });
     return status === 200 ? json.records.map((one: object) => Object.values(one).slice(2)) : [status, json.code];
   };
   /** All, and then only P5, which gives an empty list to some. */
-  const seen = async () => [await asked(), await asked("&filter[name]=P5")];
+  const seen = async () => [await asked(first), await asked(second, "&filter[name]=P5")];
   const [row] = await change("acme", ({ build, rows, workspaceId }) =>
     rows(build.selectFrom("sys_token").select("member_id").where("workspace_id", "=", workspaceId), {
       member_id: "id",

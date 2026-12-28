@@ -163,8 +163,27 @@ onceOf(test)(
   },
 );
 
-for (const engine of engines) {
-  test(`${engine}: (S) a token that was stopped does not count because connections still have an old transaction open`, async (t) => {
+/** What still counts of a token, as a look alone and as a list that needs no transaction. */
+const waysToAsk = {
+  look: async (database: Database, workspace: string, secret: string) =>
+    (await findTokens(database, workspace, [secret])).get(secret)?.counts,
+  list: async (database: Database, workspace: string) => {
+    const [row] = await database.read(
+      workspace,
+      ({ build, rows }) => {
+        const all = build.selectFrom("sys_token").select(({ fn }) => fn.countAll().as("count"));
+        const query = all.where("workspace_id", "=", workspace).where("stopped_at", "is", null);
+        return rows(query, { count: "integer" });
+      },
+      { alone: "list" },
+    );
+    return row?.count === 1;
+  },
+};
+for (const [engine, way] of engines.flatMap((one) =>
+  (["look", "list"] as const).map((other) => [one, other] as const),
+)) {
+  test(`${engine}: (S) a ${way} does not count a stopped token because connections still have an old transaction open`, async (t) => {
     let database: Database | undefined;
     t.after(() => database?.close());
     const options = await emptyDatabase(t, engine);
@@ -196,7 +215,7 @@ for (const engine of engines) {
       });
     await Promise.all([leaveOpen(), leaveOpen()]);
     await askServer(options, `UPDATE sys_token SET stopped_at = ${clock[engine]}`);
-    const counts = async () => (await findTokens(opened, workspace, [secret])).get(secret)?.counts;
+    const counts = () => waysToAsk[way](opened, workspace, secret);
     await assert.rejects(counts(), { code: "database.unavailable" });
     assert.equal(await counts(), false); // Both connections are closed.
   });

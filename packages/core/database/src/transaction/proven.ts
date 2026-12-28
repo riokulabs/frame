@@ -61,6 +61,7 @@ export function aloneOn<T>(
   signal?: AbortSignal,
 ): (connection: Connection, hasNames: boolean) => Promise<Ending<T> | undefined> {
   let needsTransaction = false;
+  let wasOpen = false;
   return async (connection, hasNames) => {
     if (needsTransaction || connection.proof?.() === undefined) {
       return undefined;
@@ -72,6 +73,20 @@ export function aloneOn<T>(
       broken = onAnother(connection);
       return broken;
     };
+    const prove = async (answer: Answer) => {
+      const found = await provedBy(connection, answer);
+      if (found === "other") {
+        throw giveUp();
+      }
+      if (found === "open") {
+        // A transaction would not notice another open one, so the second try goes alone too.
+        broken = wasOpen ? unavailable() : onAnother(connection);
+        connection.breakOff();
+        wasOpen = true;
+        throw broken;
+      }
+      isProven = true;
+    };
     const query: Ask = async (text, values, ms = usualMs, isKept = false) => {
       if (isProven || ms < usualMs || !text.startsWith("select ")) {
         needsTransaction = true;
@@ -82,10 +97,7 @@ export function aloneOn<T>(
       const mayHaveName = isKept && hasNames && (engine === "mariadb" || kind === "record");
       const answer = await withoutBeginning(connection, () => connection.query(proving, values, mayHaveName));
       if (answer.rows.length > 0) {
-        if ((await provedBy(connection, answer)) !== "as given") {
-          throw giveUp();
-        }
-        isProven = true;
+        await prove(answer);
       }
       return withoutProof(answer);
     };
