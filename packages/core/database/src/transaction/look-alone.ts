@@ -80,7 +80,8 @@ export function lookOnce(engine: Engine, pool: AppPool, { kind, statement, value
       connection.breakOff();
     }, usualMs + 1000);
     try {
-      const { rows } = await connection.query(engine === "mariadb" ? limits + text : text, values[engine], hasNames);
+      const asks = () => connection.query(engine === "mariadb" ? limits + text : text, values[engine], hasNames);
+      const { rows } = await all.run(kind, connection, asks);
       if (await connection.isAsFound()) {
         return { value: rows };
       }
@@ -89,15 +90,15 @@ export function lookOnce(engine: Engine, pool: AppPool, { kind, statement, value
     } finally {
       clearTimeout(limit);
     }
-    // Its time and its records are those of the beginning of a transaction that somebody has left open.
+    // Its time and its records are those of the beginning of a transaction that somebody has left open. That says nothing about how
+    // quick the database is, so the second look goes alone too: a transaction would not notice another open one.
     connection.breakOff();
     const isSecond = wasOpen;
     wasOpen = true;
     throw isSecond ? unavailable() : notBegun(unavailable(), "broke");
   };
   return {
-    alone: (connection, hasNames) =>
-      all.mayBegin(kind) ? all.run(kind, connection, () => send(connection, hasNames)) : undefined,
+    alone: (connection, hasNames) => (all.mayBegin(kind) ? send(connection, hasNames) : undefined),
     async inTransaction(query) {
       const { rows } = await query(text, values[engine], undefined, true);
       all.hasRead(kind);
