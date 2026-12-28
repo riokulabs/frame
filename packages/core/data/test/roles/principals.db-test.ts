@@ -7,6 +7,7 @@ import { type Database, openDatabase, type Session, stored, tryAgain } from "@un
 import { roleStore } from "../../src/roles/roles.ts";
 import { makeRecordStore } from "../../src/run/run.ts";
 import type { At, Attempt } from "../../src/save/save.ts";
+import { principalFrom, rolesWith } from "../../src/who/who.ts";
 import { accessFor, acme, birch, idOf, model, reads } from "../find/support/desk.ts";
 import { databaseFor, engine, onceOf } from "../support/database.ts";
 import { breakable } from "../support/line.ts";
@@ -205,7 +206,7 @@ once(`${engine}: (S) of 60 who are looked up at once, only those who lost someth
     for (const [index, id] of members.entries()) {
       await addMember(session, id, { user: idOf(500 + index) }, `role${index}`, "all");
     }
-    for (const index of [0, 1, 2, 3, 4, 5]) {
+    for (const index of [0, 1, 2, 3, 4, 5, 8]) {
       const { build, workspaceId } = session;
       const [name, scope] = ["shop", "read"];
       await session.run(
@@ -233,19 +234,24 @@ once(`${engine}: (S) of 60 who are looked up at once, only those who lost someth
   });
   const askers: readonly Asker[] = [
     ...members.map(asks),
-    ...[byToken(0), byToken(1), byToken(2), byToken(3), byToken(4, 5), byToken(5)],
+    ...[byToken(0), byToken(1), byToken(2), byToken(3), byToken(4, 5), byToken(5), byToken(8)],
     ...[asks(idOf(99)), { kind: "system", role: "nightly" } as const, asks(members[0] ?? "")],
   ];
   const own = (index: number) => has(members[index] ?? "", "all", `role${index}`);
   const expected = [
     ...members.map((id, index) => (index === 7 || index === 3 ? [] : index === 8 ? has(id) : own(index))),
     // A token that was stopped, one whose member is suspended, and one that belongs to somebody else.
-    ...[own(0), own(1), [], [], [], own(5)],
+    ...[own(0), own(1), [], [], [], own(5), has(members[8] ?? "")],
     ...[[], [{ kind: "system", roles: ["nightly"] }], own(0)],
   ];
   assert.deepEqual(await places.at(acme, (at) => roleStore.principalsOfEach(at, askers)), expected);
   for (const [index, asker] of askers.entries()) {
     assert.deepEqual(await asked(asker), expected[index]);
+    if (asker.kind === "token") {
+      // Beside a list, the same person comes as one value. Nobody and somebody without a role are not the same.
+      const [row] = await database.read(acme, (session) => session.rows(rolesWith(session, asker), { roles: "json" }));
+      assert.deepEqual([principalFrom(asker, row?.roles)].filter(Boolean), expected[index]);
+    }
   }
   const users = [idOf(501), idOf(507), idOf(999), idOf(500)];
   const found = await places.at(acme, (at) => roleStore.membersOf(at, users));

@@ -18,6 +18,7 @@ import {
 import { type FormStage, formsOf, formTable, stageAlone } from "./form-in-use.ts";
 import { checkFor, type Keeping } from "./kept.ts";
 import { type Look, lookOnce } from "./look-alone.ts";
+import { type Alone, aloneOn } from "./proven.ts";
 import { type Ending, isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
 import { settingsFor } from "./settings.ts";
@@ -61,6 +62,11 @@ export interface CallOptions {
   readonly signal?: AbortSignal;
   /** Only for a question that failed because one of its statements had a name. */
   readonly withoutNames?: boolean;
+  /**
+   * Only for `read`, and for a function that sends one statement. If its answer has no row, another one follows that gives a row whatever
+   * it finds. On a connection that nobody shares they go without a transaction. Everywhere else, and if more is sent, there is one as always.
+   */
+  readonly alone?: Alone;
 }
 
 /** The two ways to reach records. Both name one workspace (rule 9). */
@@ -116,7 +122,14 @@ export function callsOf(engine: Engine, pool: Pool, options?: CallsOptions): Cal
     (kind: keyof Calls): Calls["read"] =>
     (workspaceId, run, options) => {
       const inSession = (query: Ask, work: Work) => run(sessionOf(workspaceId, query, work));
-      return inWorkspace(engine, pool, kind, workspaceId, inSession, { ...options, isOfSession: true });
+      const { alone, statementMs = usualMs, signal } = options ?? {};
+      return inWorkspace(engine, pool, kind, workspaceId, inSession, {
+        ...{ ...options, isOfSession: true },
+        alone:
+          kind === "read" && alone !== undefined && statementMs === usualMs
+            ? aloneOn(engine, alone, inSession, signal)
+            : undefined,
+      });
     };
   return { read: call("read"), transaction: call("transaction") };
 }
@@ -142,11 +155,11 @@ export async function inWorkspace<T>(
   return inTransaction(engine, pool, kind, run, options);
 }
 
-interface InTransactionOptions<T> extends CallOptions {
+interface InTransactionOptions<T> extends Omit<CallOptions, "alone"> {
   /** Every statement goes through a session, whose rules allow none that leaves something on the connection. */
   readonly isOfSession?: boolean;
   /** Gives the result without a transaction, or nothing if it needs one. */
-  readonly alone?: (connection: Connection, hasNames: boolean) => Promise<Ending<T>> | undefined;
+  readonly alone?: ((connection: Connection, hasNames: boolean) => Promise<Ending<T> | undefined>) | undefined;
 }
 
 /** Who has this token or this cookie. It counts like a transaction that reads, and needs none while the database is quick. */
@@ -195,9 +208,9 @@ export async function inTransaction<T>(
         // From before the transaction begins, so `contract` waits for each one that may have read an older form.
         const open = formsOf(pool)?.enter();
         try {
-          const looking = alone?.(connection, hasNames);
-          if (looking !== undefined) {
-            return await looking;
+          const ended = await inside.run(own, async () => alone?.(connection, hasNames && !withoutNames));
+          if (ended !== undefined) {
+            return ended;
           }
           const transaction = await begin(engine, connection, kind, beginning, {
             ...{ statementMs, isOfSession },

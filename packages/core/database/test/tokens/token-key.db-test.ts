@@ -216,8 +216,8 @@ const others = {
   mariadb: {
     ...{ time_zone: "'+09:00'", foreign_key_checks: "0", sql_select_limit: "0", sql_mode: "''" },
     ...{ innodb_lock_wait_timeout: "1", idle_transaction_timeout: "1", max_statement_time: "0" },
-    ...{ transaction_isolation: "'READ-UNCOMMITTED'", transaction_read_only: "1", autocommit: "0" },
     group_concat_max_len: "4",
+    ...{ transaction_isolation: "'READ-UNCOMMITTED'", transaction_read_only: "1", autocommit: "0" },
   },
 };
 for (const engine of engines) {

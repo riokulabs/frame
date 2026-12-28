@@ -6,6 +6,7 @@ import type { Forms, Json, Ref } from "@unpublished/contracts";
 import { columnAs, type Session, stored, type Table, TooManyValues, whereOf } from "@unpublished/database";
 import type { AnyCollection, Field, Model } from "@unpublished/schema";
 import { RaisedDataError } from "../error.ts";
+import type { Guess } from "../who/who.ts";
 import type { Condition } from "./behind.ts";
 import { columnsOf } from "./columns.ts";
 import { tooLargeWith } from "./limits.ts";
@@ -13,6 +14,7 @@ import type { LastRecord } from "./mark.ts";
 import { fieldsOf, keyOf, type SortPart } from "./names.ts";
 import { type Half, type Joined, orderOf } from "./order.ts";
 import { linkTableIn } from "./several-links.ts";
+import { askWho, rowsWithWho } from "./with-who.ts";
 
 export interface Listed {
   readonly model: Model;
@@ -37,6 +39,8 @@ export interface Listed {
   readonly offset: number;
   /** The last record of the page before. */
   readonly after?: LastRecord;
+  /** The rule is that of these roles. The answer says whether whoever asks has them. */
+  readonly guess?: Guess;
   /**
    * "short": in the place of a text with more than `bytes`, its size. "long": only the texts with more. Absent: each text. One that
    * whoever asks may not read never comes, and neither does its size.
@@ -83,8 +87,19 @@ export async function readRows(session: Session, listed: Listed) {
         .reduce((all, { value, direction }) => all.orderBy(value, direction), selection)
         .limit(missing)
         .offset(offset);
-      rows.push(...(await rowsOf(session, listed, query, shape)));
+      // A row says who asks, and the next statement is in the same transaction.
+      const { guess } = rows.length === 0 ? listed : {};
+      rows.push(
+        ...(await (guess === undefined
+          ? rowsOf(session, listed, query, shape)
+          : rowsWithWho(session, guess, (column, form) =>
+              rowsOf(session, listed, query.select(column), { ...shape, ...form }),
+            ))),
+      );
     }
+  }
+  if (rows.length === 0 && listed.guess !== undefined) {
+    await askWho(session, listed.guess);
   }
   const end = rows.length > limit ? rows[limit - 1] : undefined;
   const last = end && { values: places.map(({ as }) => end[as] ?? null), id: String(end["id"]) };

@@ -2,7 +2,7 @@
 import type { Asker, Principal } from "@unpublished/access";
 import { sessionOf } from "../run/run.ts";
 import type { At } from "../save/save.ts";
-import { type MemberWithRoles, memberOf, membersOf, principalsOf, principalsOfEach } from "./principals.ts";
+import { type MemberWithRoles, memberOf, membersOf, principalsOf, principalsOfEach } from "../who/who.ts";
 
 export {
   type ChangeRole,

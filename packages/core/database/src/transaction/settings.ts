@@ -18,6 +18,8 @@ const inMariadb = (statementMs: number) => ({
   ...{ time_zone: "'+00:00'", foreign_key_checks: "1", sql_select_limit: "18446744073709551615" },
   sql_mode: "'STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,NO_ZERO_DATE,NO_ZERO_IN_DATE'",
   ...{ innodb_lock_wait_timeout: "3", idle_transaction_timeout: "10", max_statement_time: String(statementMs / 1000) },
+  // The roles of somebody come as one list. No list is as long, and one that MariaDB had cut could look whole.
+  group_concat_max_len: "16777216",
 });
 
 // The schema stands before the function, because the path is not ours yet.
@@ -43,7 +45,6 @@ const staying = {
   mariadb: {
     ...inMariadb(usualMs),
     ...{ transaction_isolation: "'REPEATABLE-READ'", transaction_read_only: "0", autocommit: "1" },
-    group_concat_max_len: "16777216", // No list of roles is as long.
   },
 };
 /** A test changes each of them. */
