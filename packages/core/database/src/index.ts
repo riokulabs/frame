@@ -52,7 +52,9 @@ export {
   type ChangeKind,
   type ChangeRef,
   type Cost,
+  beginCode,
   checkHistory,
+  describePlannedCode,
   findOpen,
   finishMigration,
   type History,
@@ -69,6 +71,8 @@ export {
   readHistory,
   storedCollections,
   storedNames,
+  type WorkedOutBy,
+  writeUnfinishedTypes,
 } from "./plan/plan.ts";
 export {
   type AgreedLoss,
@@ -79,6 +83,7 @@ export {
   clockOf,
   contract,
   type DatabaseClock,
+  describeCode,
   expand,
   type FillTask,
   type Form,

@@ -36,6 +36,7 @@ import { removeIfEmpty } from "./remove-months.ts";
 import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 import { expandControlForms, expandForms } from "./run-forms.ts";
 
+export { describeCode } from "./by-code/by-code.ts";
 export { clockOf, type DatabaseClock, newIdAt } from "./clock.ts";
 export { whileCommandRuns, whileCounted } from "./command-process.ts";
 export type { ConnectionsFound } from "./connections.ts";

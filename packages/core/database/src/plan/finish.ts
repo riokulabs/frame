@@ -12,9 +12,15 @@ import {
   hashOfMigration,
   type MigrationProblem,
   type Outcome,
-  type RecordedCode,
 } from "./migration.ts";
-import { type CodeAnswers, type DescribeCode, hashOfCode, recordCode } from "./record-code.ts";
+import {
+  type CodeAnswers,
+  type CodeRecorded,
+  type DescribeCode,
+  hashOfCode,
+  recordCode,
+  type WorkedOutBy,
+} from "./record-code.ts";
 import { codeFor, removeUnfinished, renameCode, unfinishedName, writeMigration } from "./write.ts";
 
 const slugForm = /^[a-z0-9-]{1,40}$/;
@@ -34,6 +40,8 @@ export interface MigrationFinished {
   readonly file?: string;
   /** The finished files that say something else of their code now. */
   readonly corrected?: readonly string[];
+  /** What the code of these migrations works out, if any has code. */
+  readonly workedOut?: readonly WorkedOutBy[];
 }
 
 /** `describe` loads the code of a migration, if one has any. Throws for a wrong slug, or if it cannot write. */
@@ -56,10 +64,10 @@ export async function finishMigration(
   if (!correction.ok) {
     return correction;
   }
-  const { corrected } = correction;
-  const alsoCorrected = corrected.length === 0 ? {} : { corrected };
+  const { corrected, workedOut } = correction;
+  const alsoCorrected = corrected.length === 0 ? {} : { corrected, workedOut };
   if (next === undefined && corrected.length > 0) {
-    return { ok: true, corrected };
+    return { ok: true, ...alsoCorrected };
   }
   if (next === undefined) {
     const message = "There is no unfinished migration.";
@@ -93,18 +101,19 @@ export async function finishMigration(
   const name = freeName(slug, new Set(finished.map((one) => one.name)));
   if (nextCode === undefined) {
     await writeMigration(folder, name, { ...next, hash });
-  } else {
-    const text = codeFor(name, nextCode);
-    const code = await codeOf(describe, { file: nextCodePath, text }, { migration: next, name }, last, { confirm });
-    if (!code.ok) {
-      return code;
-    }
-    // This file first: a run that stops here finds the code under its old name, and goes on.
-    await writeMigration(folder, name, { ...next, hash, code: code.code });
-    await renameCode(folder, name, nextCode);
+    await removeUnfinished(folder);
+    return { ok: true, file: pathOf(name), ...alsoCorrected };
   }
+  const text = codeFor(name, nextCode);
+  const code = await codeOf(describe, { file: nextCodePath, text }, { migration: next, name }, last, { confirm });
+  if (!code.ok) {
+    return code;
+  }
+  // This file first: a run that stops here finds the code under its old name, and goes on.
+  await writeMigration(folder, name, { ...next, hash, code: code.code });
+  await renameCode(folder, name, nextCode);
   await removeUnfinished(folder);
-  return { ok: true, file: pathOf(name), ...alsoCorrected };
+  return { ok: true, file: pathOf(name), ...alsoCorrected, workedOut: [...workedOut, ...code.workedOut] };
 }
 
 const cannotLoad: DescribeCode = () => {
@@ -117,7 +126,7 @@ async function codeOf(
   { migration }: FinishedMigration,
   before: FinishedMigration | undefined,
   answers: CodeAnswers,
-): Promise<Outcome<{ readonly code: RecordedCode }>> {
+): Promise<Outcome<CodeRecorded>> {
   const described = await describe(given);
   return described.ok
     ? recordCode(migration, before?.migration, { ...given, changes: described.changes }, answers)
@@ -130,8 +139,9 @@ async function correctCode(
   finished: History["finished"],
   confirm: readonly ChangeRef[],
   describe: DescribeCode,
-): Promise<Outcome<{ readonly corrected: readonly string[] }>> {
+): Promise<Outcome<Required<Pick<MigrationFinished, "corrected" | "workedOut">>>> {
   const corrected: FinishedMigration[] = [];
+  const workedOut: WorkedOutBy[] = [];
   for (const [at, one] of finished.entries()) {
     const { name, migration, code: text } = one;
     const { code: known } = migration;
@@ -144,11 +154,12 @@ async function correctCode(
       return code;
     }
     corrected.push({ name, migration: { ...migration, code: code.code } });
+    workedOut.push(...code.workedOut);
   }
   for (const { name, migration } of corrected) {
     await writeMigration(folder, name, migration);
   }
-  return { ok: true, corrected: corrected.map(({ name }) => pathOf(name)) };
+  return { ok: true, corrected: corrected.map(({ name }) => pathOf(name)), workedOut };
 }
 
 const failed = (...problems: MigrationProblem[]) => ({ ok: false, problems }) as const;

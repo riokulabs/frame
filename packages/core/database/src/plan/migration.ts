@@ -9,7 +9,7 @@ import {
   plainForm,
   type Ref,
 } from "@unpublished/schema";
-import type { Change } from "./compare.ts";
+import type { Change, ChangeRef } from "./compare.ts";
 
 /** A key that has another package than before (rule 29). */
 export interface Adopted {
@@ -96,6 +96,8 @@ export type MigrationCode =
   | "workspace.other_app";
 
 export interface MigrationProblem {
+  /** Which change a yes would be for, if that is all that is missing. */
+  readonly change?: ChangeRef;
   readonly code: MigrationCode;
   readonly message: string;
   readonly where: readonly Place[];

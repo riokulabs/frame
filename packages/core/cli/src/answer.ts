@@ -61,18 +61,22 @@ const nextCommands: Partial<Record<string, string>> = {
 };
 
 /** A problem as the packages below give it. */
-type Given = Omit<CliProblem, "where"> & { readonly where: readonly (string | FilePlace)[] };
+type Given = Omit<CliProblem, "where"> & {
+  readonly where: readonly (string | FilePlace)[];
+  /** Only for what the code of a migration does: that yes is taken when it is finished. */
+  readonly change?: unknown;
+};
 
-export function fixOf({ code, fix }: Pick<CliProblem, "code" | "fix">): string {
-  const next = nextCommands[code];
+export function fixOf({ code, fix, change }: Pick<Given, "code" | "fix" | "change">): string {
+  const next = change === undefined ? nextCommands[code] : "migrate finish --answers <file>";
   return next === undefined ? fix : `${fix} The command: "${program} ${next}".`;
 }
 
-export const asProblem = ({ code, where, message, fix }: Given): CliProblem => ({
+export const asProblem = ({ code, where, message, fix, change }: Given): CliProblem => ({
   code,
   where: where.map(placeText),
   message,
-  fix: fixOf({ code, fix }),
+  fix: fixOf({ code, fix, change }),
 });
 
 /** A problem as a part of a result, such as a warning. */

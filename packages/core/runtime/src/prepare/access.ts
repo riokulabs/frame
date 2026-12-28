@@ -1,5 +1,5 @@
 // The access rules of an app: who may do what (RFC 22 rules 1, 37 and 38).
-import { type AccessRead, makeAccess } from "@unpublished/access";
+import { type AccessRead, makeAccess, type WorkedOutField } from "@unpublished/access";
 import { allowedFor } from "@unpublished/actions";
 import {
   type AppConfig,
@@ -24,6 +24,7 @@ interface Known {
   readonly holdsSecret: LoadedApp["holdsSecret"];
   readonly areSecretsRead: boolean;
   readonly testRole?: boolean | undefined;
+  readonly workedOut?: readonly WorkedOutField[] | undefined;
 }
 
 /** The names of the roles of the app, once `accessOf` has found no mistake in them. */

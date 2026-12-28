@@ -1,7 +1,7 @@
 // Turns the folder of an app into everything that a running app needs (RFC 20). It asks no database.
 
 import { resolve } from "node:path";
-import type { Access, AccessProblem, AccessRead } from "@unpublished/access";
+import type { Access, AccessProblem, AccessRead, WorkedOutField } from "@unpublished/access";
 import type { CodeRounds } from "@unpublished/actions";
 import type { EntryProblem, Fake, FoundSecret, LoadedApp, LoadProblem } from "@unpublished/contracts";
 import type { History } from "@unpublished/database";
@@ -79,6 +79,11 @@ export interface PrepareOptions {
    * Only `testing` gives this: the secret of a signed route of the app, by its reference. Nobody asks for the real one then.
    */
   readonly routeSecret?: (reference: string) => string;
+  /**
+   * What the code of a planned migration works out. Then the warnings name whoever would see more by it. The migrations are not looked at,
+   * because this one is not finished yet. Never for a start.
+   */
+  readonly workedOut?: readonly WorkedOutField[] | undefined;
   /** Called before each step that runs, and once more after it, with its problems (RFC 26 rule 24). */
   readonly onStep?: (step: Step, problems?: readonly AppProblem[]) => void;
   /** Called before each plugin and each file of the app is loaded (RFC 26 rule 23). */
@@ -95,7 +100,8 @@ export async function prepareApp(
   environment?: Environment,
   prepareOptions: PrepareOptions = {},
 ): Promise<Prepared<PreparedApp>> {
-  const { testRole, migrationsIn, outside = true, forMigrations = false, fakes = [], onStep, onLoad } = prepareOptions;
+  const { testRole, migrationsIn, outside = true, forMigrations = false, fakes = [], onStep, onLoad, workedOut } =
+    prepareOptions;
   const folder = resolve(appFolder); // Once: the current folder may change between the steps.
   const withMigrations = migrationsIn === undefined ? folder : resolve(migrationsIn);
   const ran = stepsFor(onStep);
@@ -105,7 +111,7 @@ export async function prepareApp(
     return { ok: false, problems: read.problems, notRun };
   }
   const model = await ran("schema", () => modelOf(folder, read.app, read.warnings));
-  const past = model.ok ? await ran("migrations", () => historyOf(withMigrations, model.value, outside)) : undefined;
+  const past = model.ok ? await ran("migrations", () => (workedOut === undefined ? historyOf(withMigrations, model.value, outside) : noHistory)) : undefined;
   const required = model.ok ? requiredFor(model.value.model) : [];
   let mode: LoadedApp["mode"] | undefined;
   const onMode = (found: LoadedApp["mode"]) => {
@@ -150,7 +156,7 @@ export async function prepareApp(
     actions &&
     (await ran("access", () => {
       const rules = accessOf({
-        ...{ model: model.value.model, catalog: actions, own: own.code.entries, testRole },
+        ...{ model: model.value.model, catalog: actions, own: own.code.entries, testRole, workedOut },
         ...{ plugins: read.app.plugins, mayUse: read.app.config.mayUse, holdsSecret: loaded.app.holdsSecret },
         areSecretsRead: outside,
       });
@@ -198,6 +204,8 @@ export async function prepareApp(
   };
   return { ok: true, value };
 }
+
+const noHistory = { ok: true, history: { finished: [] }, isCompared: false } as const;
 
 /** Those that a test gives to the signed routes of the app. */
 function madeSecrets(

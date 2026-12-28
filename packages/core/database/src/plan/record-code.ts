@@ -52,12 +52,29 @@ const refOf = ({ owner, id }: Ref): Ref => ({ owner, id });
 const isFor = (ref: { readonly collection: Ref; readonly field?: Ref }, collection: Ref, field: Ref) =>
   isSame(ref.collection, collection) && ref.field !== undefined && isSame(ref.field, field);
 
+/** For whoever shows it, or looks who may read it. */
+export interface WorkedOutBy {
+  readonly collection: Ref & { readonly name: string };
+  readonly field: Ref & { readonly name: string };
+  /** With the names from before the migration. */
+  readonly from: readonly (Ref & { readonly name: string })[];
+}
+export interface CodeRecorded {
+  readonly code: RecordedCode;
+  readonly workedOut: readonly WorkedOutBy[];
+}
+
 /** One field of `to`, with all that is known of it. */
 interface NewField {
   readonly collection: Collection;
   readonly field: Field;
   readonly from: readonly Field[];
+  /** Those of `from` that count as personal before this migration or after it. */
+  readonly personal: readonly Field[];
 }
+
+/** Without the mark, nobody has decided, and a field counts as personal. A state never does. */
+const isPersonal = ({ personal, type }: Field) => personal ?? type !== "state";
 
 /**
  * Finds the fields that the code names, or says what is wrong with them. `before` is the migration that this one follows. A corrected
@@ -68,12 +85,17 @@ export function recordCode(
   before: Migration | undefined,
   { file, text, changes }: GivenCode,
   { confirm = [], known }: CodeAnswers = {},
-): Outcome<{ readonly code: RecordedCode }> {
+): Outcome<CodeRecorded> {
   const problemAt = (code: MigrationCode, message: string, fix: string, place?: string): MigrationProblem => ({
     code,
     message,
     where: [{ file, ...(place !== undefined && { place }) }],
     fix,
+  });
+  const yesFor = ({ collection, field }: NewField): ChangeRef => ({
+    collection: refOf(collection),
+    field: refOf(field),
+    change: "add",
   });
   const invalid = (message: string, fix: string, place?: string) =>
     problemAt("migration.invalid_code", message, fix, place);
@@ -97,9 +119,10 @@ export function recordCode(
   const fields = found.map((one) => recorded(one, confirm, known));
   problems.push(
     ...found.flatMap((one, at) =>
-      wrongWith(migration, one, fields[at]?.confirmed === true).map(({ code, message, fix }) =>
-        problemAt(code, message, fix, placeOf(one)),
-      ),
+      wrongWith(migration, one, fields[at]?.confirmed === true).map(({ code, message, fix }) => ({
+        ...problemAt(code, message, fix, placeOf(one)),
+        ...(code === "migration.confirm_loss" && { change: yesFor(one) }),
+      })),
     ),
   );
   if (problems.length === 0 && known !== undefined && !worksOutTheSame(known.fields, fields)) {
@@ -108,7 +131,16 @@ export function recordCode(
       invalid(message, "leave the collections and `to` as they were, and plan another migration for the rest."),
     );
   }
-  return problems.length > 0 ? { ok: false, problems } : { ok: true, code: { hash: hashOfCode(text), fields } };
+  if (problems.length > 0) {
+    return { ok: false, problems };
+  }
+  const named = (one: Ref & { readonly name: string }) => ({ ...refOf(one), name: one.name });
+  const workedOut = found.map(({ collection, field, from }) => ({
+    collection: named(collection),
+    field: named(field),
+    from: from.map(named),
+  }));
+  return { ok: true, code: { hash: hashOfCode(text), fields }, workedOut };
 }
 
 /** Whether a finished file says of its code what fits this migration. Somebody else may have written it. */
@@ -163,7 +195,10 @@ function fieldsOf(
       to.length === 0 ? "`to` names no field." : `This migration adds no ${listed(notNew)} to ${shown}.`;
     wrong.push({ message, fix: "name in `to` the fields that are new in this migration." });
   }
-  return { fields: targets.map((field) => ({ collection, field, from: sources })), wrong };
+  const personal = sources.filter(
+    (source) => isPersonal(source) || collection.fields.some((field) => isSame(field, source) && isPersonal(field)),
+  );
+  return { fields: targets.map((field) => ({ collection, field, from: sources, personal })), wrong };
 }
 const listed = (names: readonly string[]) => listOf(names.map(safeText));
 
@@ -223,14 +258,13 @@ function whyNot({ collection, field }: NewField): string | undefined {
 }
 
 /** What counts as personal, if the new field does not. */
-const personalIn = ({ field, from }: NewField): readonly string[] =>
-  field.personal === true ? [] : from.filter((one) => one.personal === true).map(({ name }) => name);
+const personalIn = ({ field, personal }: NewField): readonly string[] =>
+  isPersonal(field) ? [] : personal.map(({ name }) => name);
 
 /** A yes holds for the fields that are read now. If a correction reads another one, somebody has to say it again. */
 function recorded(one: NewField, confirm: readonly ChangeRef[], known: RecordedCode | undefined): CodeField {
-  const { collection, field, from } = one;
+  const { collection, field, from, personal } = one;
   const old = known?.fields.find((other) => isFor(other, collection, field));
-  const personal = from.filter((source) => source.personal === true);
   const isCovered =
     old?.confirmed === true && personal.every((source) => old.from.some((other) => isSame(other, source)));
   const isAgreed = confirm.some(
