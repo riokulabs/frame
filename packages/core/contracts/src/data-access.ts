@@ -28,6 +28,9 @@ export interface FindOptions {
  * An answer can lack what somebody else saved in the last 5 seconds. With `strong: true`, it has everything that was saved
  * before this request began, or in a job, before this try. For `find`, `page` and `each`, it stands in the question. An action
  * never reads anything old, so it changes nothing there.
+ *
+ * It keeps nobody else out: what was read can change a moment later. Code that reads a value and then saves something by it belongs into an
+ * action, or changes the record with its version.
  */
 export interface StrongOption {
   readonly strong?: boolean;

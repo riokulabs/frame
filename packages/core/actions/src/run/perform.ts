@@ -161,9 +161,14 @@ export async function perform(
   const { collections, stepsOf } = world;
   const { settings } = world.contextOf(action.owner, { workspaceId, bearers, data: part.data });
   const late = (error: Error) => world.report({ action: action.name, error });
-  // An action that it called and did not wait for ends with it.
-  const over = new AbortController();
-  const from = { action, bearers, level, signal: AbortSignal.any([signal, over.signal]) };
+  let over: AbortController | undefined;
+  let from: Parameters<typeof call>[0] | undefined;
+  /** Made for the first action that it calls. One that it did not wait for ends with it. */
+  const asCaller = () => {
+    over ??= new AbortController();
+    from ??= { action, bearers, level, signal: AbortSignal.any([signal, over.signal]) };
+    return from;
+  };
   const { ctx, collectionOf, end } = contextFor({
     action,
     data: part.data,
@@ -178,7 +183,7 @@ export async function perform(
     late,
     asks: world.asksData,
     emit: (name, record) => emit({ name, record, part: part.place }),
-    run: (name, input) => call(from, name, input),
+    run: (name, input) => call(asCaller(), name, input),
   });
   const code = ofRoute ?? world.run.get(action.name);
   const work = () =>
@@ -187,7 +192,7 @@ export async function perform(
       : ofModel(world, { action, values, seen }, part, collectionOf);
   // When the time is over, `end` closes `ctx`, so the code can change nothing more.
   const { ran, first, running, forgotten } = await within(signal, () => closing(work, end), end).finally(() =>
-    over.abort(),
+    over?.abort(),
   );
   if (first !== undefined) {
     throw failureOfContext(world, action, first);

@@ -44,32 +44,32 @@ With Prisma or TypeORM, in NestJS too, this is SQL by hand or a script of one's 
 ### What the developer writes
 
 1. The code of a migration stands beside its file and has its name: `migrations/next.ts`, and once it is finished `migrations/<UTC time>-<slug>.ts`. Its default export is what `changeRecords` gives, or a list of these.
-2. `migrate plan` writes `next.types.ts` beside it, with the fields of each collection before and after this migration. `finish` gives it the new name too, also in the line that imports it. So the code still compiles when the schema of today is another one.
+2. `migrate plan` writes `next.types.ts` beside it, with the fields of each collection before and after this migration. `finish` gives it the new name too, also in the line that imports it. It is written once there is code, or with `--code`. So the code still compiles when the schema of today is another one.
 3. `from` names fields before the migration, also one that it removes. `to` names fields that are new in it. A field stands in `to` once in the whole migration.
 4. A field in `to` is a `string`, `text`, `integer`, `decimal`, `money`, `boolean`, `date`, `datetime` or `enum`. Any other one, a `unique` one, and a collection that is append-only give `migration.unsupported_change`.
 5. A field in `to` has no fill value besides, and needs none if it is required. One gives `migration.invalid_fill`.
 6. `change` gets the values in `from` as `data` gives them, `null` for a missing one, and nothing else. It gives each field in `to` and no other one.
-7. The file imports only from the framework: `changeRecords`, `Decimal`, `Money`, and its types.
+7. The file imports only from the framework: `changeRecords`, `Decimal`, `Money`, and its types. Another file, another package and any other name of the framework are refused when it is loaded. Three kinds of names are not refused, because the code gets nothing with them (rule 16): a module of Node.js such as `node:fs`, a path into the folder of the process itself, and an address with `data:`.
 8. What breaks rule 1, 3 or 7 gives `migration.invalid_code`, when planning and when finishing.
 
 ### What the plan says
 
 9. The plan shows each `from` and `to`. It asks no database.
-10. `plan` and `finish` both work this out from the code as it is then, `finish` also for a correction (rule 13). They name a role and both fields if the role may read a field in `to`, and may not read one in `from` for the same records. Only the same condition for both, or none for `from`, counts as the same. If an access rule compares a field in `to`, they name the role and the field.
-11. If a field in `from` is `personal` and one in `to` is not, `finish` gives `migration.confirm_loss` until there is a yes.
+10. `plan` and `finish` both work this out from the code as it is then, `finish` also for a correction (rule 13). They name a role and both fields if the role may read a field in `to`, and may not read one in `from` for the same records. Only the same condition for both, or none for `from`, counts as the same. If an access rule compares a field in `to`, they name the role and the field. For a field in `from` that this migration removes, no role says any more whether it could be read, so each role that may read the new one is named. If the app cannot be loaded, they say that nobody has looked.
+11. If a field in `from` is `personal` and one in `to` is not, `finish` gives `migration.confirm_loss` until there is a yes. A field without the mark counts as `personal`, and one that gets the mark in this migration does too.
 
 ### Correcting it
 
 12. The file of the migration gets `code`: the SHA-256 of the code, with `\n` at the end of each line, what stands in `from` for each field in `to`, and the yeses of rule 11. None of it counts for `hash`, so the migration stays the same one for the journal and for the migrations after it.
-13. If the code is missing, or is another one than `code` says, everything that reads the migrations gives `migration.changed`. `finish` writes `code` anew for a migration that is finished. The correction may change `change` and `from`, and asks for the yes of rule 11 again if `from` has another `personal` field. If it changes the collections or `to`, that is `migration.invalid_code`.
+13. If the code is missing, or is another one than `code` says, everything that reads the migrations gives `migration.changed`. `finish` writes `code` anew for a migration that is finished. The correction may change `change` and `from`, and asks for the yes of rule 11 again if `from` has another `personal` field. If it changes the collections or `to`, that is `migration.invalid_code`. **Code that no finished migration knows** gives `migration.changed` too: a `.ts` beside a migration without `code`, and one whose name fits no migration. Somebody believes that it ran. `next.ts` and the files with types do not count, and `finish` never takes such code in afterwards.
 14. The journal keeps `code` too, once the migration was expanded to its end. If it is another one then, and the migration is not contracted, `expand` and `contract` give `migration.changed`. A database that was made without running the code (rule 23) has none there, and takes each.
 15. Where it was not expanded to its end, `expand` begins anew with the corrected code.
 
 ### Where it runs
 
-16. The file is only ever loaded in a process of its own, also by `plan` and `finish`, which get `from` and `to` from there. It has the permissions of Node.js: it can read this file and the framework, by their real paths, and can write nothing, start nothing and reach no network. It gets no variable of the environment, and at most 128 MB for its heap.
+16. The file is only ever loaded in a process of its own, also by `plan` and `finish`, which get `from` and `to` from there. For each process, the run makes a new folder that only its own account can open. In it are the text of the file and copies of the part of the framework that the file may import: ordinary files, and never a link. The process has the permissions of Node.js: it can read this folder and its own program, and can write nothing, start nothing and reach no network. The folder goes when the process ends. It gets no variable of the environment, and at most 128 MB for its heap. **What it cannot keep out, or only in part:** the functions with which Node.js sends a signal to another process are taken away before the code is loaded, and `os.setPriority` is not. On Linux, the run also looks at all of its memory every 50 ms and ends it above 512 MB, and tells the system to end it first when memory runs out. A record that needs more is left (rule 19). On macOS and Windows, only the limit of the heap holds.
 17. Its time zone is UTC. The clock and chance throw there: `Date()`, `Date.now()`, `new Date()` without a value, `Temporal.Now`, `performance.now()`, `Math.random()`, `crypto.randomUUID()` `crypto.getRandomValues()`, and `Intl.DateTimeFormat` without a value.
-18. The run gives it at most 1,000 records at a time, of 8 MB together and all of one company. A record that is larger goes alone. For each group, the file is loaded anew, so a variable in it never reaches another company. After 5,000 groups, a new process begins, because each loading keeps some memory. The code never sees a connection or a password.
+18. The run gives it at most 1,000 records at a time, of 8 MB together and all of one company. A record that is larger goes alone. For each group, the file is loaded anew, so a variable in it is empty again. **A process sees the records of one company alone:** the next one gets a new process, because the code can keep a value where loading anew does not reach, such as on `globalThis`, on a prototype or in `process.env`. After 5,000 groups, a new process begins too, because each loading keeps some memory. The code never sees a connection or a password.
 19. If no answer comes for 30 seconds, or the process ends, the records of this group are given one by one, with a second for each. One that gets no answer is left. After 100 of these in a row, the run ends with `migration.invalid_code`.
 
 ### What comes back
@@ -131,15 +131,16 @@ packages/core/cli/src/commands/           migrate-try.ts
 
 ## Errors
 
-| Code                           | When                 | What to do                                                                                                                          |
-| ------------------------------ | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `migration.invalid_code`       | Rules 8 and 19 to 21 | Change the code. The message names the line and what is wrong                                                                       |
-| `migration.unsupported_change` | Rule 4               | Another field, or an action of the app                                                                                              |
-| `migration.invalid_fill`       | Rule 5               | Take the fill value out                                                                                                             |
-| `migration.confirm_loss`       | Rule 11              | Say yes, or mark the new field `personal`                                                                                           |
-| `migration.changed`            | Rule 13              | Bring the code along to this server, or `finish` it again                                                                           |
-| `migration.changed`            | Rule 14              | Contract this database with the code as it was. After that, it asks for the code no more. One that is only for testing is made anew |
-| `migration.records_left`       | Rules 31 and 35      | Correct these records or the code, and run it again                                                                                 |
+| Code                           | When                          | What to do                                                                                                                            |
+| ------------------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `migration.invalid_code`       | Rules 8 and 19 to 21          | Change the code. The message names the line and what is wrong                                                                         |
+| `migration.unsupported_change` | Rule 4                        | Another field, or an action of the app                                                                                                |
+| `migration.invalid_fill`       | Rule 5                        | Take the fill value out                                                                                                               |
+| `migration.confirm_loss`       | Rule 11                       | Say yes, or mark the new field `personal`                                                                                             |
+| `migration.changed`            | Rule 13                       | Bring the code along to this server, or `finish` it again                                                                             |
+| `migration.changed`            | Rule 13, code of no migration | Take the file out. If the migration ran nowhere yet, plan it again with the code. If it did, fill the field with an action of the app |
+| `migration.changed`            | Rule 14                       | Contract this database with the code as it was. After that, it asks for the code no more. One that is only for testing is made anew   |
+| `migration.records_left`       | Rules 31 and 35               | Correct these records or the code, and run it again                                                                                   |
 
 ## Security and tenancy
 

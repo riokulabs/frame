@@ -7,6 +7,7 @@ export type { MissingFor, MissingGrant } from "./holds.ts";
 export { type Access, type AccessOptions, type AccessProblem, type AccessRead, makeAccess } from "./make-access.ts";
 export {
   type Must,
+  onceEach,
   type Part,
   type PastOf,
   type Principal,
@@ -16,3 +17,4 @@ export {
   withoutMember,
 } from "./rule-of.ts";
 export type { Uses, Wholly } from "./uses.ts";
+export type { WorkedOutField } from "./worked-out.ts";

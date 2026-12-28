@@ -1,7 +1,7 @@
 // The process that a command starts to load an app. Here the code of the app and its plugins runs. It writes to the pipe
 // with the number 3 with writes that wait, so that the last name is there even if the code that comes next never ends.
 import { writeSync } from "node:fs";
-import { type Prepared, type PreparedApp, prepareApp } from "@unpublished/runtime";
+import { type Prepared, type PreparedApp, type PrepareOptions, prepareApp } from "@unpublished/runtime";
 import { asProblem, type CliAnswer } from "./answer.ts";
 import type { Message } from "./child.ts";
 
@@ -18,7 +18,10 @@ const thrown = () => {
 };
 
 /** Loads the app in the folder that the process was given. It reads nothing from outside the app. */
-export async function answerWith(answerOf: (prepared: Prepared<PreparedApp>) => CliAnswer): Promise<void> {
+export async function answerWith(
+  answerOf: (prepared: Prepared<PreparedApp>) => CliAnswer,
+  options: Pick<PrepareOptions, "workedOut"> = {},
+): Promise<void> {
   process.on("uncaughtException", thrown);
   const [, , folder = ""] = process.argv;
   try {
@@ -26,6 +29,7 @@ export async function answerWith(answerOf: (prepared: Prepared<PreparedApp>) => 
       folder,
       {},
       {
+        ...options,
         outside: false,
         onLoad: (next) => tell({ loading: next }),
         onStep: (_, problems = []) => problems.length > 0 && tell({ problems: problems.map(asProblem) }),

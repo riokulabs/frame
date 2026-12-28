@@ -5,7 +5,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import type { DayCount } from "../day/count.ts";
 import type { TrialDatabase } from "../support/database.ts";
 import { listFiles, readLists } from "../support/lists.ts";
-import { randomFrom } from "../support/load.ts";
+import { randomFrom } from "../support/people.ts";
 import { inTrial, RunningApp, serverNames, type TrialOptions, type TrialPlace } from "../support/running.ts";
 import { countTrial } from "./count.ts";
 import { answeringEarly, type Fault } from "./faults.ts";

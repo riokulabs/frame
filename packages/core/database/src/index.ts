@@ -48,11 +48,13 @@ export { type ChangesAsked, changesSince, type SavedChange } from "./live/live.t
 export {
   type Adopted,
   type Answers,
+  beginCode,
   type Change,
   type ChangeKind,
   type ChangeRef,
   type Cost,
   checkHistory,
+  describePlannedCode,
   findOpen,
   finishMigration,
   type History,
@@ -69,6 +71,8 @@ export {
   readHistory,
   storedCollections,
   storedNames,
+  type WorkedOutBy,
+  writeUnfinishedTypes,
 } from "./plan/plan.ts";
 export {
   type AgreedLoss,
@@ -79,6 +83,7 @@ export {
   clockOf,
   contract,
   type DatabaseClock,
+  describeCode,
   expand,
   type FillTask,
   type Form,

@@ -85,6 +85,7 @@ Each page says what holds now. When a rule changed, and why, is in the pull requ
 | [RFC 79](./0079-what-the-asker-may-do-and-data-for-another-plugin.md): What the asker may do, and data for another plugin | How does a plugin show and save only what a person may see and do?                         |
 | [RFC 80](./0080-rows-that-belong-to-a-record.md): Rows that belong to a record                                            | What becomes of a draft or a comment when its record goes?                                 |
 | [RFC 81](./0081-who-asks-in-the-same-message.md): Who asks, in the same message as the question                           | How does a list need one message for who asks and what they see, and no right from memory? |
+| [RFC 82](./0082-questions-that-are-prepared-once.md): Questions that are prepared once                                    | How does a question build its statement once, and never with a wrong right or company?     |
 
 ## The example app
 

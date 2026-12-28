@@ -9,7 +9,7 @@ import type { DatabaseWanted } from "../support/database.ts";
 import type { CutMoment, CutOrder, LineSaid } from "../support/line.ts";
 import { ListFile } from "../support/list-file.ts";
 import type { EndedEntry, FaultEntry, SentEntry } from "../support/lists.ts";
-import { randomFrom } from "../support/load.ts";
+import { randomFrom } from "../support/people.ts";
 import { inTrial, RunningApp, serverNames, type TrialOptions, type TrialPlace } from "../support/running.ts";
 import { countDay, type DayCount, type Lowest } from "./count.ts";
 import { dayFiles, readDay, writeStored } from "./files.ts";

@@ -58,6 +58,21 @@ export type RuleOf = (principals: readonly Principal[], right: string) => Rule;
  */
 export type PastOf = (principals: readonly Principal[], collection: Ref) => Rule;
 
+/**
+ * For one try of an action: the same rule for the same question, without working it out again. A rule never changes, so all can share it.
+ * The key is everything that is known of whoever asks, because their member stands in the rule: somebody else with the same roles gets
+ * one of their own.
+ */
+export function onceEach(ruleOf: RuleOf): RuleOf {
+  const known = new Map<string, Rule>();
+  return (principals, right) => {
+    const key = JSON.stringify([right, principals]);
+    const rule = known.get(key) ?? ruleOf(principals, right);
+    known.set(key, rule);
+    return rule;
+  };
+}
+
 type Roles = ReadonlyMap<string, readonly ReadGrant[]>;
 interface Written {
   readonly roles: Roles;

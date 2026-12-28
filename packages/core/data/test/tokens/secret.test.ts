@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
 import { makeSecret, readSecret, secretOf } from "../../src/tokens/secret.ts";
+import { whoAsks } from "../../src/tokens/who-asks.ts";
+import { fixedKeys } from "./support/fixed-keys.ts";
 
 const example =
   "fwt_ABEiM0RVRneImaq7zN3u_wGX8MIAAHAAgAAAAAAAAAECAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAsnXldmvZGnR_CL_KBE9yX4";
@@ -124,4 +126,13 @@ test("RFC 39 rule 2: a key without 32 bytes throws, and the text shows neither k
   for (const wrong of ["", "acme", workspaceId.slice(1), `${workspaceId}00`, workspaceId.replaceAll("-", "")]) {
     assert.throws(() => makeSecret(wrong, key), { message: "A secret needs the ID of a workspace." });
   }
+});
+
+test("(S) S-055.1 a token whose key was ended while its request waited in line counts no more", async () => {
+  const nowhere = {} as never;
+  const [before, now] = [fixedKeys(key), fixedKeys(new Uint8Array(32).fill(9))];
+  const read = { secret: readSecret(example, before.counting), by: before.counting };
+  assert.deepEqual(await whoAsks(nowhere, now, example, read), { code: "auth.required" });
+  // With the same keys it counts, and only the database can say more. Here it is none.
+  await assert.rejects(whoAsks(nowhere, before, example, read), TypeError);
 });

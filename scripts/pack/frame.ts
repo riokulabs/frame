@@ -17,9 +17,11 @@ const more: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "check-in-child": "commands/check-in-child.ts",
     "dev-in-child": "dev/dev-in-child.ts",
     "orphan-in-thread": "orphan-in-thread.ts",
+    "readers-in-child": "commands/readers-in-child.ts",
     "roles-in-child": "commands/roles-in-child.ts",
     "routes-in-child": "commands/routes-in-child.ts",
   },
+  database: { "code-child": "run/by-code/code-child.ts" },
   testing: {
     entry: "conformance/entry.ts",
     preload: "guard/preload.ts",

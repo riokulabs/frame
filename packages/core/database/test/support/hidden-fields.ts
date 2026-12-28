@@ -54,7 +54,7 @@ export async function finished(folder: string, ...step: Step): Promise<Migration
   const planned = await plan(folder, ...step);
   assert.ok(planned.ok, JSON.stringify(planned));
   const done = await finishMigration(folder, { slug: "step" });
-  assert.ok(done.ok, JSON.stringify(done));
+  assert.ok(done.ok && done.file !== undefined, JSON.stringify(done));
   const read = await readHistory(folder);
   assert.ok(read.ok, JSON.stringify(read));
   return JSON.parse(await readFile(join(folder, done.file), "utf8"));

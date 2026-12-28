@@ -5,7 +5,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { Distributor } from "./distributor.ts";
 import { ListFile } from "./list-file.ts";
 import { listFiles } from "./lists.ts";
-import { Load, randomFrom } from "./load.ts";
+import { Load, randomFrom } from "./people.ts";
 import { startReceiver } from "./receiver.ts";
 import { Sender } from "./sender.ts";
 
