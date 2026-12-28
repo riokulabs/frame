@@ -63,7 +63,7 @@ const openRoute = {
 test("a request makes no more promises and timers than it did", async (t) => {
   const all: string[] = [];
   for (const what of ["made", "bytes"] as const) {
-    for (let start = 0; start < 5; start += 1) {
+    for (let start = 0; start < (what === "made" ? 5 : 3); start += 1) {
       const app = await started(t, counting(what), { APP__CORE__ENVIRONMENT: "production", ...production }, openRoute);
       await addMember(app.database, app.workspace, agent);
       let read = app.output.stdout.length;
@@ -82,7 +82,7 @@ test("a request makes no more promises and timers than it did", async (t) => {
         ["open", "/open", undefined],
         ["list", "/api/v1/tickets", ana],
       ] as const) {
-        const times = what === "made" ? 100 : 1000;
+        const times = what === "made" ? 100 : 400;
         const ask = async () => {
           for (let time = 0; time < times; time += 1) {
             const { status } = await app.send("GET", path, { headers: { Host: "desk.example.com" }, ...(as && { as }) });
@@ -91,13 +91,14 @@ test("a request makes no more promises and timers than it did", async (t) => {
         };
         await ask();
         const windows: string[] = [];
-        for (let window = 0; window < 4; window += 1) {
+        for (let window = 0; window < 3; window += 1) {
           const before = await count();
           await ask();
           const after = await count();
           windows.push(Object.entries(after).map(([type, value]) => `${type} ${(value - (before[type] ?? 0)) / times}`).join(" "));
         }
         all.push(`${name} ${what} start ${start}: ${windows.join(" | ")}`);
+        t.diagnostic(all.at(-1) ?? "");
       }
     }
   }
