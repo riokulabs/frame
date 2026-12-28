@@ -16,7 +16,9 @@ const reading = question("BEGIN READ ONLY");
 /** The driver of MariaDB: the text with "do it", and from then on only the number that the server gave it. */
 const first = Buffer.concat([packet(0x16, "COMMIT"), packet(0x17, 0xff, 0xff, 0xff, 0xff, 0)]);
 const again = packet(0x17, 7, 0, 0, 0, 0);
-const starts = packet(0x03, "START TRANSACTION READ WRITE");
+/** As the framework begins one on MariaDB, without the other settings. */
+const starts = packet(0x03, "SET NAMES utf8mb4, transaction_read_only = 0, autocommit = 0");
+const startsReading = packet(0x03, "SET NAMES utf8mb4, transaction_read_only = 1, autocommit = 0");
 
 /** What a server hears for each thing that it says, while the line has the order to cut the next one that saves. */
 async function heardBy(
@@ -82,12 +84,14 @@ test("S-055.1 on MariaDB, a COMMIT that is only a number is cut too, and no othe
     [starts, first, starts, again],
     [starts, first, starts, again],
     [starts, first],
+    [startsReading, first],
   ]);
   assert.deepEqual(heard, [
     ["answer", "answer", "answer", "answer"],
     ["answer", "answer", "answer", "cut"],
     ["answer", "answer", "answer", "cut"],
     ["answer", "cut"],
+    ["answer", "answer"], // It had nothing to save.
   ]);
   assert.deepEqual(cuts, ["unanswered", "unheard", "unanswered"]);
   assert.equal(reached.filter((one) => one.equals(again)).length, 2);
@@ -110,12 +114,30 @@ test("S-055.1 only what saves a new record is cut by the order for that, also if
     "creating",
   );
   const five = Array(5).fill("answer");
-  assert.deepEqual(inPostgres.heard, [["answer", "answer"], [...five, "cut"], [...five, "answer"]]);
+  assert.deepEqual(inPostgres.heard, [
+    ["answer", "answer"],
+    [...five, "cut"],
+    [...five, "answer"],
+  ]);
   assert.deepEqual(inPostgres.cuts, ["unanswered"]);
 
-  const [several, saves] = [packet(3, "BEGIN NOT ATOMIC insert into `project` (id) values (1); END"), packet(3, "COMMIT")];
+  const [several, saves] = [
+    packet(3, "BEGIN NOT ATOMIC insert into `project` (id) values (1); END"),
+    packet(3, "COMMIT"),
+  ];
   const done = packet(0, 0, 0, 2, 0, 0, 0);
-  const inMariadb = await heardBy("mariadb", () => done, [[starts, saves], [starts, several, saves]], "creating");
-  assert.deepEqual(inMariadb.heard, [["answer", "answer"], ["answer", "answer", "cut"]]);
+  const inMariadb = await heardBy(
+    "mariadb",
+    () => done,
+    [
+      [starts, saves],
+      [starts, several, saves],
+    ],
+    "creating",
+  );
+  assert.deepEqual(inMariadb.heard, [
+    ["answer", "answer"],
+    ["answer", "answer", "cut"],
+  ]);
   assert.deepEqual(inMariadb.cuts, ["unanswered"]);
 });

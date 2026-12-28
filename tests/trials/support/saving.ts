@@ -18,22 +18,35 @@ export interface SavingWatch {
   hasAnswered(data: Buffer): boolean;
 }
 
+type Kind = "begins" | "ends" | "asks";
+/**
+ * On MariaDB, a transaction of the app begins with the statement behind its settings, of which one is `autocommit`. Several writes in one
+ * message begin with BEGIN NOT ATOMIC there, and that begins no transaction.
+ */
+const beginning = /^(?:BEGIN(?! NOT ATOMIC)|START TRANSACTION|SET .*autocommit = 0)/su;
+const kindOf = (text: string): Kind =>
+  beginning.test(text) ? "begins" : /^(?:COMMIT|ROLLBACK)/u.test(text) ? "ends" : "asks";
+const onlyReads = (text: string) => /READ ONLY|transaction_read_only = 1/u.test(text);
+const makesNew = (text: string) => /insert into ["`]?(?:customer|project)["`]? /iu.test(text);
+
 /** Follows the transactions of one connection. */
 function follower() {
-  let open: "reads" | "writes" | undefined;
+  let canWrite = false;
   let hasNew = false;
   return (text: string): Question => {
-    const before = open;
-    // On MariaDB, several writes in one message begin with BEGIN NOT ATOMIC, and that begins no transaction.
-    const isBeginning = /^(?:BEGIN(?! NOT ATOMIC)|START TRANSACTION)/u.test(text);
-    const isEnd = /^(?:COMMIT|ROLLBACK)/u.test(text);
-    if (isBeginning || isEnd) {
-      open = isEnd ? undefined : text.includes("READ ONLY") ? "reads" : "writes";
+    const kind = kindOf(text);
+    const isSaving = text.startsWith("COMMIT") && canWrite;
+    const question = {
+      ...{ isSaving, isSavingNew: isSaving && hasNew, isWriting: canWrite && kind !== "ends" },
+      words: /^\w+(?: \w+)?/u.exec(text)?.[0] ?? "",
+    };
+    if (kind === "asks") {
+      hasNew ||= makesNew(text);
+    } else {
+      canWrite = kind === "begins" && !onlyReads(text);
+      hasNew = false;
     }
-    const isSaving = text.startsWith("COMMIT") && before === "writes";
-    const isSavingNew = isSaving && hasNew;
-    hasNew = !isBeginning && !isEnd && (hasNew || /insert into ["`]?(?:customer|project)["`]? /iu.test(text));
-    return { isSaving, isSavingNew, isWriting: before === "writes" && !isEnd, words: /^\w+(?: \w+)?/u.exec(text)?.[0] ?? "" };
+    return question;
   };
 }
 

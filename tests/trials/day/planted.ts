@@ -65,8 +65,8 @@ async function runActionOnce(world, given, { ofRoute, before } = {}) {`,
     changes: [
       {
         file: transaction,
-        from: "? unavailable(cause) : error;\n        }\n        finally",
-        to: `? unavailable(cause)
+        from: "? takesNoChanges(cause) : error;\n        }\n        finally",
+        to: `? takesNoChanges(cause)
                 : kind === "transaction" && error?.code === "database.unavailable" ? outcomeUnknown(error) : error;
         }
         finally`,
