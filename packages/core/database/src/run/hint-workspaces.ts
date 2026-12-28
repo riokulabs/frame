@@ -32,10 +32,15 @@ export async function tablesWithoutHint(query: Query, engine: Engine): Promise<r
   return rows.map(({ name, split }) => ({ name: String(name), isSplit: split === true }));
 }
 
-/** It counts from the next look of the server on, so that comes at once. Neither keeps anybody from reading or writing. */
+/**
+ * It counts from the next look of the server on, so that comes with it, in one message: a run that is cut off has done both or neither.
+ * Neither keeps anybody from reading or writing.
+ */
 export async function hintWorkspaces(query: Query, { name, isSplit }: WithoutHint): Promise<void> {
   const table = quoted("postgres", name);
   const options = [`n_distinct = ${workspaceHint}`, ...(isSplit ? [`n_distinct_inherited = ${workspaceHint}`] : [])];
-  await query(`ALTER TABLE ${table} ALTER COLUMN workspace_id SET (${options.join(", ")})`, []);
-  await query(`ANALYZE ${table} (workspace_id)`, []);
+  await query(
+    `ALTER TABLE ${table} ALTER COLUMN workspace_id SET (${options.join(", ")}); ANALYZE ${table} (workspace_id)`,
+    [],
+  );
 }

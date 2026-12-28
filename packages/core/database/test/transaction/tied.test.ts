@@ -27,7 +27,8 @@ test("the list of parts allows each case, so only the tie decides", () => {
 test("RFC 16 rules 53 to 55, 61 and 65: a statement in which each table is tied passes, as it was written", () => {
   for (const engine of engines) {
     for (const [what, statement] of Object.entries(tied(builders[engine]))) {
-      const { sql, parameters } = checkedStatement(from(treeOf(statement)), engine, acme);
+      // Without keys. By a whole one, PostgreSQL gets the workspace from a question of its own.
+      const { sql, parameters } = checkedStatement(from(treeOf(statement)), engine, acme, () => []);
       const written = statement.compile();
       assert.deepEqual({ sql, parameters }, { sql: written.sql, parameters: written.parameters }, `${engine}: ${what}`);
     }

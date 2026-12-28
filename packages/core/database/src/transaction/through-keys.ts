@@ -87,7 +87,9 @@ function withInner(query: Node, by: Keyed): Node {
     ...query,
     ...(isNode(where) && { where: { ...where, where: inner(where["where"]) } }),
     ...(joins.length > 0 && {
-      joins: joins.map((join) => (isNode(join["on"]) ? { ...join, on: { ...join["on"], on: inner(join["on"]["on"]) } } : join)),
+      joins: joins.map((join) =>
+        isNode(join["on"]) ? { ...join, on: { ...join["on"], on: inner(join["on"]["on"]) } } : join,
+      ),
     }),
   };
 }
