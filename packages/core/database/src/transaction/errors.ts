@@ -133,8 +133,7 @@ export function refused(
   const { code, constraint, table } = refusal;
   const cause: ServerCause = {
     ...{ code, statement },
-    ...(constraint !== undefined && { constraint }),
-    ...(table !== undefined && { table }),
+    ...(constraint !== undefined && { constraint, ...(table !== undefined && { table }) }),
   };
   if (away.has(code)) {
     return unavailable(cause);

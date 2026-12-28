@@ -56,6 +56,16 @@ test("S-055.1 what would lose a change or read an old value never goes together 
         .where("id", "=", one),
     ],
     (build) => [build.updateTable("ticket").set({ title: "a" }).where("workspace_id", "=", acme)],
+    // On MariaDB they would see what the first write has done, and on PostgreSQL what was there before it.
+    (build) => {
+      const notes = build.selectFrom("note").select("id").where("workspace_id", "=", acme);
+      return [change(build, "a").where("id", "in", notes)];
+    },
+    (build) => {
+      const notes = build.selectFrom("note").select("id").where("workspace_id", "=", acme);
+      return [change(build, "a").where(({ exists }) => exists(notes))];
+    },
+    (build) => [change(build, "a").whereRef("id", "=", "id")],
     (build) => [build.deleteFrom("ticket").where("workspace_id", "=", acme).where("id", "=", one)],
     (build) => [build.selectFrom("ticket").select("id").where("workspace_id", "=", acme)],
   ];
