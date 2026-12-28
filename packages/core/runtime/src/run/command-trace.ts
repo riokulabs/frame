@@ -43,7 +43,9 @@ export async function runTraced<Answer>(
     return answer;
   } finally {
     // There are few commands, so none is left out.
-    sender.trace({ number: randomBytes(16).toString("hex"), links: [], parts: trace.end({ failed }), matters: true });
+    const values = trace.leftOut > 0 ? { "fw.left_out": trace.leftOut } : {};
+    const parts = trace.end({ failed, values });
+    sender.trace({ number: randomBytes(16).toString("hex"), links: [], parts, matters: true });
     await sender.close(longestToSendMs);
   }
 }

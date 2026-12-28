@@ -75,6 +75,12 @@ test("(S) it makes a key and never shows one, and ends the others only with a ye
   assert.equal(JSON.stringify(sent).includes("zebrafish"), false);
   const { ok, result } = JSON.parse(said);
   const left = await keys();
+  // An installation that was cut off must not stop a release.
+  const broken = `import { registerHooks } from "node:module"; registerHooks({ load(url, about, next) {
+    if (url.includes("frame-telemetry")) { throw new Error("cut off"); } return next(url, about); } });`;
+  const asked = { ...at, NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(broken)}` };
+  assert.equal((await runWith(asked, "tokens"))[0], 0);
+  assert.match(shown.at(-1) ?? "", /telemetry\.missing/u);
   assert.deepEqual([done, ok, result.stopped, left.map(({ id }) => id)], [0, true, 0, [result.id]]);
   for (const { key } of [newest, first, ...left].filter((one) => one !== undefined)) {
     assert.ok(!shown.join("").includes(key), "a key was shown");

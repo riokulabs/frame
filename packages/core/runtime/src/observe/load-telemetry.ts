@@ -50,12 +50,22 @@ export async function loadTelemetry(
       `install the version ${own} of it, ${orOff}`,
     );
   }
-  const { openTelemetry: open } = await import("@unpublished/frame-telemetry");
-  const opened = open({
-    ...{ app: config.app, release },
-    numbers: { ...numbers, ...(toNumbers && { target: toNumbers }) },
-    traces: { ...traces, ...(toTraces && { target: toTraces }) },
-  });
+  let opened: Telemetry;
+  try {
+    const { openTelemetry: open } = await import("@unpublished/frame-telemetry");
+    opened = open({
+      ...{ app: config.app, release },
+      numbers: { ...numbers, ...(toNumbers && { target: toNumbers }) },
+      traces: { ...traces, ...(toTraces && { target: toTraces }) },
+    });
+  } catch {
+    // Such as after an installation that was cut off. The text of the error could hold the address and its key.
+    return problem(
+      "telemetry.missing",
+      `The package ${sender} is there and cannot be loaded.`,
+      `install the packages of the app again, ${orOff}`,
+    );
+  }
   const { wants } = opened;
   return wants.numbers || wants.traces !== "none" ? { ok: true, telemetry: opened } : { ok: true };
 }

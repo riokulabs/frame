@@ -95,7 +95,7 @@ Your set-up decides then which traces are kept, and gives them numbers of its ow
 
 ## Commands
 
-A command that uses the database has a trace too, such as `migrate expand`: how long it took, and the code if it ended with a problem. Each one is kept. It needs the same address, so set it also where your release runs the command.
+A command that uses the database has a trace too, such as `migrate expand`: how long it took, and the code if it ended with a problem. Only `state` has none, because a tool may call it every few seconds. A migration asks the database many things. A trace has the first 200 parts, also that of a request, and `fw.left_out` in the first one says how many more there were. So if that number is there, the slow part can be one that you do not see. Each one is kept. It needs the same address, so set it also where your release runs the command.
 
 ## Related
 

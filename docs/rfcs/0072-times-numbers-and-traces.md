@@ -72,7 +72,7 @@ In NestJS, one installs the SDK of OpenTelemetry with its instrumentations, writ
 13. The core only measures, and hands over what it has as plain data. It knows no package of OpenTelemetry. Only `@riokulabs/frame-telemetry` does, also for rule 20.
 14. `@riokulabs/frame-telemetry` sends it, as OTLP over HTTP. It is no plugin, and the app writes no code for it.
 15. The core loads it if `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is set, or if the `package.json` of the app names it. Nothing is sent to an address that nobody set.
-16. If one of these is set and the package is not there, the app does not start: `telemetry.missing`, with the command that installs it, and with rule 37 as the other way out. A command only warns, and runs.
+16. If one of these is set and the package is not there, the app does not start: `telemetry.missing`, with the command that installs it, and with rule 37 as the other way out. So it is if the package is there and cannot be loaded, such as after an installation that was cut off. A command only warns, and runs.
 17. If its version is not that of `@riokulabs/frame`, the app does not start: `telemetry.wrong_version`.
 18. The first address turns on numbers and traces, each of the others only its own.
 19. Without the package, the core collects only what rule 7 needs.
@@ -93,7 +93,7 @@ In NestJS, one installs the SDK of OpenTelemetry with its instrumentations, writ
 
 ### Traces
 
-23. A request, a job and a command make one trace each. These are its parts:
+23. A request, a job and a command that uses the database make one trace each. Only `state` makes none, because a tool may call it every few seconds. These are its parts:
 
     | Part        | Its name              | It has                                                                                         |
     | ----------- | --------------------- | ---------------------------------------------------------------------------------------------- |
