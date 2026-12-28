@@ -7,7 +7,7 @@ import { appWith } from "../support/example-app.ts";
 import { engine } from "../support/watched-server.ts";
 import { twoCompanies } from "./support/two-companies.ts";
 
-const texts = "fwWho fwPart fwProof fwOpen fwRows0 part value0 value1 value2 grant0 grant1 target0 place0 place who more seen fits roles member token key count currency n0 moment counted numbered size t related0 sort0 keyText canSeal state role w1 last".split(" ");
+const texts = "fwWho fwPart fwProof fwOpen fwRows0 part value0 value1 grant0 target0 place0 place who more seen fits roles member token key count currency n0 moment counted numbered size t related0 sort0".split(" ");
 const field = (name: string, more: object = {}) => ({ id: `fld_${name.toLowerCase()}`, name, type: "string", max: 60, personal: false, ...more });
 const collection = (name: string, plural: string, fields: object[]) => JSON.stringify({ format: 1, id: `col_${name}`, name, plural, scope: "workspace", fields });
 const files = {
