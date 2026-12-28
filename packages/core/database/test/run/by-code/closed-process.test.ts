@@ -174,3 +174,35 @@ test("a record for which the code takes too much memory is left, and the others 
   });
   assert.deepEqual(results, [{ values: { fullName: "Ana" } }, { left: "no answer" }, { values: { fullName: "Kim" } }]);
 });
+
+test("for a trial: what a process for each company costs", async () => {
+  const text = withChange("change({ first }: any) { return { fullName: first }; }");
+  const timeOf = async (companies: number, atOnce: number) => {
+    const from = performance.now();
+    await Promise.all(
+      Array.from({ length: atOnce }, async (_, own) => {
+        const opened = await openCode({ file: "migrations/next.ts", text }, quick);
+        assert.ok(opened.ok);
+        for (let one = own; one < companies; one += atOnce) {
+          const worked = await opened.code.work(0, `company ${one}`, records);
+          assert.ok(worked.ok);
+        }
+        opened.code.close();
+      }),
+    );
+    return performance.now() - from;
+  };
+  await timeOf(10, 1);
+  const found: string[] = [];
+  for (const [companies, atOnce] of [
+    [1, 1],
+    [100, 1],
+    [100, 2],
+    [100, 4],
+    [100, 8],
+  ] as const) {
+    const took = await timeOf(companies, atOnce);
+    found.push(`COST ${companies} companies, ${atOnce} at once: ${took.toFixed(0)} ms, ${(took / companies).toFixed(1)} each`);
+  }
+  assert.fail(`\n${found.join("\n")}\n`);
+});
