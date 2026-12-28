@@ -1,11 +1,13 @@
 // node tests/trials/run.ts killed-servers [--database=postgres] [--minutes=60] [--seed=4711] [--prove]
 // node tests/trials/run.ts processes [--database=postgres] [--rounds=3]
 // node tests/trials/run.ts beside [--rounds=3]
+// node tests/trials/run.ts earlier [--rounds=3] [--limit=10]
 import { execFileSync } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { loadavg } from "node:os";
 import { parseArgs } from "node:util";
 import { measureBeside } from "./beside/trial.ts";
+import { measureEarlier } from "./earlier/trial.ts";
 import { faults } from "./killed-servers/faults.ts";
 import { runTrial, type TrialResult } from "./killed-servers/trial.ts";
 import { measureProcesses } from "./processes/trial.ts";
@@ -27,7 +29,12 @@ node tests/trials/run.ts processes [options]
 node tests/trials/run.ts beside [--rounds=3]
 
   Our app beside Fastify and NestJS, on PostgreSQL. First, each has to show that it does the same. Nothing else may run on the
-  computer meanwhile`;
+  computer meanwhile
+
+node tests/trials/run.ts earlier [--rounds=3] [--limit=10]
+
+  This code beside the commit in tests/trials/earlier/commit.ts. With a limit, it fails if some kind of request needs so many of 100
+  more processor time`;
 
 /** With how busy the computer is: other programs on it can make every answer slow. */
 const report = (line: string) =>
@@ -105,6 +112,7 @@ const { positionals, values } = parseArgs({
     seed: { type: "string", default: String(randomInt(1, 1_000_000)) },
     prove: { type: "boolean", default: false },
     rounds: { type: "string", default: "3" },
+    limit: { type: "string" },
   },
 });
 const chosen = engines.filter((engine) => values.database === undefined || values.database === engine);
@@ -117,6 +125,12 @@ const trials: Partial<Record<string, () => Promise<boolean>>> = {
     console.log(`\ncommit ${commitNow()}`);
     return true;
   },
+  async earlier() {
+    const limit = values.limit === undefined ? {} : { limit: Number(values.limit) };
+    const isPassed = await measureEarlier({ rounds, ...limit, report, onOpen });
+    console.log(`\ncommit ${commitNow()}`);
+    return isPassed;
+  },
   async processes() {
     for (const engine of chosen) {
       await measureProcesses({ engine, rounds, report, onOpen });
@@ -126,7 +140,14 @@ const trials: Partial<Record<string, () => Promise<boolean>>> = {
   },
 };
 const trial = trials[positionals[0] ?? ""];
-if (trial === undefined || chosen.length === 0 || !(minutes > 0) || !Number.isInteger(seed) || !isCount(rounds)) {
+if (
+  trial === undefined ||
+  chosen.length === 0 ||
+  !(minutes > 0) ||
+  !Number.isInteger(seed) ||
+  !isCount(rounds) ||
+  Number.isNaN(Number(values.limit ?? 0))
+) {
   console.log(usage);
   process.exitCode = 2;
 } else {
