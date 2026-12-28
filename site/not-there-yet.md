@@ -44,7 +44,7 @@ Rioku Frame is young. Everything on the other pages works today, and this page h
 
 | Not there                                                                            | What you can do today                                                  |
 | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| A plugin that listens to events, or works at fixed times                             | A job of the app that runs an action of the plugin                     |
+| A plugin that works at fixed times                                                   | A job of the app that runs an action of the plugin                     |
 | A hook inside the transaction, or on a changed field                                 | A `before` hook, or a route of the plugin that makes the change itself |
 | A [common service](./plugins/capabilities.md) in a route, an action, a hook or a job | A route or an action of the plugin                                     |
 | A service of a plugin that the app can use                                           | The same                                                               |

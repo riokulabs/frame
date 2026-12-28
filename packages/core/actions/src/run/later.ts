@@ -57,7 +57,7 @@ export function jobInputChecker(jobs: ReadonlyMap<string, Pick<EnqueuedJob, "inp
 
 /** Of one action, and of one job that changes records, together with the actions that it runs. */
 export const mostJobs = 100;
-/** What follows one event, and all events of one change. */
+/** What one `on` starts for one event, and what all of them start for one change. */
 const [mostOfEvent, mostFollowed] = [10, 10_000];
 /** Of all inputs together, as JSON. They are in memory until the end. */
 const mostText = 8_000_000;
@@ -89,7 +89,7 @@ export interface Enqueued {
   readonly later: (by: Author, ...given: Parameters<ActionContext["later"]>) => void;
   readonly jobs: readonly NewJob[];
   readonly named: () => readonly ToLookUp[];
-  /** For all that follows one event. Its jobs stand behind the others, with a count of their own. */
+  /** For one `on` and one event. Its jobs stand behind the others, with a count of their own. */
   readonly after: (event: Followed) => Following;
 }
 export interface Followed {
@@ -104,6 +104,8 @@ export interface Followed {
   readonly isKnown: (record: NamedRecord) => boolean;
   /** Whose code named the event. Its rights count when another record is looked up. */
   readonly owner: string;
+  /** Whose code follows it: only jobs of the same owner can start. */
+  readonly follower: string;
 }
 export interface Following {
   readonly later: ActionContext["later"];
@@ -186,12 +188,12 @@ export function enqueuedBy(
       const { known, values } = enqueue(by, by.name === from?.name, countOwn, given);
       own.add(known, () => recordsIn(by, known, values, asking()));
     },
-    after({ action, event, record, isKnown, owner }) {
+    after({ action, event, record, isKnown, owner, follower }) {
       let started = 0;
       const { named, add } = listing();
       const count = () => {
         if (started === mostOfEvent) {
-          throw new RangeError(`${event} is followed by ${mostOfEvent} jobs at most, with all that follows it.`);
+          throw new RangeError(`One "on" starts ${mostOfEvent} jobs at most for one event, and this is ${event}.`);
         }
         if (followed === mostFollowed) {
           throw new RangeError(`One change is followed by ${mostFollowed} jobs at most.`);
@@ -202,7 +204,7 @@ export function enqueuedBy(
       return {
         named,
         later(...given) {
-          const { known, values } = enqueue({ name: action, owner: "app" }, false, count, given);
+          const { known, values } = enqueue({ name: action, owner: follower }, false, count, given);
           add(known, () =>
             recordsIn({ name: action, owner }, known, values, asking()).filter(
               (one) => one.record.id !== record || !isKnown(one.record),

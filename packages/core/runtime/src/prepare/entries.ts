@@ -30,7 +30,7 @@ const kinds = [routeKind, aroundKind, ...changeKinds, serviceKind, singletonKind
 /** All that a file of the app can bring. The catalog and the access rules read theirs by themselves. */
 export const kindsOfApp: readonly { readonly kind: string }[] = [
   ...pluginKinds,
-  ...["on", "role", "restriction", "attribute"].map((kind) => ({ kind })),
+  ...["role", "restriction", "attribute"].map((kind) => ({ kind })),
   ...kinds,
 ];
 

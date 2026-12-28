@@ -31,7 +31,8 @@ interface Given extends AppOptions {
 function followedBy(follows: Readonly<Record<string, Follow | readonly Follow[]>>, given: Given) {
   const { code = () => {}, action, more, ...options } = given;
   const byEvent = Object.entries(follows).map(
-    ([event, all]) => [event, [all].flat().map((follow) => ({ file: "jobs/follow.ts", follow }))] as const,
+    ([event, all]) =>
+      [event, [all].flat().map((follow) => ({ file: "jobs/follow.ts", follow, owner: "app" }))] as const,
   );
   const odd = defineAction("note.odd", {
     ...{ summary: "Test", input: {}, output: {}, risk: "low", ...action },
@@ -76,7 +77,7 @@ test("what follows runs once for each event, in their order, with an event that 
   assert.deepEqual(due, ["due"]);
 });
 
-test("all that follows one event starts 10 jobs, and they do not count for the 100 of the action", async () => {
+test("each that follows an event starts 10 jobs at most, however many others there are, and they do not count for the 100 of the action", async () => {
   const start =
     (count: number): Follow =>
     ({ later }) => {
@@ -86,11 +87,11 @@ test("all that follows one event starts 10 jobs, and they do not count for the 1
     };
   const both = [happenedTo(first), happenedTo(second)];
   const of100 = (ctx: ActionContext) => start(100)({ later: ctx.later } as Parameters<Follow>[0]);
-  const app = followedBy({ "note.updated": [start(4), start(6)] }, { happened: both, code: of100 });
+  const app = followedBy({ "note.updated": [start(6), start(6)] }, { happened: both, code: of100 });
   assert.equal((await app.run("note.odd", {})).ok, true);
-  assert.equal(app.data.jobs.length, 120);
+  assert.equal(app.data.jobs.length, 124);
 
-  const eleven = followedBy({ "note.updated": [start(4), start(7)] }, { happened: both });
+  const eleven = followedBy({ "note.updated": [start(1), start(11)] }, { happened: both });
   assert.equal(codeOf(await eleven.run("note.odd", {})), "action.failed");
   const of101 = (ctx: ActionContext) => {
     of100(ctx);

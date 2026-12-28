@@ -78,14 +78,15 @@ The names of actions and jobs begin with one of its own collections. So a plugin
 
 Everything stands in `contributes`, and is written as in an app:
 
-| Made with                                     | In the manifest                                                       |
-| --------------------------------------------- | --------------------------------------------------------------------- |
-| [`route`](../core/routes.md)                  | `"routes": [{ "name": "GET /board" }]`, see below                     |
-| [`defineAction`](../core/actions.md)          | `"actions": ["board.notice.archive"]`                                 |
-| [`defineHook`](./hooks-and-jobs.md)           | `"hooks": [{ "id": "board.no-shouting", "on": "…", "at": "before" }]` |
-| [`job`](./hooks-and-jobs.md#a-job)            | `"jobs": ["board.notice.send"]`                                       |
-| [`service`](../core/services.md)              | `"services": ["texts"]`                                               |
-| [`singleton`](../core/clients-and-secrets.md) | `"singletons": ["post"]`                                              |
+| Made with                                               | In the manifest                                                       |
+| ------------------------------------------------------- | --------------------------------------------------------------------- |
+| [`route`](../core/routes.md)                            | `"routes": [{ "name": "GET /board" }]`, see below                     |
+| [`defineAction`](../core/actions.md)                    | `"actions": ["board.notice.archive"]`                                 |
+| [`defineHook`](./hooks-and-jobs.md)                     | `"hooks": [{ "id": "board.no-shouting", "on": "…", "at": "before" }]` |
+| [`job`](./hooks-and-jobs.md#a-job)                      | `"jobs": ["board.notice.send"]`                                       |
+| [`on`](./hooks-and-jobs.md#follow-something-in-the-app) | `"follows": ["invoice.updated"]`, the events of all of them           |
+| [`service`](../core/services.md)                        | `"services": ["texts"]`                                               |
+| [`singleton`](../core/clients-and-secrets.md)           | `"singletons": ["post"]`                                              |
 
 **The manifest and the code have to say the same.** The manifest is what people read before they enable a plugin, and no code runs for that. If something stands only in one of the two, the app does not start: `plugin.manifest_mismatch`, which names it.
 

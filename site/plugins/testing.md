@@ -43,6 +43,15 @@ test("a letter is sent once it is saved", async () => {
   assert.ok(app.logged.some(({ text }) => text === "a letter is sent"));
 });
 
+test("the diary has each change of an invoice, with the fields that it may know", async () => {
+  const { system } = await app.workspace();
+  const { id } = await system.run("invoice.create", invoice);
+  await system.run("invoice.update", { id, customer: "Port", version: 1 });
+  assert.deepEqual(await app.settle(), []);
+  const [entry] = await system.find({ from: "diary.entry" });
+  assert.partialDeepStrictEqual(entry, { invoice: id, change: 2, fields: "customer" });
+});
+
 test("only a role that names the added field sees it", async () => {
   const company = await app.workspace();
   const { id } = await company.system.run("invoice.create", { ...invoice, labels_color: "red" });
