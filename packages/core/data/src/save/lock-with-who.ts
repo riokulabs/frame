@@ -7,7 +7,7 @@ import { checkGuess, type Guess, isSamePrincipal, rolesWith } from "../who/who.t
 import { type OwnRow, shapeOf } from "./current.ts";
 import { changedBy, type Place } from "./lock.ts";
 import { isId, tableIn } from "./places.ts";
-import type { Attempt } from "./save.ts";
+import type { LastTime } from "./save.ts";
 
 export interface LockedRow {
   readonly collection: Collection;
@@ -27,7 +27,7 @@ export async function lockWithWho(
   place: Place & { readonly engine: Engine },
   guess: Guess,
   action: string,
-  named: Parameters<Attempt["lockAsGuessed"]>[2],
+  named: Parameters<LastTime["lock"]>[2],
 ): Promise<LockedRow | undefined> {
   const { session, tables, engine } = place;
   const { id, readers, seen, restoredAt } = named;

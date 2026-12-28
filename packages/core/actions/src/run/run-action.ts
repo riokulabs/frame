@@ -156,7 +156,7 @@ async function runInOne(begun: Begun): Promise<ActionAnswer | undefined> {
   let asking: readonly Principal[] = [];
   const readRoles = async (attempt: Attempt) => {
     asking = await world.principalsOf(attempt.at, asker);
-    attempt.remember(asker, asking);
+    attempt.lastTime?.remember(asker, asking);
     refuseWithoutRight(world, request, action, asking);
   };
   const answer = await inTime(begun, (signal, waits) => {
@@ -215,8 +215,9 @@ async function lockedAsGuessed(
   attempt: Attempt,
   firstTry: () => FirstTry,
 ): Promise<readonly Principal[] | undefined> {
-  const roles = attempt.guessed(request.asker);
-  if (roles === undefined || request.key !== undefined) {
+  const { lastTime } = attempt;
+  const roles = lastTime?.roles(request.asker);
+  if (lastTime === undefined || roles === undefined || request.key !== undefined) {
     return undefined;
   }
   const found = unlessRefused(() => {
@@ -237,7 +238,7 @@ async function lockedAsGuessed(
   }
   found.first.isSafe = true;
   await early.end(); // It fails if the caller has left, and nothing is locked yet.
-  return (await attempt.lockAsGuessed(request.asker, action.name, found.named)) ? roles : undefined;
+  return (await lastTime.lock(request.asker, action.name, found.named)) ? roles : undefined;
 }
 
 function unlessRefused<T>(work: () => T): T | undefined {

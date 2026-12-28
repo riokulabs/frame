@@ -84,24 +84,26 @@ export function makeRecordStore(
     const access = { ...options.access, ruleOf: onceEach(options.access.ruleOf) };
     return {
       at: atOf(session),
-      guessed(asker) {
-        const guess = first && guesses.for(workspaceId, asker);
-        return guess && [guess.principal];
+      lastTime: {
+        roles(asker) {
+          const guess = first && guesses.for(workspaceId, asker);
+          return guess && [guess.principal];
+        },
+        async lock(asker, action, named) {
+          const guess = guesses.for(workspaceId, asker);
+          if (first === undefined || guess === undefined) {
+            return false;
+          }
+          try {
+            locked = await lockWithWho({ ...options, access, session, engine }, guess, action, named);
+          } catch (error) {
+            first.failed = { guess, error };
+            throw error;
+          }
+          return locked !== undefined;
+        },
+        remember: (asker, found) => guesses.remember(workspaceId, asker, found),
       },
-      async lockAsGuessed(asker, action, named) {
-        const guess = guesses.for(workspaceId, asker);
-        if (first === undefined || guess === undefined) {
-          return false;
-        }
-        try {
-          locked = await lockWithWho({ ...options, access, session, engine }, guess, action, named);
-        } catch (error) {
-          first.failed = { guess, error };
-          throw error;
-        }
-        return locked !== undefined;
-      },
-      remember: (asker, found) => guesses.remember(workspaceId, asker, found),
       begin: (head) => begin(session, head, access, locked),
       claimKey: (key, inputHash) => claimKey(session, key, inputHash),
       saveAnswer: (key, answer) => saveAnswer(session, key, answer),

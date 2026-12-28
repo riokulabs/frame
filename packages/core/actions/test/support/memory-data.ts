@@ -140,10 +140,6 @@ export function memoryData(options: MemoryOptions): Memory {
         try {
           const answer = await work({
             at: { workspaceId },
-            // Nobody is known from last time.
-            guessed: () => undefined,
-            lockAsGuessed: async () => false,
-            remember: () => {},
             claimKey: async ({ key }, inputHash) => {
               hash = inputHash;
               return memory.answers.has(key) ? "there" : "new";
