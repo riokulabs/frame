@@ -2,7 +2,7 @@
 // forms of its texts (RFC 28).
 import { DatabaseError, type Session, type Table } from "@unpublished/database";
 import type { Collection, Field } from "@unpublished/schema";
-import { notFound, RaisedDataError } from "../error.ts";
+import { notFound, RefusedWriteError } from "../error.ts";
 import { atOnce, type Put } from "../held-writes.ts";
 import { inGroups } from "../statement-size.ts";
 import { columnsOf, systemColumns } from "./columns.ts";
@@ -151,10 +151,14 @@ export async function setLinks(session: Session, tables: readonly Table[], chang
 /** Rules 47 and 48. A target that is not there was deleted after this action had read it. */
 function refusedRow(error: unknown, filled: readonly Filled[]): unknown {
   if (isTaken(error)) {
-    return new RaisedDataError("data.conflict", "Another record has this value already.", namesOf(error, filled));
+    return new RefusedWriteError("data.conflict", "Another record has this value already.", namesOf(error, filled));
   }
   const links = error instanceof DatabaseError && error.code === "database.reference" ? namesOf(error, filled) : [];
-  return links.length > 0 ? notFound(links) : error;
+  if (links.length === 0) {
+    return error;
+  }
+  const { code, message, fields } = notFound(links);
+  return new RefusedWriteError(code, message, fields);
 }
 
 const isTaken = (error: unknown): error is DatabaseError =>
@@ -162,7 +166,7 @@ const isTaken = (error: unknown): error is DatabaseError =>
 
 /** The same whether a hidden record has it, a deleted one, or one of another collection. */
 export const idTaken = () =>
-  new RaisedDataError("data.conflict", "This ID is taken. Give another one, or none.", ["id"]);
+  new RefusedWriteError("data.conflict", "This ID is taken. Give another one, or none.", ["id"]);
 
 function namesOf({ fields = [] }: DatabaseError, filled: readonly Filled[]): string[] {
   const isOne = ({ field }: Filled) => fields.some(({ owner, id }) => owner === field.owner && id === field.id);

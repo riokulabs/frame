@@ -15,6 +15,12 @@ export class RaisedDataError extends DataError {
 }
 
 /**
+ * The database refused the record itself: a value is taken, or what it points to is gone. Often this comes out only when the action has
+ * ended, so its kind says that it is about what the caller sent.
+ */
+export class RefusedWriteError extends RaisedDataError {}
+
+/**
  * Whether the question or the value itself is wrong. Where code asked it, that is a mistake in the code: whoever called it has
  * not sent the question, and cannot correct it.
  */
