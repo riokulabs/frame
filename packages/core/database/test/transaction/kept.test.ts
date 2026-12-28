@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type JoinBuilder, sql } from "kysely";
-import { formOf } from "../../src/transaction/form.ts";
+import { columnAs, formOf } from "../../src/transaction/form.ts";
 import { checkFor } from "../../src/transaction/kept.ts";
 import { checkedStatement, stored } from "../../src/transaction/transaction.ts";
 import { untied } from "../support/no-ties.ts";
@@ -161,6 +161,24 @@ test("two trees never have one key, whatever stands in their names and texts", (
   for (const [what, [one, other]] of Object.entries(pairs)) {
     assert.notEqual(formOf(one, "postgres", acme)?.key, formOf(other, "postgres", acme)?.key, what);
   }
+});
+
+test("(S) what is known of a column is what reading it gives, so two that differ in one letter never get one text", () => {
+  const keyOf = (selection: string | ReturnType<typeof columnAs>, isCompared: boolean) =>
+    formOf(treeOf(builders.postgres.selectFrom("ticket as t").select(selection)), "postgres", acme, isCompared)?.key;
+  const columns = [
+    ["t.title", "value0"],
+    ["t.title", "value1"],
+    ["t.titl", "value0"],
+    ["t.titl", "evalue0"],
+    ["t.created_at", "value0"],
+  ] as const;
+  const keys = [false, true, false].map((isCompared) =>
+    columns.map(([column, name]) => keyOf(columnAs(column, name), isCompared)),
+  );
+  const readAnew = columns.map(([column, name]) => keyOf(`${column} as ${name}`, false));
+  assert.deepEqual(keys, [readAnew, readAnew, readAnew]);
+  assert.equal(new Set(readAnew).size, columns.length);
 });
 
 test("a tree with something in it that nobody has thought of has no form", () => {

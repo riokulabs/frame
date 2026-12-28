@@ -3,7 +3,7 @@
 import type { Principal, Rule } from "@unpublished/access";
 import type { Loaded } from "@unpublished/conditions";
 import { type Collection, nameIn } from "@unpublished/schema";
-import { type Current, currentOf, restrictedIn } from "./current.ts";
+import { type Current, currentFrom, currentOf, type OwnRow, restrictedIn, shapeOf } from "./current.ts";
 import { loadedFor } from "./loaded.ts";
 import type { Place } from "./lock.ts";
 import { tableIn } from "./places.ts";
@@ -14,6 +14,8 @@ interface About {
   readonly id: string;
 }
 export interface Known {
+  /** Locks a record and keeps its row, so that reading it needs no statement of its own. Whether it is there. */
+  lock(about: About, version?: number): Promise<boolean>;
   /** Only for a record that is locked. Nothing if there is none with this ID. */
   read(about: About): Promise<Current | undefined>;
   /** What it is after a change that was written. */
@@ -29,11 +31,27 @@ export function knownIn({ tables, session }: Pick<Place, "tables" | "session">):
   const nameOf = ({ collection, id }: About) => `${collection.name} ${id}`;
   const records = new Map<string, Current>();
   const changed = new Set<string>();
+  /** Locked, and not read yet. */
+  const rows = new Map<string, OwnRow>();
+  const place = { session, tables };
   return {
+    async lock(about, version) {
+      const { collection, id } = about;
+      const table = tableIn(tables, collection);
+      const found = await session.lockRow(table.name, id, shapeOf(table, collection), version);
+      if (found !== undefined && !records.has(nameOf(about))) {
+        rows.set(nameOf(about), found.row);
+      }
+      return found !== undefined;
+    },
     async read(about) {
       const { collection, id } = about;
       const known = records.get(nameOf(about));
-      const current = known ?? (await currentOf({ session, tables }, collection, id));
+      const row = rows.get(nameOf(about));
+      const current =
+        known ??
+        (row === undefined ? await currentOf(place, collection, id) : await currentFrom(place, collection, id, row));
+      rows.delete(nameOf(about));
       if (current !== undefined) {
         records.set(nameOf(about), current);
       }
@@ -42,10 +60,12 @@ export function knownIn({ tables, session }: Pick<Place, "tables" | "session">):
     changed(collection, current) {
       const name = nameOf({ collection, id: current.id });
       records.set(name, current);
+      rows.delete(name);
       changed.add(name);
     },
     forget(about) {
       records.delete(nameOf(about));
+      rows.delete(nameOf(about));
       changed.delete(nameOf(about));
     },
     afterChange: (about) => (changed.has(nameOf(about)) ? records.get(nameOf(about)) : undefined),

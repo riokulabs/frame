@@ -6,7 +6,6 @@ import { addMember } from "@unpublished/control-plane";
 import { stored } from "@unpublished/database";
 import { ana, kim, started } from "../support/app-with-rest.ts";
 import { watchCommit } from "../support/watch-commit.ts";
-import { engine } from "../support/watched-server.ts";
 
 const files = {
   "app.config.json": { app: "helpdesk", plugins: ["@unpublished/edge-rest"] },
@@ -53,7 +52,7 @@ ${watchCommit}
 const known = ["agent", "clerk", "guest", "lead", "orderer", "robot"];
 
 async function desk(t: TestContext, more: Readonly<Record<string, string>> = {}) {
-  const app = await started(t, undefined, { ...more, ENGINE: engine }, files);
+  const app = await started(t, undefined, more, files);
   const { database, workspace, send } = app;
   const member = await addMember(database, workspace, { user: ana, roles: ["clerk"], known });
   await addMember(database, workspace, { user: kim, roles: ["orderer"], known });

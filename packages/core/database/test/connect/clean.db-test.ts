@@ -33,10 +33,16 @@ const traces = {
   },
 };
 
-for (const engine of engines) {
-  test(`${engine}: RFC 16 rule 50: a connection is clean when the next caller gets it`, async (t) => {
-    const pool = await openPool({ ...(await emptyDatabase(t, engine)), max: 1 });
+/** Of a migration, and of a running app, whose connections are not reset after each transaction. */
+const pools = [
+  ["", false],
+  [", also where its settings stay", true],
+] as const;
+for (const [engine, [which, keepsSettings]] of engines.flatMap((one) => pools.map((pool) => [one, pool] as const))) {
+  test(`${engine}: RFC 16 rule 50: a connection is clean when the next caller gets it${which}`, async (t) => {
+    const pool = await openPool({ ...(await emptyDatabase(t, engine)), max: 1, keepsSettings });
     const { leave, see } = traces[engine];
+    const begin = engine === "postgres" ? "BEGIN" : "START TRANSACTION";
     try {
       await pool.use(({ query }) => query("CREATE TABLE ticket (id bigint)", []));
       const saved = async () => (await pool.use(({ query }) => query("SELECT id FROM ticket", []))).count;
@@ -47,7 +53,10 @@ for (const engine of engines) {
       const before = await seen();
       assert.equal(before.others, 0);
       const work = async (texts: readonly string[], end: () => void) =>
-        pool.use(async ({ query }) => {
+        pool.use(async ({ query, finish }) => {
+          // What comes behind a transaction that can leave nothing still counts.
+          await query(begin, []);
+          await finish("COMMIT", true);
           for (const text of texts) {
             await query(text, []);
           }
@@ -63,10 +72,33 @@ for (const engine of engines) {
       );
       assert.deepEqual(await seen(), before);
 
-      await work(
-        [engine === "postgres" ? "BEGIN" : "START TRANSACTION", "INSERT INTO ticket VALUES (1)", ...leave],
-        () => {},
-      );
+      const ended = (texts: readonly string[]) =>
+        pool.use(async ({ query, finish }) => {
+          for (const text of [begin, ...texts, ...leave]) {
+            await query(text, []);
+          }
+          return finish("COMMIT");
+        });
+      assert.equal(await ended([]), true);
+      assert.deepEqual(await seen(), before);
+      if (engine === "postgres") {
+        // It has a statement that failed, so the server undoes it and says so.
+        const undone = await pool.use(async ({ query, finish }) => {
+          await query(begin, []);
+          await query("SELECT 1 / 0", []).catch(() => {});
+          return finish("COMMIT");
+        });
+        assert.equal(undone, false);
+        // Refused only at its end. The server then leaves out the cleaning that stands behind it, so nobody else gets this connection.
+        await pool.use(({ query }) => query("CREATE TABLE late (id bigint UNIQUE DEFERRABLE INITIALLY DEFERRED)", []));
+        await assert.rejects(ended(["INSERT INTO late VALUES (1), (1)"]), { code: "database.unique" });
+        const { number, ...next } = await seen();
+        assert.deepEqual(next, { setting: before.setting, others: 0 });
+        assert.notEqual(number, before.number);
+        before.number = number;
+      }
+
+      await work([begin, "INSERT INTO ticket VALUES (1)", ...leave], () => {});
       const { number, setting, others } = await seen();
       assert.deepEqual({ setting, others }, { setting: before.setting, others: 0 });
       assert.equal(await saved(), 0, "the open transaction was undone");
@@ -82,7 +114,8 @@ for (const engine of engines) {
       await pool.close(AbortSignal.timeout(2000));
     }
   });
-
+}
+for (const engine of engines) {
   once(`${engine}: a connection on which a statement still runs is closed, and nobody else gets it`, async (t) => {
     const pool = await openPool({ ...(await emptyDatabase(t, engine)), max: 1 });
     const numberNow = async () => {

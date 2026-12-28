@@ -195,9 +195,37 @@ test("S-055.1 a change that is open from one hour to the next counts once, and o
   lists.history.splice(3, 0, { record: "c1", version: 4, at: 60 * minute + 995, by: "ana" });
   assert.deepEqual(mistakes(lists), []);
 
+  // Server "three" is killed. By the clock of the app, which is half a second off, the first change was saved after its attempt had
+  // broken off, and the second one before it was sent again.
+  const at = 70 * minute;
+  lists.servers.push({ event: "killed", at, server: "three" }, { event: "ready", at: at + 9000, server: "three" });
+  lists.servers.push({
+    event: "inspected",
+    at: at + minute,
+    server: "three",
+    connections: 0,
+    transactions: 0,
+    locks: 0,
+  });
+  for (const [request, id, savedAt] of [
+    ["lost", "p8", at + 400],
+    ["none", "p9", at + 1600],
+  ] as const) {
+    const made: Asked = { request, kind: "project.create", at: at - 10 };
+    lists.requests.push(
+      ...asks("three", made, {}),
+      ...asks("two", { ...made, attempt: 2, at: at + 2000 }, { status: 201, record: { id } }),
+    );
+    lists.records.push({ type: "project", id, version: 1, name: request, company: "acme" });
+    lists.history.push({ record: id, version: 1, at: savedAt, by: "ana" });
+    lists.countedByApp.projects += 1;
+  }
+  const { hits } = countDay(lists, lowest);
+  assert.deepEqual([mistakes(lists), hits.newLost, hits.notSaved], [[], 1, 1]);
+
   lists.requests.push(...asks("two", { request: "end", kind: "customer.search", at: 1430 * minute }, { status: 200 }));
   lists.records.splice(1, 1);
   lists.history = lists.history.filter(({ record }) => record !== "p1");
-  lists.countedByApp.projects = 1;
+  lists.countedByApp.projects -= 1;
   assert.deepEqual(mistakes(lists), [["each new record is there once", { 0: 1 }]]);
 });
