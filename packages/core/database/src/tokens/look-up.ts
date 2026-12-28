@@ -1,7 +1,7 @@
 // Looking up the secret of a token (RFC 39 rules 6 and 7).
-import { onBoth, placesFor, sendTo } from "../accounts/accounts.ts";
+import { placesFor } from "../accounts/accounts.ts";
 import { type Database, poolOf } from "../connect/connect.ts";
-import { inTransaction } from "../transaction/transaction.ts";
+import { lookUp } from "../transaction/transaction.ts";
 
 export interface FoundToken {
   readonly token: string;
@@ -14,22 +14,31 @@ export interface FoundToken {
   readonly counts: boolean;
 }
 
-/** One statement, so no change can come between its parts. The clock is that of the database, the same for all servers. */
-const statementWith = (
-  now: string,
-  secrets: string,
+/**
+ * One statement, so no change can come between its parts. The clock is that of the database, the same for all servers. On PostgreSQL,
+ * each table, function, type and comparison says its schema: another program can have left a `search_path` with others of these names.
+ */
+const inPostgres = (
+  own: string,
 ) => `SELECT s.id AS secret, s.hash AS hash, t.id AS token, t.member_id AS member, t.scope AS scope,
-  CASE WHEN m.state = 'active' THEN 'yes' ELSE 'no' END AS active,
-  CASE WHEN t.stopped_at IS NULL AND t.ends_at > ${now} AND (s.ends_at IS NULL OR s.ends_at > ${now})
+  CASE WHEN m.state OPERATOR(pg_catalog.=) 'active' THEN 'yes' ELSE 'no' END AS active,
+  CASE WHEN t.stopped_at IS NULL AND t.ends_at OPERATOR(pg_catalog.>) pg_catalog.now()
+    AND (s.ends_at IS NULL OR s.ends_at OPERATOR(pg_catalog.>) pg_catalog.now()) THEN 'yes' ELSE 'no' END AS counts
+FROM ${own}.sys_token_secret s
+JOIN ${own}.sys_token t ON t.workspace_id OPERATOR(pg_catalog.=) s.workspace_id AND t.id OPERATOR(pg_catalog.=) s.token_id
+JOIN ${own}.sys_member m ON m.workspace_id OPERATOR(pg_catalog.=) t.workspace_id AND m.id OPERATOR(pg_catalog.=) t.member_id
+WHERE s.workspace_id OPERATOR(pg_catalog.=) $1::pg_catalog.uuid AND s.id OPERATOR(pg_catalog.=) ANY ($2::pg_catalog.uuid[])`;
+const inMariadb = (
+  own: string,
+  secrets: string,
+) => `SELECT s.id AS secret, s.hash AS hash, t.id AS token, t.member_id AS member,
+  t.scope AS scope, CASE WHEN m.state = 'active' THEN 'yes' ELSE 'no' END AS active,
+  CASE WHEN t.stopped_at IS NULL AND t.ends_at > UTC_TIMESTAMP(3) AND (s.ends_at IS NULL OR s.ends_at > UTC_TIMESTAMP(3))
     THEN 'yes' ELSE 'no' END AS counts
-FROM sys_token_secret s
-JOIN sys_token t ON t.workspace_id = s.workspace_id AND t.id = s.token_id
-JOIN sys_member m ON m.workspace_id = t.workspace_id AND m.id = t.member_id
+FROM ${own}.sys_token_secret s
+JOIN ${own}.sys_token t ON t.workspace_id = s.workspace_id AND t.id = s.token_id
+JOIN ${own}.sys_member m ON m.workspace_id = t.workspace_id AND m.id = t.member_id
 WHERE s.workspace_id = ? AND s.id IN (${secrets})`;
-const findIn = (secrets: string) => ({
-  postgres: onBoth(statementWith("now()", secrets)).postgres,
-  mariadb: onBoth(statementWith("UTC_TIMESTAMP(3)", secrets)).mariadb,
-});
 
 /**
  * By the ID of each secret, which is not its text: 200 at most, because it is one statement. One that is not there has none.
@@ -43,10 +52,11 @@ export async function findTokens(
   if (secrets.length === 0) {
     return new Map();
   }
-  const { engine } = database;
-  const rows = await inTransaction(engine, poolOf(database), "read", (query, work) =>
-    sendTo(engine, query, work)(findIn(placesFor(secrets)), [workspaceId, ...secrets]),
-  );
+  const rows = await lookUp(database.engine, poolOf(database), {
+    kind: "token",
+    statement: { postgres: inPostgres, mariadb: (own) => inMariadb(own, placesFor(secrets)) },
+    values: { postgres: [workspaceId, secrets], mariadb: [workspaceId, ...secrets] },
+  });
   return new Map(
     rows.map((row) => [
       String(row.secret),

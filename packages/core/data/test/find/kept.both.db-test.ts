@@ -9,7 +9,7 @@ import { acme, birch, desk, idOf, numbersOf, readsOf } from "./support/desk.ts";
 
 const [ana, ben] = [idOf(901), idOf(902)];
 const as = (member: string, ...roles: string[]): Principal => ({ kind: "member", member, roles });
-const key = await crypto.subtle.importKey("raw", new Uint8Array(32).fill(7), "HKDF", false, ["deriveKey"]);
+const key = await crypto.subtle.importKey("raw", new Uint8Array(32).fill(7), "HKDF", false, ["deriveBits"]);
 const fields = ["title", "team", "customer"];
 
 /** Tickets 1 to 6 of Acme and 11 to 16 of Birch. The odd ones are Ana's, the even ones Ben's, and so are the customers. */

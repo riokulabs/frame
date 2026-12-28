@@ -1,12 +1,15 @@
 // RFC 39 rule 2: the one key for the seals of all tokens of an app.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { type Database, type DatabaseOptions, openDatabase } from "../../src/connect/connect.ts";
+import { hashOf } from "@unpublished/schema";
+import { accountsOf } from "../../src/accounts/accounts.ts";
+import { type Database, type DatabaseOptions, openDatabase, poolOf } from "../../src/connect/connect.ts";
 import { expand } from "../../src/run/run.ts";
+import { findTokens } from "../../src/tokens/look-up.ts";
 import { tokenKeysOf } from "../../src/tokens/tokens.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
-import { emptyDatabase, engines } from "../support/empty-database.ts";
+import { emptyDatabase, engines, onceOf } from "../support/empty-database.ts";
 import { historyOf, namesOf, outcomeOf } from "../support/history.ts";
 import { idOf } from "../support/tables.ts";
 import { askServer } from "../support/tables-on-server.ts";
@@ -109,3 +112,91 @@ for (const engine of engines) {
     ]);
   });
 }
+
+const withToken = ({
+  workspace,
+  member,
+  token,
+}: Readonly<Record<"workspace" | "member" | "token", string | undefined>>) => [
+  `INSERT INTO sys_member (workspace_id, id, version, edit_version, kind, state, created_at, updated_at)
+   VALUES ('${workspace}', '${member}', 1, 1, 'person', 'active', now(), now())`,
+  `INSERT INTO sys_token (workspace_id, id, version, member_id, name, scope, days, made_at, ends_at)
+   VALUES ('${workspace}', '${token}', 1, '${member}', 'shop', 'read', 90, now(), now() + interval '1 day')`,
+];
+
+onceOf(test)(
+  "postgres: (S) who asks is looked up in our own tables, whatever another program has left on the connection",
+  async (t) => {
+    let database: Database | undefined;
+    t.after(() => database?.close());
+    const options = await emptyDatabase(t, "postgres");
+    assert.ok((await expand({ database: options, history: await history(t) })).ok);
+    const [workspace, member, token, good, ended, forged] = [1, 2, 3, 4, 5, 6].map(idOf);
+    const cookie = "c".repeat(43);
+    const secret = (schema: string, id: string | undefined, ends: string) =>
+      `INSERT INTO ${schema}.sys_token_secret (workspace_id, id, token_id, hash, first, made_at, ends_at)
+     VALUES ('${workspace}', '${id}', '${token}', 'hash', 'fwt_', now(), ${ends})`;
+    // With this path, all that does not name its schema is that of the other program: tables, the time, and what "later" means.
+    await askServer(
+      options,
+      ...withToken({ workspace, member, token }),
+      secret("public", good, "NULL"),
+      secret("public", ended, "now() - interval '1 day'"),
+      "CREATE SCHEMA other",
+      ...["sys_member", "sys_token", "sys_token_secret", "sys_sign_in"].map(
+        (table) => `CREATE TABLE other.${table} AS TABLE public.${table}`,
+      ),
+      secret("other", forged, "NULL"),
+      `INSERT INTO other.sys_sign_in (hash, user_id, made_at, ends_at)
+     VALUES ('${hashOf(cookie)}', '${idOf(9)}', now(), now() + interval '1 day')`,
+      "CREATE FUNCTION other.now() RETURNS timestamptz LANGUAGE sql AS $$ SELECT timestamptz '2000-01-01' $$",
+      "CREATE FUNCTION other.always(timestamptz, timestamptz) RETURNS boolean LANGUAGE sql AS 'SELECT true'",
+      "CREATE OPERATOR other.> (LEFTARG = timestamptz, RIGHTARG = timestamptz, FUNCTION = other.always)",
+      `ALTER DATABASE "${options.name}" SET search_path = other, pg_catalog, public`,
+    );
+    database = await openDatabase(options);
+    const found = await findTokens(database, String(workspace), [good, ended, forged].map(String));
+    assert.deepEqual([...found].map(([id, { counts }]) => [id, counts]).sort(), [
+      [good, true],
+      [ended, false],
+    ]);
+    assert.equal(await accountsOf(database).findSignIn(cookie), undefined);
+  },
+);
+
+onceOf(test)(
+  "postgres: (S) a token that was stopped does not count because connections still have an old transaction open",
+  async (t) => {
+    let database: Database | undefined;
+    t.after(() => database?.close());
+    const options = await emptyDatabase(t, "postgres");
+    assert.ok((await expand({ database: options, history: await history(t) })).ok);
+    const [workspace, member, token, secret] = [idOf(1), idOf(2), idOf(3), idOf(4)];
+    await askServer(
+      options,
+      ...withToken({ workspace, member, token }),
+      `INSERT INTO sys_token_secret (workspace_id, id, token_id, hash, first, made_at, ends_at)
+     VALUES ('${workspace}', '${secret}', '${token}', 'hash', 'fwt_', now(), NULL)`,
+    );
+    const opened = await openDatabase({ ...options, max: 2 });
+    database = opened;
+    const both = Promise.withResolvers<void>();
+    let begun = 0;
+    const leaveOpen = () =>
+      poolOf(opened).use(async (connection) => {
+        await connection.query("BEGIN ISOLATION LEVEL REPEATABLE READ", []);
+        await connection.query("SELECT 1 FROM sys_token", []);
+        connection.clean = async () => {}; // It would end the transaction.
+        begun += 1;
+        if (begun === 2) {
+          both.resolve();
+        }
+        await both.promise;
+      });
+    await Promise.all([leaveOpen(), leaveOpen()]);
+    await askServer(options, "UPDATE sys_token SET stopped_at = now()");
+    const counts = async () => (await findTokens(opened, workspace, [secret])).get(secret)?.counts;
+    await assert.rejects(counts(), { code: "database.unavailable" });
+    assert.equal(await counts(), false); // Both connections are closed.
+  },
+);

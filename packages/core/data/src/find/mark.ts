@@ -4,7 +4,7 @@ import type { Asker } from "@unpublished/access";
 import type { Json } from "@unpublished/contracts";
 import { plainForm } from "@unpublished/schema";
 import { RaisedDataError } from "../error.ts";
-import { seal, sealKey, unseal } from "../seal.ts";
+import { seal, unseal } from "../seal.ts";
 
 /** Good for the purpose `page-mark` alone. `mark` says which `core.appKey` it came from. */
 export interface MarkKey {
@@ -45,9 +45,13 @@ export const keysOfProcess = (): Promise<readonly MarkKey[]> => {
 };
 async function newKeys(): Promise<readonly MarkKey[]> {
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32));
-  const key = await globalThis.crypto.subtle.importKey("raw", bytes, "HKDF", false, ["deriveKey"]);
+  const key = await globalThis.crypto.subtle.importKey("raw", bytes, "HKDF", false, ["deriveBits"]);
   return [{ mark: randomBytes(4).toString("hex"), key }];
 }
+
+const sealedFor = ({ key: from }: MarkKey, about: MarkFor) => ({
+  ...{ from, workspaceId: about.workspaceId, bound: boundTo(about) },
+});
 
 /** The first of `keys` writes. */
 export async function writeMark(keys: readonly MarkKey[], about: MarkFor, last: LastRecord): Promise<string> {
@@ -56,14 +60,12 @@ export async function writeMark(keys: readonly MarkKey[], about: MarkFor, last: 
     throw new Error("A mark needs a key.");
   }
   const text = filled(JSON.stringify([last.values, last.id]));
-  return `${newest.mark}.${await seal(await sealKey(newest.key, about.workspaceId), text, boundTo(about))}`;
+  return `${newest.mark}.${await seal(text, sealedFor(newest, about))}`;
 }
 
 export async function readMark(keys: readonly MarkKey[], about: MarkFor, mark: string): Promise<LastRecord> {
   const made = mark.length > longest ? undefined : keys.find((one) => mark.startsWith(`${one.mark}.`));
-  const text =
-    made &&
-    (await unseal(await sealKey(made.key, about.workspaceId), mark.slice(made.mark.length + 1), boundTo(about)));
+  const text = made && (await unseal(mark.slice(made.mark.length + 1), sealedFor(made, about)));
   if (text === undefined) {
     throw new RaisedDataError(
       "data.page_mark_invalid",

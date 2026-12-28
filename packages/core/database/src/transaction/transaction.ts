@@ -2,7 +2,7 @@
 // takes only types, because connect/ needs this file: no circle.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { checkValue } from "@unpublished/schema";
-import type { Connection, Engine, Pool } from "../connect/connect.ts";
+import type { Answer, AppPool, Connection, Engine, Pool } from "../connect/connect.ts";
 import { partOf } from "../trace/trace.ts";
 import {
   DatabaseError,
@@ -17,7 +17,8 @@ import {
 } from "./errors.ts";
 import { type FormStage, formsOf, formTable, stageAlone } from "./form-in-use.ts";
 import { checkFor, type Keeping } from "./kept.ts";
-import { isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
+import { type Look, lookOnce } from "./look-alone.ts";
+import { type Ending, isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
 import { type Ask, checkedMs, limitsOf, usualMs } from "./sharing.ts";
 
@@ -39,6 +40,7 @@ export {
 } from "./errors.ts";
 export { countedOn, type FormInUse, formsOf, formTable, ownForm, trackForms } from "./form-in-use.ts";
 export type { Keeping } from "./kept.ts";
+export type { Look } from "./look-alone.ts";
 export { type Reading, readingOn } from "./reading.ts";
 export { isConflict, tryAgain, type Work } from "./repeat.ts";
 export type { Row, Shape, Whole } from "./rows.ts";
@@ -153,6 +155,17 @@ export async function inWorkspace<T>(
   return inTransaction(engine, pool, kind, run, options);
 }
 
+interface InTransactionOptions<T> extends CallOptions {
+  /** Gives the result without a transaction, or nothing if it needs one. */
+  readonly alone?: (connection: Connection, hasNames: boolean) => Promise<Ending<T>> | undefined;
+}
+
+/** Who has this token or this cookie. It counts like a transaction that reads, and needs none while the database is quick. */
+export function lookUp(engine: Engine, pool: AppPool, look: Look): Promise<Answer["rows"]> {
+  const { alone, inTransaction: rowsWith } = lookOnce(engine, pool, look);
+  return inTransaction(engine, pool, "read", (query, work) => work(() => rowsWith(query)), { alone });
+}
+
 /** For each pool, what runs inside the function of a call. It outlives the call in whatever the function left behind. */
 const outer = new WeakMap<Pick<Pool, "use">, AsyncLocalStorage<{ holds: boolean }>>();
 
@@ -166,7 +179,7 @@ export async function inTransaction<T>(
   pool: Pick<Pool, "use" | "onRepeat">,
   kind: keyof Calls,
   run: (query: Ask, work: Work, stage: (form: number) => Promise<FormStage>) => Promise<T>,
-  { statementMs = usualMs, signal, withoutNames = false }: CallOptions = {},
+  { statementMs = usualMs, signal, withoutNames = false, alone }: InTransactionOptions<T> = {},
 ): Promise<T> {
   const beginning = beginnings[engine](kind, checkedMs(statementMs));
   const inside = outer.get(pool) ?? new AsyncLocalStorage();
@@ -190,6 +203,10 @@ export async function inTransaction<T>(
         // From before the transaction begins, so `contract` waits for each one that may have read an older form.
         const open = formsOf(pool)?.enter();
         try {
+          const looking = alone?.(connection, hasNames);
+          if (looking !== undefined) {
+            return await looking;
+          }
           const transaction = await begin(engine, connection, kind, beginning, {
             statementMs,
             hasNames: hasNames && !withoutNames,

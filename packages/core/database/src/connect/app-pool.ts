@@ -27,6 +27,8 @@ export interface PoolWithSpare extends Pool {
 export interface AppPool extends Pool {
   /** So many connections it may open at once, with the one beside the pool. */
   readonly mostConnections: number;
+  /** As it stands in a statement, in front of a table. */
+  readonly ownSchema: string;
   /**
    * Runs `run` on a connection that takes no place of the pool, so it also works while every place is taken. Aborted, it
    * breaks the connection off.
@@ -36,10 +38,13 @@ export interface AppPool extends Pool {
   checkBeforeUse(check: CheckBeforeUse | undefined): void;
 }
 
-export function appPoolOver(pool: PoolWithSpare, max = usualMax, watch?: PoolWatch): AppPool {
+interface AppPoolOptions extends Pick<AppPool, "ownSchema"> {
+  readonly watch?: PoolWatch | undefined;
+}
+export function appPoolOver(pool: PoolWithSpare, max = usualMax, { watch, ownSchema }: AppPoolOptions): AppPool {
   let check: CheckBeforeUse | undefined;
   return {
-    mostConnections: max + 1,
+    ...{ mostConnections: max + 1, ownSchema },
     async use(run, signal, place = placeOfNow(), isChange = false) {
       const hasWaited = timeOfNow()?.begin("waited");
       const endPart = beginPart({ kind: "waiting", name: "wait for connection" });

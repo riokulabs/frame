@@ -61,7 +61,12 @@ export function tries(call: Ready, signal: AbortSignal): Tries {
   const from = job && { name: action.name, chain: chainOf(action.name, job.chain), job };
   const ids: string[] = [];
   const nextTry = rememberHooks();
-  const caller = callerOf(request);
+  let known: string | undefined;
+  /** Only a new record whose ID was given needs it, and working it out costs a hash. */
+  const callerWhenNeeded = () => {
+    known ??= callerOf(request);
+    return known;
+  };
   const member = "member" in asker ? { member: asker.member } : {};
   const askingIn = async (attempt: Attempt) => {
     await endJobOf(request, attempt);
@@ -80,7 +85,12 @@ export function tries(call: Ready, signal: AbortSignal): Tries {
       next += 1;
       return own;
     };
-    const save = attempt.begin({ id, now, newId, action: action.name, cause, caller, waits, ...member });
+    const save = attempt.begin({
+      ...{ id, now, newId, action: action.name, cause, waits, ...member },
+      get caller() {
+        return callerWhenNeeded();
+      },
+    });
     const sent = withTarget(fromTrash(readBy(names, action, asking), names, action, now), names, action, asking);
     // Then a record that has another version by now is not locked, and nobody waits behind a request that is refused.
     // Code never compares the version, so its target is always locked.
