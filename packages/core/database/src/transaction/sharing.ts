@@ -60,10 +60,9 @@ export function limitsOf(
     }
   };
   return {
-    ask: (async (text, values, ms = usualMs, isKept = false) => {
+    ask: ((text, values, ms = usualMs, isKept = false) => {
       const own = Math.min(ms, usualMs);
-      await set(own);
-      return send(text, values, own, isKept);
+      return own === now ? send(text, values, own, isKept) : set(own).then(() => send(text, values, own, isKept));
     }) satisfies Ask,
     /** Before saving, which has a time of its own. */
     restore: () => set(usualMs),

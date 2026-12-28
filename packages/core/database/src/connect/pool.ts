@@ -213,6 +213,26 @@ export function poolOver(
     return promise.finally(() => signal.removeEventListener("abort", leave));
   };
 
+  /** Nothing if it would have to wait. */
+  const takeNow = (place: Place): Connection | undefined => {
+    if (idle.count() === 0 || waiting.hasNext()) {
+      return undefined;
+    }
+    let got: Connection | undefined;
+    const own: Waiting = {
+      give(connection) {
+        got = connection;
+      },
+      refuse() {},
+    };
+    waiting.add(own, place);
+    handOut();
+    if (got === undefined) {
+      waiting.remove(own, place);
+    }
+    return got;
+  };
+
   const clean = async (connection: Connection): Promise<void> => {
     let counts = 1;
     soon += counts;
@@ -297,6 +317,24 @@ export function poolOver(
     signal: AbortSignal | undefined,
     place: Place,
   ): Promise<T> => {
+    const free = signal?.aborted || isClosed ? undefined : takeNow(place);
+    if (free !== undefined) {
+      const isFresh = fresh.delete(free);
+      try {
+        return await run(free);
+      } catch (error) {
+        if (beginningOf(error) === undefined) {
+          leavePool(error);
+          throw error;
+        }
+        if (isFresh && error instanceof DatabaseError) {
+          opener.failed(error);
+        }
+        place = { ...place, isFurther: true };
+      } finally {
+        void track(giveBack(free, place));
+      }
+    }
     const before = state.answers();
     const stops = signal === undefined ? [stop.signal] : [stop.signal, signal];
     const isShort = waiting.isCrowded(place);

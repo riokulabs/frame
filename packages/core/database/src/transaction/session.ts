@@ -100,8 +100,8 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
   // The check stands outside `work` and throws at once. What is refused there never reached the server, so it is no failed
   // statement: whoever catches it can go on, and when nobody does, the function throws and all is undone.
   const send = <A>(statement: ReturnType<Check>, take: (answer: Answer) => A, about?: NewPart) =>
-    work(async () =>
-      take(await aboutStatement(about, () => query(statement.sql, statement.parameters, undefined, isKept(statement)))),
+    work(() =>
+      aboutStatement(about, () => query(statement.sql, statement.parameters, undefined, isKept(statement))).then(take),
     );
   const aboutOf = (tree: () => unknown) => (isTraced() ? aboutQuery(tree(), collectionOf) : undefined);
   const aboutTable = (kind: "SelectQueryNode" | "InsertQueryNode", table: string) => {

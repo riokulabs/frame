@@ -247,20 +247,6 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
     }
     return socket.destroyed ? unavailable() : found;
   };
-  const send: Connection["query"] = async (text, values, isKept = false) => {
-    if (socket.destroyed) {
-      throw unavailable();
-    }
-    let name: string | undefined;
-    try {
-      const opened = await line;
-      const named = isKept ? opened.named : undefined;
-      name = named && nameOf(text);
-      return await unlessBroken(named && name ? named(name, text, values) : opened.query(text, values));
-    } catch (error) {
-      throw failure(error, await partThatFailed(error, text), name);
-    }
-  };
   /** Asked only while the connection stands, and before anybody else can use it. */
   const partThatFailed = async (error: unknown, text: string): Promise<string> => {
     if (socket.destroyed || error instanceof DatabaseError || !isTogether(text)) {
@@ -297,7 +283,60 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
     );
     return answer;
   };
-  const query: Connection["query"] = (text, values, isKept) => timed(text, () => send(text, values, isKept));
+  let opened: Line | undefined;
+  line.then(
+    (one) => {
+      opened = one;
+    },
+    () => {}, // Whoever uses the connection hears it.
+  );
+  /** One promise for all that has to happen around a statement: this way is gone for each message. */
+  const query: Connection["query"] = (text, values, isKept = false) => {
+    isClean = false;
+    hasLeftNothing = false;
+    const hasAnswered = timeOfNow()?.begin("database");
+    const endPart = beginStatement(options.engine, text);
+    const answer = new Promise<Answer>((resolve, reject) => {
+      let name: string | undefined;
+      const fail = (error: unknown) => {
+        waiting.delete(fail);
+        partThatFailed(error, text)
+          .then((part) => {
+            throw failure(error, part, name);
+          })
+          .catch((found: unknown) => {
+            end(faultIn(found));
+            reject(found);
+          });
+      };
+      const ask = (on: Line) => {
+        const named = isKept ? on.named : undefined;
+        name = named && nameOf(text);
+        (named && name ? named(name, text, values) : on.query(text, values)).then((found) => {
+          waiting.delete(fail);
+          end();
+          resolve(found);
+        }, fail);
+      };
+      if (socket.destroyed) {
+        fail(unavailable());
+        return;
+      }
+      waiting.add(fail);
+      if (opened === undefined) {
+        line.then(ask).catch(fail);
+      } else {
+        ask(opened);
+      }
+    });
+    const end = (failed?: string) => {
+      hasAnswered?.();
+      endPart?.({ failed });
+      running.delete(answer);
+    };
+    running.add(answer);
+    return answer;
+  };
   /** But not for ever: a reset now and then takes away what nobody thought of. */
   const mayStay = () => proof !== undefined && uses < mostUses;
   const finish: Connection["finish"] = async (how, leavesNothing = false) => {

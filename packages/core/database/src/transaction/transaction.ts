@@ -277,19 +277,22 @@ async function begin(
   let isHung = false;
   // A server that hangs keeps no limit, so the connection is broken off here (rules 47 and 48). Whoever waits for it
   // then hears `database.unavailable`.
-  const within = async <T>(ms: number, send: () => Promise<T>): Promise<T> => {
+  const within = <T>(ms: number, send: () => Promise<T>): Promise<T> => {
     const limit = setTimeout(() => {
       isHung = true;
       connection.breakOff();
     }, ms);
-    try {
-      return await send();
-    } catch (error) {
-      const cause = error instanceof DatabaseError ? error.cause : undefined;
-      throw kind === "transaction" && cause !== undefined && readOnly.has(cause.code) ? takesNoChanges(cause) : error;
-    } finally {
-      clearTimeout(limit);
-    }
+    return send().then(
+      (value) => {
+        clearTimeout(limit);
+        return value;
+      },
+      (error: unknown) => {
+        clearTimeout(limit);
+        const cause = error instanceof DatabaseError ? error.cause : undefined;
+        throw kind === "transaction" && cause !== undefined && readOnly.has(cause.code) ? takesNoChanges(cause) : error;
+      },
+    );
   };
   const usual = Math.min(statementMs + 1000, longestMs);
   const ask = (text: string, values: readonly unknown[], ms = usual, isKept = false) =>
