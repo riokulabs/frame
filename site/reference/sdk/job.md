@@ -55,22 +55,23 @@ export const confirm = job("invoice.confirm", {
 
 ## JobInput
 
-| Property    | Type                                 | What it is                                                                    |
-| ----------- | ------------------------------------ | ----------------------------------------------------------------------------- |
-| `input`     | the values of `input`                | What `later` gave                                                             |
-| `data`      | `ReadData`, or `Data` with `writes`  | The records, with the rights of the job                                       |
-| `run`       | `(action, input) => Promise<object>` | Runs an action in the same transaction. Only with `writes`                    |
-| `emit`      | `(event, record) => void`            | Says that something happened to a record. Only with `writes`                  |
-| `newId`     | `() => string`                       | A new ID, the same in each try. Only with `writes`                            |
-| `later`     | `(job, input, { after }?) => void`   | Starts another job, saved together with the end of this one                   |
-| `use`       | `(service) => …`                     | Gives a service with the same `data`                                          |
-| `log`       | `Log`                                | Writes to the log, with the number of the request that caused the job         |
-| `measure`   | `Measure`                            | Runs a function and gives what it gives. A job has no line for a slow request |
-| `now`       | `string`                             | When this try began, such as `"2026-12-25T09:00:00.000Z"`                     |
-| `settings`  | `Settings`                           | In the job of a plugin, the settings of the plugin                            |
-| `workspace` | `string`                             | The ID of the company                                                         |
-| `linkTo`    | `(path) => string`                   | The whole address of a path of the app                                        |
-| `job`       | `JobTry`                             | Which job this is, see below                                                  |
+| Property    | Type                                  | What it is                                                                               |
+| ----------- | ------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `input`     | the values of `input`                 | What `later` gave                                                                        |
+| `data`      | `ReadData`, or `Data` with `writes`   | The records, with the rights of the job                                                  |
+| `can`       | `(right, field?) => Promise<boolean>` | Whether whoever caused the job has a right. Not with `runsAs`, and it throws in a plugin |
+| `run`       | `(action, input) => Promise<object>`  | Runs an action in the same transaction. Only with `writes`                               |
+| `emit`      | `(event, record) => void`             | Says that something happened to a record. Only with `writes`                             |
+| `newId`     | `() => string`                        | A new ID, the same in each try. Only with `writes`                                       |
+| `later`     | `(job, input, { after }?) => void`    | Starts another job, saved together with the end of this one                              |
+| `use`       | `(service) => …`                      | Gives a service with the same `data`                                                     |
+| `log`       | `Log`                                 | Writes to the log, with the number of the request that caused the job                    |
+| `measure`   | `Measure`                             | Runs a function and gives what it gives. A job has no line for a slow request            |
+| `now`       | `string`                              | When this try began, such as `"2026-12-25T09:00:00.000Z"`                                |
+| `settings`  | `Settings`                            | In the job of a plugin, the settings of the plugin                                       |
+| `workspace` | `string`                              | The ID of the company                                                                    |
+| `linkTo`    | `(path) => string`                    | The whole address of a path of the app                                                   |
+| `job`       | `JobTry`                              | Which job this is, see below                                                             |
 
 With `rounds`, `round` and `divide` are there too.
 

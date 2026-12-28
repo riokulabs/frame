@@ -31,10 +31,12 @@ import {
   outsideRequests,
   requestNumber,
 } from "./request-context.ts";
+import { labelsOfRequest } from "./request-numbers.ts";
 import { beginInLine, beginStream, closeWith, type RunsOn, refusedPlace } from "./request-place.ts";
 import { findRouteIn, type RouteFailure, refusalIn } from "./routes.ts";
 import { type JobReporter, jobRunnerOf, workerOf } from "./run-job.ts";
 import { SlowRequests } from "./slow-requests.ts";
+import type { AppTraces, TracedRequest } from "./traces.ts";
 
 /** Not a copy of all its parts: some are made only when somebody reads them. */
 const withTime = ({ closed, over, onWhole }: RequestOfServer, time: SpentTime) => ({ closed, over, onWhole, time });
@@ -151,6 +153,8 @@ export interface ServeOptions {
   readonly onClosed?: ServerOptions<unknown>["onClosed"];
   /** What the app counts. Absent: nobody has set an address for it. */
   readonly numbers?: AppNumbers;
+  /** The parts of its requests and jobs. Absent: nobody has set an address for them. */
+  readonly traces?: AppTraces;
   /** Who hears of jobs. Absent: the app runs none. */
   readonly jobs?: JobReporter;
 }
@@ -166,6 +170,7 @@ export function serve(
     countedAt,
     jobsNow,
     numbers,
+    traces,
     link,
     onClosed,
     jobs,
@@ -208,7 +213,7 @@ export function serve(
   const scheme = app.core.get<string | undefined>("publicUrl")?.startsWith("https:") ? "https" : "http";
   const slow = new SlowRequests(app.core.get<number>("slowMs"), reporter);
   /** It ends with the beginning of the answer. After that, the time is that of whoever reads. */
-  const timeOf = (request: RequestOfServer): SpentTime => {
+  const timeOf = (request: RequestOfServer, traced: TracedRequest | undefined): SpentTime => {
     const time = new SpentTime();
     const about = aboutRequest();
     let took = 0;
@@ -216,6 +221,7 @@ export function serve(
     const end = () => {
       if (!hasEnded) {
         hasEnded = true;
+        traced?.stop();
         const spent = time.end();
         took = time.tookMs;
         slow.ended(spent, () => {
@@ -229,9 +235,11 @@ export function serve(
     request.onLeft(end);
     void request.closed.then(() => {
       end();
-      const ended = numbers && request.ended();
+      const ended = (numbers || traced) && request.ended();
       if (ended !== undefined) {
-        numbers?.request(ended, scheme, took, request.failure);
+        const labels = labelsOfRequest(ended, scheme);
+        numbers?.request(labels, took, request.failure);
+        traced?.end(labels, took, about().workspace);
       }
     });
     return time;
@@ -254,12 +262,13 @@ export function serve(
       failure(names, error, known);
     },
     runsOn,
-    { newIds, numbers, onJobDue: () => worker?.look(), ...(jobsNow && { jobsNow }) },
+    { newIds, numbers, traces, onJobDue: () => worker?.look(), ...(jobsNow && { jobsNow }) },
   );
   const notAwaited = ({ error, ...entry }: NotAwaited) =>
     reporter.notAwaited({ ...entry, error: show(error), refusal: refusalIn(error) });
   const settings = settingsOf(app, open?.workspaces ?? "one");
-  const runJob = open && runner && jobRunnerOf(prepared, open, { runner, services, notAwaited, links: settings });
+  const runJob =
+    open && runner && jobRunnerOf(prepared, open, { runner, services, notAwaited, links: settings, traces });
   // Also without a job: this release may have dropped the work at fixed times of the one before.
   const worker = open && runJob && jobs && workerOf(prepared, open, runJob, { show, reporter: jobs, numbers });
   const report = ({ route, rule, error, known }: RouteFailure) =>
@@ -309,12 +318,13 @@ export function serve(
         if (inDevelopment) {
           void tellEnd(request);
         }
-        const time = timeOf(request);
+        const traced = traces?.request(request);
+        const time = timeOf(request, traced);
         const ready = open?.clock.ready();
+        const answer = () => asStranger(run, withTime(request, time));
+        const inTrace = () => (traced === undefined ? answer() : traced.inside(answer));
         // Without an answer, `mayBegin` refuses it.
-        return ready === undefined
-          ? asStranger(run, withTime(request, time))
-          : ready.catch(() => {}).then(() => asStranger(run, withTime(request, time)));
+        return ready === undefined ? inTrace() : ready.catch(() => {}).then(inTrace);
       }),
     ...ways,
     findRoute: findRouteIn(prepared, open, {

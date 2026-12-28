@@ -111,6 +111,34 @@ A clerk changes open invoices and can set them to paid. After that, they can cha
 
 They add up. If one of them allows it, it is allowed, and nothing in another role takes it away. For a limit that holds for everybody, write a [restriction](./restrictions.md).
 
+## Ask what they may do
+
+`data` leaves out what somebody may not see, and refuses what they may not change. Sometimes your code has to know it before, such as to choose the fields of a list, or to show a button. `can` stands beside `data`:
+
+```ts title="routes/overview.ts"
+import { route } from "@unpublished/sdk";
+
+export const overview = route("GET /overview", {
+  async handle({ data, can }) {
+    const invoices = await data.invoice.find({
+      select: (await can("invoice.read", "email")) ? ["customer", "email"] : ["customer"],
+    });
+    return { invoices, mayCreate: await can("invoice.create") };
+  },
+});
+```
+
+| You write                            | It says                                                         |
+| ------------------------------------ | --------------------------------------------------------------- |
+| `await can("invoice.read", "email")` | Whether they can read this field on every invoice that they see |
+| `await can("invoice.settle")`        | Whether they have this right without a condition                |
+
+If it depends on the record, the answer is no. It is also no if nobody is signed in, and for each change if they came with a token that only reads. Without a field, it says nothing about single fields: changing one that the role leaves out is refused all the same. A right or a field that does not exist throws a `TypeError`.
+
+**`can` needs `await`.** If you forget it at `can` itself, the request fails. If you wrap `can` in an `async` function of your own, nobody can tell: `if (!mayPrice())` is always false. Call `can` where you decide, or switch on the rule of your linter that finds promises in conditions (`no-misused-promises` of typescript-eslint).
+
+It is there in routes, rules around them, `load`, `extend`, actions, hooks, services and jobs. Not where a role reads in place of a person: with `runsAs`, and in the hooks and jobs of a plugin, it throws. In the body of a stream it throws too, so ask before, and keep the answer. It takes no check away: what it allowed is asked again when it happens.
+
 ## Code with rights of its own
 
 Somebody should be able to start something that needs more than they have. Then the route, the action or the job names a role in `runsAs`, and reads with the rights of that one:
@@ -191,6 +219,7 @@ At the start and in `check`: `access.invalid_rule` names a mistake in a rule, wi
 | CASL: `can("read", Invoice, { createdBy: user.id })` | `allow("invoice.read", { where: … })` |
 | `accessibleBy(ability)` in each query                | Nothing. Every query has it           |
 | `if (invoice.ownerId !== user.id) throw …`           | Nothing                               |
+| `user.roles.includes("boss")`                        | `await can("invoice.read", "total")`  |
 | `@Exclude()`, a DTO for each role                    | `fields`                              |
 
 ## Related

@@ -44,7 +44,7 @@ Rioku Frame is young. Everything on the other pages works today, and this page h
 
 | Not there                                                                            | What you can do today                                                  |
 | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| A plugin that listens to events, or works at fixed times                             | A job of the app that runs an action of the plugin                     |
+| A plugin that works at fixed times                                                   | A job of the app that runs an action of the plugin                     |
 | A hook inside the transaction, or on a changed field                                 | A `before` hook, or a route of the plugin that makes the change itself |
 | A [common service](./plugins/capabilities.md) in a route, an action, a hook or a job | A route or an action of the plugin                                     |
 | A service of a plugin that the app can use                                           | The same                                                               |
@@ -54,14 +54,14 @@ Rioku Frame is young. Everything on the other pages works today, and this page h
 
 ## Everything around it
 
-| Not there                                    | What you can do today                                                                      |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| A cache, and locks across servers            | A client of your own, such as one for Redis                                                |
-| Traces                                       | The [log](./online/logs.md), and [numbers](./online/numbers.md)                            |
-| Web pages with components, an admin          | `html` for a simple page, and any framework in the browser beside it                       |
-| Generators for a route or a job              | Copy one from these pages                                                                  |
-| Hooks inside an action or on a changed field | [An event](./core/jobs.md#after-an-event) that starts a job, or the code of your own route |
-| A dashboard for jobs                         | [`fw-dev jobs`](./reference/cli/jobs.md)                                                   |
+| Not there                                       | What you can do today                                                                      |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| A cache, and locks across servers               | A client of your own, such as one for Redis                                                |
+| A trace of a command, and which traces are kept | [Traces](./online/traces.md) of every request and job                                      |
+| Web pages with components, an admin             | `html` for a simple page, and any framework in the browser beside it                       |
+| Generators for a route or a job                 | Copy one from these pages                                                                  |
+| Hooks inside an action or on a changed field    | [An event](./core/jobs.md#after-an-event) that starts a job, or the code of your own route |
+| A dashboard for jobs                            | [`fw-dev jobs`](./reference/cli/jobs.md)                                                   |
 
 ## What comes, and what does not
 

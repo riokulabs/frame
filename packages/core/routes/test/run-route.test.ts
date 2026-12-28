@@ -23,6 +23,7 @@ const none = async () => assert.fail();
 const records: ReadCollection = {
   get: none,
   find: none,
+  page: none,
   each: () => assert.fail(),
   findOne: none,
   exists: async () => true,
@@ -64,7 +65,8 @@ function run(
   life = running,
 ) {
   const found = foundIn(routerFor(definition), method, address);
-  return runRoute(found, { request, life, collections, services: noServices, asRole: none, ...(caller && { caller }) });
+  const others = { hasRight: () => none, collections, services: noServices, asRole: none };
+  return runRoute(found, { request, life, ...others, ...(caller && { caller }) });
 }
 const refusedWith = (code: string) => (error: unknown) => error instanceof RouteRefusal && error.failure.code === code;
 
@@ -250,7 +252,7 @@ test("(S) the code of a route gets only what reads, and cannot lock a record", a
   const caller = member({ data: (() => whole) as unknown as RouteCaller["data"] });
   assert.equal(
     (await run(reading, ["GET", "/reading"], caller)).body,
-    '["changes","count","each","exists","find","findOne","get","history","sum"]',
+    '["changes","count","each","exists","find","findOne","get","history","page","sum"]',
   );
   assert.deepEqual(asked, [{ select: ["name"] }]);
 });

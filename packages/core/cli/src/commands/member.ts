@@ -7,12 +7,13 @@ import {
   type Database,
   type DatabaseOptions,
   type DirectoryRow,
-  fits,
+  fitsWhole,
   listFits,
   newIdAt,
   openDatabase,
   openDirectory,
   readHistory,
+  whileCommandRuns,
 } from "@unpublished/database";
 import { quoted } from "@unpublished/kernel";
 import { addressOf } from "@unpublished/runtime";
@@ -152,7 +153,7 @@ async function addTo(
   }
   const database = await openDatabase(options);
   try {
-    const unfit = (await listFits(database, list)) ?? (await fits(database, past.history));
+    const unfit = (await listFits(database, list)) ?? (await fitsWhole(database, past.history));
     if (unfit !== undefined) {
       return failed<Added>([unfit]);
     }
@@ -167,10 +168,16 @@ async function addTo(
     }
     const now = new Date(await database.read(workspace.id, (session) => session.now()));
     const id = newIdAt(now);
-    const outcome = await addOrGiveRoles(database, workspace.id, {
-      ...{ id, now, roles, known, ...person },
-      ...(name === undefined ? {} : { name }),
-    });
+    const ended = await whileCommandRuns(database, { command: "member add", history: past.history }, () =>
+      addOrGiveRoles(database, workspace.id, {
+        ...{ id, now, roles, known, ...person },
+        ...(name === undefined ? {} : { name }),
+      }),
+    );
+    if ("problem" in ended) {
+      return failed<Added>([ended.problem]);
+    }
+    const outcome = ended.value;
     if (outcome === undefined) {
       return failed<Added>([inactive]);
     }
@@ -226,6 +233,7 @@ const ownerAlone =
 
 export const memberAdd: Command<Added> = {
   name: "member add",
+  usesDatabase: true,
   about: [
     "Add a member with roles to a workspace, and print the ID that --as takes",
     "With --address, it lets in the person who signed up with it. If they are a member already, they get those of the roles",

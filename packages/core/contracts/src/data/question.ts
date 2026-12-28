@@ -32,6 +32,7 @@ export interface FoundRecord {
     | Unavailable
     | FoundRecord
     | Omit<Page, "next" | "count">
+    | readonly FoundRecord[]
     | readonly string[]
     | undefined;
 }

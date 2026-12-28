@@ -28,9 +28,9 @@ The app has an action that raises a ticket and counts it at the customer:
 
 ```ts
 async run(ctx, input) {
-  const ticket = await ctx.data("ticket").get(input.ticket);
-  await ctx.data("ticket").update(input.ticket, { priority: ticket.priority === "low" ? "normal" : "high" });
-  await ctx.data("customer").add(ticket.customer, { escalations: 1 });
+  const ticket = await ctx.data.ticket.get(input.ticket);
+  await ctx.data.ticket.update(input.ticket, { priority: ticket.priority === "low" ? "normal" : "high" });
+  await ctx.data.customer.add(ticket.customer, { escalations: 1 });
   return {};
 }
 ```
@@ -45,7 +45,7 @@ async run(ctx, input) {
 
 1. Step 9 of RFC 23 locks each record that the input names, if the catalog says that the action changes or deletes that collection or a field of it. An action that it calls counts too, and so on. The others are only read again.
 2. Locks are taken by collection, by its whole name with `<`, and in each by ID (RFC 16 rule 33). A later call of `ctx.data` locks what it changes at that moment, if it is not locked yet.
-3. After a lock, the record is read by a new statement. What was read before the lock is never used.
+3. What was read before a lock is never used. If one record is locked, the statement that locks it gives its own columns too, as they are after the wait (RFC 16 rule 33). Everything else is read by a statement that begins after the lock: links of a field with several, related records, and what a condition asks for. PostgreSQL reads only the locked row anew after a wait. What the same statement takes from other tables would be from before it.
 4. A record that is not there after locking gives `data.not_found`.
 
 ### Rights
@@ -90,6 +90,16 @@ async run(ctx, input) {
 
 56. A change writes only the columns of the fields that it changed, and those of `data` itself, such as `version`. So a value stays that this release does not know (S-027.2).
 57. A relation that is given as `{ "unavailable": true }` counts as not given, from outside and from code. So whoever saves a ticket as they got it keeps the link that they may not see (S-025.2).
+
+### In how few messages
+
+62. A write is **held** if no code of an app or a plugin waits for its result: that is what an action of the model writes when the request itself named it. What code changes through `data` is written at once, as before.
+63. Held writes go to the server before every other statement of the transaction, and before code of an app or a plugin runs. So whoever reads sees what was changed before, no later change of the same record overtakes a held one, and what points to a new record never comes before it.
+64. At the end, what is still held goes together with the history and the new jobs, after the tests of rule 8, in one message (RFC 16 rule 105). For most changes that is the record, the forms of its texts for searching ([RFC 28](./0028-text-without-case-and-accents.md)) and the three tables of the history.
+65. If RFC 16 does not let them go together, such as two records of one collection, they go in as few messages as it allows, in the order in which they came.
+66. A new record without a given ID has its row in `sys_record` in the same message. With a given ID, that row comes first and alone (rule 31).
+67. Everything about errors stays: rules 28, 47 and 48 hold for the write that failed. Only when two things are wrong at once can the answer be another one than before: a refusal of rule 8, or `allocation.taken` ([RFC 40](./0040-giving-out-once.md)), can now come before `data.conflict` and `data.not_found` of a held write.
+68. If a held change does not find its record, or the record has no row yet for searching, what happened before happens now, after the message: the first ends the action, and the second is made up for with statements of their own.
 
 ### New records
 
@@ -399,6 +409,7 @@ The `access` errors are those of RFC 22, `system.busy` that of RFC 23.
 
 ## Changes to other RFCs
 
+- **RFC 16:** `lock` gives the row too (its rule 33), and `runAll` sends several writes as one (its rules 105 to 111).
 - **RFC 2:** the tables above replace `sys_commit`, `sys_change`, `sys_change_payload` and `sys_outbox`, and RFC 23 has replaced `sys_idempotency`. The page on running the system no longer makes parts for each month.
 - **RFC 14:** rule 45 lets `{ "unavailable": true }` pass for a single relation of a `create`, an `update` or a transition (rule 57 here).
 - **RFC 16:** the function of `transaction` may throw `tryAgain()`. That counts as an error of its rule 18. A caller cannot make it look like an error of the server.
@@ -419,7 +430,7 @@ The `access` errors are those of RFC 22, `system.busy` that of RFC 23.
 | History split by month                                  | Removing old rows would be nearly free. But the app would need the right to change tables, or the operator a monthly task                                                                                                                                                                                                                                                  |
 | One hash for the whole entry, as in DAT-24's first form | Smaller. But removing one name for good would take the proof of all other fields with it                                                                                                                                                                                                                                                                                   |
 | Code that never needs a version                         | Easier to write. But code that read a value before somebody else changed it would overwrite that without a word                                                                                                                                                                                                                                                            |
-| Saving everything at the end                            | Fewer statements. But code would not find what it has just written                                                                                                                                                                                                                                                                                                         |
+| Saving everything at the end                            | Code would not find what it has just written, and could not answer a taken value. Rules 62 to 68 hold only what no code waits for, and send it before anybody reads                                                                                                                                                                                                        |
 
 ## Left out
 
@@ -437,6 +448,8 @@ All of it on both databases, except where a rule speaks only of memory.
 | Rules    | Test                                                                                                                                                                                                                                                                                                                                                                                 |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 1 to 4   | Two actions that lock the same two records, named in opposite order: no collision. `ticket.reply` of RFC 3, which calls `ticket.wait` without a version. A record is deleted while the second one waits                                                                                                                                                                              |
+| 3        | Two change one record at the same time, and a field with several links of it: the second waits, and works with what the first has saved, for the record and for the links                                                                                                                                                                                                            |
+| 62 to 68 | A change through the model with a taken value, with a link whose target goes at that moment, and with a text whose row for searching is not there yet: the same answers as before. An inside hook that reads the changed record: it finds the new values. The process is killed right before and right after the message: all of it or nothing                                       |
 | 61       | A new booking of a tent that is there: one statement asks for the tent. One that is hidden, deleted or unknown: `data.not_found`, as before. The same link given by code, and brought in by a hook: looked up when it is saved. A tent that is deleted after it was looked up: `data.not_found`, and nothing is saved                                                                |
 | 5 to 9   | A change into a team out of reach, with a taken `reference`: `access.denied`. Two changes, of which each alone meets a restriction. Generated conditions: the answer equals that of `whereOf` after writing                                                                                                                                                                          |
 | 10 to 17 | Each kind of change without a version, with the right one, one lower and one higher. The same value. Twice in one action, with and without a hook in between. Two at the same moment: one is saved. `ticket.update` from a request without a version: refused, and from code after step 9: saved                                                                                     |

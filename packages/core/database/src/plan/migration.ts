@@ -44,6 +44,7 @@ export type MigrationCode =
   | "migration.name_in_use"
   | "migration.not_allowed"
   | "migration.not_applied"
+  | "migration.parts_missing"
   | "migration.records_left"
   | "migration.release_too_old"
   | "migration.running"

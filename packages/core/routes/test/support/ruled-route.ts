@@ -19,6 +19,7 @@ export const accountant: RouteCaller = {
   data: (() => ({
     get: none,
     find: none,
+    page: none,
     findOne: none,
     exists: none,
     count: none,
@@ -27,7 +28,7 @@ export const accountant: RouteCaller = {
   heldTo: () => assert.fail(),
   changes: { refusalFor: none, run: none, savedFor: none, isRepeatable: false, check: none },
 };
-interface Asked extends Partial<Pick<RuledRun, "counts" | "who" | "workspace" | "now">> {
+interface Asked extends Partial<Pick<RuledRun, "counts" | "who" | "workspace" | "now" | "hasRight" | "services">> {
   /** With the method in front. */
   readonly address?: string;
   readonly caller?: RouteCaller;
@@ -65,6 +66,7 @@ export async function ask(
     },
     messageRefused: () => assert.fail(),
     life: Object.assign(life, { isAnswered: false, heldForGood: () => {}, askedLate: none }),
+    hasRight: () => none,
     collections: [],
     services: noServices,
     asRole: none,

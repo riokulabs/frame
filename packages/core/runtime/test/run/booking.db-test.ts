@@ -5,7 +5,12 @@ import { type TestContext, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { addMember } from "@unpublished/control-plane";
 import { stored } from "@unpublished/database";
-import { ana, kim, started, tom } from "../support/app-with-rest.ts";
+import { ana, kim, restPlugin, started, tom } from "../support/app-with-rest.ts";
+import { addressFor, freePort, get } from "../support/started-app.ts";
+import { untilQuiet } from "../support/until-quiet.ts";
+import { engine } from "../support/watched-server.ts";
+import { appOf } from "./support/people-app.ts";
+import { browserAt, ofAna, signedUp, signUpOn, started as startedFor, textOf } from "./support/signing-up.ts";
 
 const usual = { personal: false } as const;
 const files = {
@@ -58,7 +63,7 @@ const files = {
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     const booking = ["create", "read", "update", "delete", "restore", "cancel", "reopen"].map((verb) => allow("booking." + verb));
     const orders = ["booking.order", "booking.promise", "desk.note.quick"].map((name) => allow(name));
-    export const lead = defineRole("lead", { grants: [allow(["tent.create", "tent.read", "pool.create", "pool.read"]),
+    export const lead = defineRole("lead", { grants: [allow(["tent.create", "tent.read", "tent.update", "pool.create", "pool.read"]), allow("core.token.create"),
       allow(["loan.create", "loan.read", "loan.update"]), ...booking, ...orders] });
     export const clerk = defineRole("clerk", { grants: [...booking, ...orders, allow("tent.read", {
       where: ({ record, principal }) => record.createdBy.eq(principal.member) })] });
@@ -247,4 +252,106 @@ test("S-056.1 while many book one tent without a pause, whoever only looks at th
   const half = (all: readonly number[]) => all.toSorted((one, other) => one - other)[Math.floor(all.length / 2)] ?? 0;
   // Compared with each other, because a slow computer makes both slower. In one line, they waited for almost the same time.
   assert.ok(half(waits.look) * 4 < half(waits.book), `${half(waits.look)} ms to look, ${half(waits.book)} ms to book`);
+});
+
+/**
+ * What goes to the database and is answered, also for the beginning, the end and the cleaning of each transaction. Without this test,
+ * every request can get dearer and nobody notices. Whoever makes one cheaper lowers its number here.
+ */
+const messages = {
+  postgres: {
+    token: { nothing: 1, list: 6, change: 13, booking: 15 },
+    cookie: { nothing: 5, list: 6, change: 17, booking: 19 },
+  },
+  mariadb: {
+    token: { nothing: 3, list: 16, change: 30, booking: 34 },
+    cookie: { nothing: 14, list: 16, change: 41, booking: 45 },
+  },
+}[engine];
+type Counted = keyof typeof messages.token;
+
+test("a request sends exactly so many messages to the database, with a token and with a cookie", async (t) => {
+  const { "app.config.json": config, ...others } = files;
+  const nothing = `import { route } from "@unpublished/sdk"; export const nothing = route("GET /nothing", { handle: () => ["nothing"] });`;
+  const texts = Object.entries({ ...others, "routes/nothing.ts": nothing, ...restPlugin() }).map(([file, content]) => [
+    file,
+    typeof content === "string" ? content : JSON.stringify(content),
+  ]);
+  const withPeople = { ...config, plugins: [...config.plugins, "people"], providers: { "core.auth": "people" } };
+  const app = await appOf(withPeople, undefined, Object.fromEntries(texts));
+  const place = { ...(await addressFor(t, app)), app, port: await freePort() };
+  const running = await startedFor(t, place, {
+    ...signUpOn,
+    ...{ APP__CORE__SIGN_UP_ROLE: "lead", APP__CORE__JOB_PLACES: "0" }, // Whoever takes jobs asks at any time.
+  });
+  const browser = await browserAt(place.port, running);
+  await signedUp(browser, running, "ana@example.com", ofAna);
+  const page = `localhost:${place.port}`;
+  const cookie = { Cookie: textOf(browser.cookies), Origin: `http://${page}`, Host: page };
+  const send = async (
+    who: Readonly<Record<string, string>>,
+    method: string,
+    path: string,
+    body?: object,
+    more = {},
+  ) => {
+    const headers = { ...who, ...more, ...(body && { "Content-Type": "application/json" }) };
+    const answer = await get(place.port, path, headers, method, body === undefined ? "" : JSON.stringify(body));
+    assert.ok(answer.status === 200 || answer.status === 201, `${method} ${path}: ${answer.status} ${answer.body}`);
+    return JSON.parse(answer.body);
+  };
+  const { secret } = await send(cookie, "POST", "/api/v1/core/token/create", { name: "till", scope: "everything" });
+  const tents: string[] = [];
+  for (let count = 0; count < 20; count += 1) {
+    tents.push((await send(cookie, "POST", "/api/v1/tents", { name: `Lodge ${count}` })).id);
+  }
+  const [tent = assert.fail()] = tents;
+  let version = 1;
+  let hour = 0;
+  // A request that is refused would send fewer.
+  const requests: Record<Counted, (who: Readonly<Record<string, string>>) => Promise<void>> = {
+    nothing: async (who) => assert.deepEqual(await send(who, "GET", "/nothing"), ["nothing"]),
+    list: async (who) => assert.equal((await send(who, "GET", "/api/v1/tents?limit=20")).records.length, 20),
+    async change(who) {
+      const seen = { "If-Match": `"${version}"` };
+      const changed = await send(who, "PATCH", `/api/v1/tents/${tent}`, { name: `Pier ${version}` }, seen);
+      assert.equal(changed.version, version + 1);
+      version = changed.version;
+    },
+    async booking(who) {
+      hour += 1;
+      const booked = await send(who, "POST", "/api/v1/bookings", { tent, period: hours(hour, hour + 1) });
+      assert.equal(booked.version, 1);
+    },
+  };
+  const { statements } = place;
+  /** The app also asks something by itself now and then. So a number counts once two requests in a row have it. */
+  const countOf = async (ask: () => Promise<void>) => {
+    await ask(); // The first one may have more to find out.
+    let last = -1;
+    for (let time = 0; time < 6; time += 1) {
+      const [before, from] = [await untilQuiet(statements), place.texts().length];
+      await ask();
+      const count = (await untilQuiet(statements)) - before; // The end of a transaction comes behind the answer.
+      if (count === last) {
+        return { count, sent: place.texts().slice(from) };
+      }
+      last = count;
+    }
+    return assert.fail("No two requests in a row sent the same number.");
+  };
+  const counted = { token: { ...messages.token }, cookie: { ...messages.cookie } };
+  for (const [how, who] of [
+    ["token", { Authorization: `Bearer ${secret}` }],
+    ["cookie", cookie],
+  ] as const) {
+    for (const name of Object.keys(requests) as Counted[]) {
+      const { count, sent } = await countOf(() => requests[name](who));
+      if (count !== messages[how][name]) {
+        t.diagnostic(`${name} with a ${how} sent:\n${sent.join("\n")}`);
+      }
+      counted[how][name] = count;
+    }
+  }
+  assert.deepEqual(counted, messages);
 });

@@ -92,6 +92,7 @@ test("S-031 an agent changes nothing, and the command line does nothing risky (r
   const access = {
     ruleOf: () => ({ never: false, sides: [], must: [], where: { and: [] }, params: {} }) as never,
     everywhere: () => true,
+    hasRight: () => true,
   };
   const app = appOf({ definitions: [low, risky], more: { access } });
   const agent = { kind: "agent", agents: ["bot"], member: "ana" } as const;

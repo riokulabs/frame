@@ -1,6 +1,6 @@
 // The door of this folder: what `control-plane` gets for users, links and sign-ins (RFC 45 rule 38), and for tries.
 import { type Database, poolOf } from "../connect/connect.ts";
-import { type Calls, inTransaction, type Session, sessionsOn } from "../transaction/transaction.ts";
+import { type Calls, inTransaction, type Look, lookUp, type Session, sessionsOn } from "../transaction/transaction.ts";
 import { type FoundLink, findLink, putLink, useLink } from "./links.ts";
 import { type Send, sendTo } from "./send.ts";
 import { addSignIn, type FoundSignIn, findSignIns, removeSignIn, removeSignInsOf } from "./sign-ins.ts";
@@ -26,10 +26,6 @@ export interface AccountRows {
   /** The same, and the link is gone, unless the transaction is undone. */
   useLink(secret: string): Promise<FoundLink | undefined>;
   addSignIn(user: string, secret: string): Promise<void>;
-  /** `undefined`: unknown, closed or ended. */
-  findSignIn(secret: string): Promise<FoundSignIn | undefined>;
-  /** The same for up to 200, in their order, with one statement. */
-  findSignIns(secrets: readonly string[]): Promise<readonly (FoundSignIn | undefined)[]>;
   /** Whether there was one. */
   removeSignIn(secret: string): Promise<boolean>;
   removeSignInsOf(user: string): Promise<void>;
@@ -44,6 +40,10 @@ export interface AccountRows {
 
 /** Called here, each one takes a connection for itself and gives it back. A lock would be gone at once, so it is not here. */
 export interface Accounts extends Omit<AccountRows, "lockPassword" | "removeSignIn" | "inWorkspace"> {
+  /** `undefined`: unknown, closed or ended. */
+  findSignIn(secret: string): Promise<FoundSignIn | undefined>;
+  /** The same for up to 200, in their order, with one statement. */
+  findSignIns(secrets: readonly string[]): Promise<readonly (FoundSignIn | undefined)[]>;
   /** Succeeds also if there was none, and only if this process still has the right tables. */
   removeSignIn(secret: string): Promise<void>;
   /** All of it or nothing. After a conflict, `run` is called again (RFC 16 rule 18). */
@@ -58,8 +58,6 @@ const rowsOn = (send: Send, sessionOf: (workspaceId: string) => Session): Accoun
   findLink: (secret) => findLink(send, secret),
   useLink: (secret) => useLink(send, secret),
   addSignIn: (user, secret) => addSignIn(send, user, secret),
-  findSignIn: async (secret) => (await findSignIns(send, [secret]))[0],
-  findSignIns: (secrets) => findSignIns(send, secrets),
   removeSignIn: (secret) => removeSignIn(send, secret),
   removeSignInsOf: (user) => removeSignInsOf(send, user),
   lockPassword: (user) => lockPassword(send, user),
@@ -75,6 +73,7 @@ export function accountsOf(database: Database): Accounts {
     inTransaction(engine, pool, kind, (query, work) =>
       run(rowsOn(sendTo(engine, query, work), (workspaceId) => sessionOf(workspaceId, query, work))),
     );
+  const look = (one: Look) => lookUp(engine, pool, one);
   return {
     transaction: (run) => within("transaction", run),
     userByAddress: (address) => within("read", (rows) => rows.userByAddress(address)),
@@ -84,8 +83,8 @@ export function accountsOf(database: Database): Accounts {
     findLink: (secret) => within("read", (rows) => rows.findLink(secret)),
     useLink: (secret) => within("transaction", (rows) => rows.useLink(secret)),
     addSignIn: (user, secret) => within("transaction", (rows) => rows.addSignIn(user, secret)),
-    findSignIn: (secret) => within("read", (rows) => rows.findSignIn(secret)),
-    findSignIns: (secrets) => within("read", (rows) => rows.findSignIns(secrets)),
+    findSignIn: async (secret) => (await findSignIns(look, [secret]))[0],
+    findSignIns: (secrets) => findSignIns(look, secrets),
     removeSignIn: async (secret) => {
       const remove = () => within("transaction", (rows) => rows.removeSignIn(secret));
       if (!(await remove())) {

@@ -39,7 +39,7 @@ export interface Catalog {
   readonly hooks: readonly OwnedHook[];
   /** By their names. */
   readonly jobs: ReadonlyMap<string, AppJob>;
-  /** What of the app follows an event, by the name of the event. */
+  /** What follows an event, by the name of the event. */
   readonly follows: Follows;
   /** Those that never run, because the plugin that they are about is not enabled. Whoever starts the app names them. */
   readonly resting: readonly RestingHook[];
@@ -81,7 +81,15 @@ export function catalogOf(model: Model, own: OwnCode, app: ReadApp, loaded: Load
     return read;
   }
   const { catalog } = read.value.actions;
-  const following = readFollows(model, catalog, own, loaded.holdsSecret);
+  const following = readFollows(
+    model,
+    catalog,
+    own,
+    loaded.plugins.map(({ key, name, entries }) => ({
+      ...{ key, package: name, entries, mayHear: allowedFor(app.config.mayHear, name) },
+    })),
+    loaded.holdsSecret,
+  );
   const ofRoles = unknownJobRoles(read.value.jobs, own, loaded);
   const problems = [...ofRoles, ...(following.ok ? [] : following.problems)];
   return following.ok && problems.length === 0

@@ -20,20 +20,21 @@ const second: Form = {
       column: "trial_label",
       value: both("CONCAT('a ', kind)"),
       by: ["workspace_id", "id"],
+      neverChanges: true,
     },
     { kind: "index", table: "sys_member", name: "sys_ix_member_trial", on: ["workspace_id", "trial_label"] },
     { kind: "column", table: "sys_user", isOfList: true, name: "trial_nick", type: short, standard: both("'nobody'") },
     // The next form takes it away again, so a version that has that one knows nothing of it.
     { kind: "table", table: "sys_trial_note", isOfList: true, as: note, rights: ["SELECT", "INSERT"] },
   ],
-  contract: [{ kind: "required", table: "sys_member", column: "trial_label" }],
+  contract: [{ kind: "required", table: "sys_member", column: "trial_label", type: short }],
 };
 const third: Form = {
   ...{ form: 3, version: "2.1.0" },
   expand: [{ kind: "column", table: "sys_member", name: "trial_shade", type: short, standard: both("'grey'") }],
   contract: [
-    { kind: "remove", table: "sys_job", column: "trial_word" },
-    { kind: "remove", table: "sys_trial_note", isOfList: true },
+    { kind: "remove", table: "sys_job", column: { name: "trial_word" }, loses: "nothing" },
+    { kind: "remove", table: "sys_trial_note", isOfList: true, loses: "nothing" },
   ],
 };
 export const laterForms: KnownForms = { own: 3, forms: [second, third], reaches: { form: 1, version: "1.4.0" } };

@@ -4,14 +4,15 @@ import { randomBytes } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import type { Field } from "@unpublished/schema";
 import { accountsOf } from "../../src/accounts/accounts.ts";
-import { type DatabaseOptions, type Engine, openDatabase } from "../../src/connect/connect.ts";
+import { type Database, type DatabaseOptions, type Engine, openDatabase } from "../../src/connect/connect.ts";
 import { usualWaits } from "../../src/run/carry-out.ts";
 import { controlTables } from "../../src/run/control.ts";
+import { ownForm } from "../../src/run/form.ts";
 import { journalTables } from "../../src/run/journal.ts";
 import { emptyOldTrash } from "../../src/run/old-trash.ts";
-import { expand, expandWithin, listFits } from "../../src/run/run.ts";
+import { announce, expand, expandWithin, listFits } from "../../src/run/run.ts";
 import { scheduleStoreOf } from "../../src/schedules/schedules.ts";
-import { type Table, tablesOf } from "../../src/tables/tables.ts";
+import { createStatements, type Table, tablesOf } from "../../src/tables/tables.ts";
 import { mayNotWrite, openTokenKeys } from "../../src/tokens/tokens.ts";
 import { DatabaseError } from "../../src/transaction/transaction.ts";
 import { addLocalRow, openDirectory, writeMember } from "../../src/workspaces/workspaces.ts";
@@ -119,6 +120,32 @@ async function seesRightsIn(options: DatabaseOptions, tables: readonly Table[]) 
     Object.fromEntries(tables.map(({ name }) => [name, name.startsWith("sys_") ? ownRights[name] : kinds])),
   );
 }
+
+// PostgreSQL shows a table to everybody as soon as it is made. MariaDB shows it only to whoever has a right in it.
+once(
+  "an app that starts in the first migration, before it has its rights, waits for them and does not end",
+  async (t) => {
+    let app: Database | undefined;
+    t.after(() => app?.close()); // Before the database is made, because nobody may be connected when it is dropped.
+    const database = await emptyDatabase(t, "postgres");
+    const { name, options } = await account(t, database);
+    const history = await historyOf(t, first);
+    const opened = await openDatabase({ ...options, max: 2 });
+    app = opened;
+    const look = async () => [
+      (await announce(opened, history, "019b0000-0000-7000-8000-000000000001"))?.code,
+      (await listFits(opened, undefined))?.code,
+    ];
+    const waits = ["migration.not_applied", "migration.not_applied"];
+    // As a run leaves them for a moment: made, and not given to the app.
+    const tables = [...journalTables("postgres"), ...controlTables("postgres")];
+    const begun = `INSERT INTO sys_form (one, begun, expanded, oldest, filled) VALUES (1, ${ownForm}, 0, ${ownForm}, ${ownForm})`;
+    await askServer(database, ...createStatements("postgres", tables), begun);
+    assert.deepEqual(await look(), waits, "no table is open to the app");
+    await askServer(database, `GRANT SELECT ON sys_form TO ${name}`);
+    assert.deepEqual(await look(), waits, "the list of companies is not open to it");
+  },
+);
 
 for (const engine of engines) {
   test(`${engine}: (S) S-076.2 a new table of a form gives the app what the form says, also if no version of today knows the table`, async (t) => {

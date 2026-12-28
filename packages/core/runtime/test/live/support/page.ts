@@ -42,7 +42,7 @@ export async function until(isSo: () => boolean, what: () => unknown, ms = 10_00
   }
 }
 
-export const ready = 'event: ready\ndata: {"gone":false}';
+export const ready = 'event: ready\ndata: {"gone":true}';
 export const changeOf = (id: string, version = 1) => `event: change\ndata: {"id":"${id}","version":${version}}`;
 /** Without the first line, which differs each time, and without signs of life. */
 export const messagesOf = ({ heard }: Page): readonly string[] =>

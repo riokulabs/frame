@@ -8,7 +8,7 @@ import type { ReadingRequest } from "./edge-context.ts";
 import { shownRoute } from "./logged-route.ts";
 import { nameRequest } from "./request-context.ts";
 import { duringRequest } from "./request-place.ts";
-import { lateCause, type RouteOptions, readingAs, whatFailed } from "./routes.ts";
+import { lateCause, type RouteOptions, readingAs, rightsOfCaller, whatFailed } from "./routes.ts";
 
 interface AddOptions extends Pick<RouteOptions, "show" | "report" | "runsOn"> {
   readonly services: AppServices;
@@ -61,13 +61,14 @@ export function addToAnswers(
     return async (given, { failed, signal }) => {
       const records = reading();
       const read = readingAs({ workspaceId, bearers: records.bearersOf(asker), asker }, records);
+      const hasRight = rightsOfCaller(app, { member: { workspaceId, asker }, records });
       let answer = given;
       for (const extension of extensions) {
         // A refusal comes out as it was. And for whoever has left, the place of the request may be gone already.
         if (answer.status >= 400 || signal.aborted) {
           break;
         }
-        const added = await add(extension, answer, { path, query, collections, services, read });
+        const added = await add(extension, answer, { path, query, collections, services, read, hasRight });
         answer = added.answer ?? failed(added.failure);
       }
       return answer;

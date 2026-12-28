@@ -8,7 +8,7 @@ import { hostname, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
-import { numbersIn } from "../../../../../tests/shared/numbers-sent.ts";
+import { numbersIn, partsIn, type SentPart } from "../../../../../tests/shared/numbers-sent.ts";
 import { ana, codeOf, fromOutside, joined, known, secret, started } from "../support/app-with-rest.ts";
 import { appWith, example, migrated, production } from "../support/example-app.ts";
 import { addressFor, connected, freePort, get, run } from "../support/started-app.ts";
@@ -233,21 +233,31 @@ const withJob = {
   "jobs/remind.ts": `import { job, route } from "@unpublished/sdk";
     export const remind = job("ticket.remind", { run: async () => { console.log("reminded"); } });
     export const begin = route("POST /remind", {
-      writes: [], action: "ticket.begin", handle: async ({ later }) => { await later(remind, {}); return []; } });`,
+      writes: [], action: "ticket.begin", handle: async ({ later, measure }) => {
+        await measure("planning", () => later(remind, {})); return []; } });`,
 };
 
-test("(S) S-057.3 the numbers of an app arrive exactly, without its key, a company, a person or what was typed, and with telemetry off nothing leaves", async (t) => {
+/** It sends back the key that it got, as some tools do. */
+async function collectorFor(t: TestContext, key = "") {
   const got: { readonly key: string | undefined; readonly body: Buffer }[] = [];
-  const key = "key-for-the-tool";
   const collector = createServer(async (incoming, response) => {
     got.push({ key: incoming.headers["api-key"] as string | undefined, body: Buffer.concat(await incoming.toArray()) });
-    response.writeHead(400).end(`refused: ${key}`); // As a tool that sends back what it got.
+    response.writeHead(400).end(`refused: ${key}`);
   });
   await once(collector.listen(0, "127.0.0.1"), "listening");
   t.after(() => collector.close());
-  const address = `http://127.0.0.1:${(collector.address() as AddressInfo).port}`;
+  return { address: `http://127.0.0.1:${(collector.address() as AddressInfo).port}`, got };
+}
+
+test("(S) S-057.3 the numbers of an app arrive exactly, without its key, a company, a person or what was typed, and with telemetry off nothing leaves", async (t) => {
+  const key = "key-for-the-tool";
+  const { address, got } = await collectorFor(t, key);
   const run = async (more: Readonly<Record<string, string>>) => {
-    const variables = { OTEL_EXPORTER_OTLP_ENDPOINT: address, OTEL_EXPORTER_OTLP_HEADERS: `api-key=${key}`, ...more };
+    const variables = {
+      OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: address,
+      OTEL_EXPORTER_OTLP_HEADERS: `api-key=${key}`,
+      ...more,
+    };
     const app = await started(t, known, { ...inProduction, ...variables }, withJob);
     const member = await joined(app.database, app.workspace, ana, "agent");
     await app.send("GET", `/waits/${typed}`);
@@ -273,7 +283,7 @@ test("(S) S-057.3 the numbers of an app arrive exactly, without its key, a compa
     "ticket.begin ok": 1,
   });
   assert.deepEqual(counts("fw.job.duration"), { "ticket.remind done": 1 });
-  assert.deepEqual(counts("fw.measure.duration"), { "other ok": 1 });
+  assert.deepEqual(counts("fw.measure.duration"), { "other ok": 1, "planning ok": 1 });
   const requests = named("http.server.request.duration");
   const statuses = requests.map(({ labels, count }) => [labels["http.response.status_code"], count]);
   assert.deepEqual(statuses.toSorted(), [
@@ -291,4 +301,87 @@ test("(S) S-057.3 the numbers of an app arrive exactly, without its key, a compa
   assert.match(said, /"event":"numbers\.not_sent"/u);
   await run({ APP__CORE__TELEMETRY: "false" });
   assert.equal(got.length, 1);
+});
+
+const traced = {
+  "schema/seat.json": {
+    ...{ format: 1, id: "col_seat", name: "seat", plural: "seats", scope: "workspace" },
+    fields: [{ id: "fld_seat_name", name: "name", type: "string", unique: true, personal: false }],
+  },
+  "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
+    export const agent = defineRole("agent", { grants: ["seat.create", "seat.read", "seat.take"].map((right) => allow(right)) });`,
+  "routes/seats.ts": `import { job, route, string } from "@unpublished/sdk";
+    export const print = job("seat.print", { tries: 1, async run({ data, measure }) {
+      await data.seat!.count();
+      await measure("ask printer", () => fetch("http://127.0.0.1:1/zebrafish"));
+    } });
+    export const take = route("POST /seats/:word", {
+      writes: ["seat"], action: "seat.take", body: { name: string({ required: true }) },
+      async handle({ body, data, later }) {
+        await data.seat!.create({ name: body.name });
+        later(print, {});
+      } });
+    export const look = route("GET /seats/:word", { query: { q: string() }, async handle({ data, params, query, measure }) {
+      await data.seat!.find({ where: { name: query.q } });
+      return measure(params.word as "seat", () => ["x"]);
+    } });`,
+};
+
+test("(S) S-057.3 a request and its job are two traces with a link, a stranger chooses neither number, and nothing typed is in them", async (t) => {
+  const { address, got } = await collectorFor(t);
+  const variables = {
+    ...{ OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: address, OTEL_TRACES_SAMPLER_ARG: "1" },
+    APP__CORE__PROXIES: '["127.0.0.1"]',
+  };
+  const app = await started(t, known, { ...inProduction, ...variables }, traced);
+  await joined(app.database, app.workspace, ana, "agent");
+  const [foreign, part] = ["a".repeat(32), "b".repeat(16)];
+  const headers = {
+    ...{ traceparent: `00-${foreign}-${part}-01`, tracestate: `x=${typed}`, baggage: `x=${typed}` },
+    ...{ "user-agent": typed, "x-forwarded-for": "203.0.113.7" },
+  };
+  const take = (more: object) => app.send("POST", `/seats/${typed}`, { as: ana, body: { name: typed }, ...more });
+  const statuses = [
+    (await app.send("GET", `/seats/${typed}?q=${typed}`, { as: ana, headers })).status,
+    (await take({})).status,
+    (await take({ headers: { traceparent: `00-${foreign}-${typed}` } })).status, // The database says that this name is taken.
+    (await app.send("GET", `/${typed}`, { as: ana })).status,
+  ];
+  assert.deepEqual(statuses, [200, 204, 409, 404]);
+  await app.said('"event":"job.failed"');
+  app.tell("SIGTERM"); // What waits is sent at the end.
+  assert.equal((await app.ended).status, 0);
+  const parts = got.flatMap(({ body }) => partsIn(body));
+  const whole = parts.filter(({ parent }) => parent === "");
+  const called = (name: string) => whole.filter((one) => one.name === name);
+  const [looked = assert.fail()] = called("GET /seats/:word");
+  const [taken = assert.fail(), refused] = called("POST /seats/:word");
+  const [job = assert.fail()] = called("seat.print");
+  const [lost] = called("GET");
+  assert.equal(whole.length, 5);
+  assert.deepEqual([looked.links, refused?.links, lost?.links], [[`${foreign} ${part}`], [], []]);
+  assert.equal(
+    parts.some(({ trace }) => trace === foreign),
+    false,
+  );
+  assert.deepEqual(job.links, [`${taken.trace} ${taken.id}`]);
+  assert.deepEqual([job.values["fw.request"], job.values["error.type"]], [taken.trace, "job.failed"]);
+  const below = (one: SentPart): string[] =>
+    parts
+      .filter(({ trace, parent }) => trace === one.trace && parent === one.id)
+      .flatMap((inner) => [inner.name, ...below(inner)]);
+  const named = (one: SentPart) => below(one).filter((name) => !name.endsWith("framework"));
+  // The name was taken. That is no fault of the app, so no part of it is one, or a tool shows it among the broken ones.
+  const faults = parts.filter(({ trace, values }) => trace === refused?.trace && "error.type" in values);
+  assert.deepEqual([below(refused ?? assert.fail()).includes("write seat"), faults], [true, []]);
+  assert.deepEqual(named(looked), ["wait for connection", "transaction", "read seat", "other"]);
+  assert.deepEqual(named(taken).slice(-4), ["seat.take", "wait for connection", "transaction", "write seat"]);
+  assert.deepEqual(named(job), ["wait for connection", "transaction", "count seat", "ask printer"]);
+  for (const hidden of ["zebrafish", ana, "203.0.113.7", "127.0.0.1"]) {
+    assert.equal(
+      got.some(({ body }) => body.includes(hidden)),
+      false,
+      hidden,
+    );
+  }
 });

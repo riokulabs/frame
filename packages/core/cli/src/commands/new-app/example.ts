@@ -55,8 +55,8 @@ test("a ticket that cannot wait has a high priority", async () => {
   const desk = await app.workspace();
   const agent = await desk.member({ roles: ["${exampleRole}"] });
   await agent.run("ticket.report", { subject: "The door does not close" });
-  const { records } = await agent.find({ from: "ticket" });
-  assert.deepEqual(records.map(({ priority }) => priority), ["high"]);
+  const tickets = await agent.find({ from: "ticket" });
+  assert.deepEqual(tickets.map(({ priority }) => priority), ["high"]);
 });
 `;
 

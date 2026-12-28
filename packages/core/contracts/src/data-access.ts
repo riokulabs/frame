@@ -2,7 +2,7 @@
 
 import type { Kinds } from "./action.ts";
 import type { Everything } from "./comparing.ts";
-import type { Each, EachQuestion, FoundRecord, HistoryOptions, HistoryPage, Page, Question } from "./data/data.ts";
+import type { Each, FoundRecord, HistoryOptions, HistoryPage, ListQuestion, Page, PageQuestion } from "./data/data.ts";
 import type { Exactly, InCode, Including, ListedField, Marks, None, With } from "./include.ts";
 import type { CollectionName, Entry, EntryOf, Registry } from "./listed.ts";
 import type { Changes } from "./live/live.ts";
@@ -26,7 +26,7 @@ export interface FindOptions {
 }
 /**
  * An answer can lack what somebody else saved in the last 5 seconds. With `strong: true`, it has everything that was saved
- * before this request began, or in a job, before this try. For `find` and `each`, it stands in the question. An action
+ * before this request began, or in a job, before this try. For `find`, `page` and `each`, it stands in the question. An action
  * never reads anything old, so it changes nothing there.
  */
 export interface StrongOption {
@@ -41,17 +41,25 @@ export interface IncludeOptions {
 /** What code asks without the ID of a record (RFC 27 rules 46 to 50). A record that is hidden is as good as none. */
 interface Finding {
   /**
+   * Every record that fits, as a list: `const invoices = await data.invoice.find({ where: { status: "open" } })`. If these are
+   * too many for one answer, it fails with `data.query_too_large`, and never gives a part of them. For a part there is
+   * `page`, and for very many there is `each`.
+   *
    * What whoever asks has saved before is there at once, and what others saved after 5 seconds at the latest. With
    * `strong: true` in the question, that is there at once too.
    *
    * As from outside, but without `from`. `where` can also say for each field a value or a comparison, as in `findOne`. A key that is there with `undefined` throws a `TypeError`. What it found is not
-   * locked. A field in `restricted` throws `access.field_denied` when the code reads it. While there is `more`, the
-   * same question with `next` as its `after` gives the page behind this one. Such a mark is good only for whoever asked,
-   * and for code with the same `runsAs`, so a route can hand it on.
+   * locked. A field in `restricted` throws `access.field_denied` when the code reads it.
    *
    * A field with several links is there only if `include` names it. Otherwise it throws a `TypeError` when the code reads it.
    */
-  find(question: Omit<Question, "from" | "include"> & IncludeOptions, options?: FindOptions): Promise<Page>;
+  find(question: ListQuestion, options?: FindOptions): Promise<readonly FoundRecord[]>;
+  /**
+   * As `find`, but only `limit` records: `const { records, more, next } = await data.invoice.page({ limit: 25 })`. While there
+   * is `more`, the same question with `next` as its `after` gives the page behind this one. Such a mark is good only for
+   * whoever asked, and for code with the same `runsAs`, so a route can hand it on.
+   */
+  page(question: PageQuestion, options?: FindOptions): Promise<Page>;
   /**
    * Every record that fits, one after another, however many there are:
    * `for await (const invoice of data.invoice.each({ sort: ["due"] }))`. It asks for 200 at a time. What others change
@@ -107,7 +115,7 @@ export interface ReadCollection extends Finding {
    * that is hidden or gone is `{ unavailable: true }`, as in a list. That is one more statement for each relation.
    *
    * A field with several links has the IDs of all records behind it that whoever asks may read. If there are others, its
-   * name stands in `moreHidden`. With `include`, it has `{ records, more }` in place of the IDs.
+   * name stands in `moreHidden`. With `include`, it has the records in place of the IDs, as in `find`.
    */
   get(id: string, options?: { readonly select?: readonly string[] } & StrongOption & IncludeOptions): Promise<Got>;
 }
@@ -166,7 +174,16 @@ interface ReadFields<E extends Entry> extends Pick<Finding, "history"> {
     Name extends ListedField<E> = ListedField<E>,
     const Include extends Including<E> = None,
   >(
-    question: Asked<Omit<Question, "from">, E, Where, Name, Include>,
+    question: Asked<ListQuestion, E, Where, Name, Include>,
+    options?: FindOptions,
+  ): Promise<readonly Found<E, Name, Include>[]>;
+  /** As in `ReadCollection`: `limit` records, and whether there are more. */
+  page<
+    const Where extends WhereValues<E["record"]>,
+    Name extends ListedField<E> = ListedField<E>,
+    const Include extends Including<E> = None,
+  >(
+    question: Asked<PageQuestion, E, Where, Name, Include>,
     options?: FindOptions,
   ): Promise<Omit<Page, "records"> & { readonly records: readonly Found<E, Name, Include>[] }>;
   /** As in `ReadCollection`: every record that fits, one after another. `where` is said as in `find`. */
@@ -175,7 +192,7 @@ interface ReadFields<E extends Entry> extends Pick<Finding, "history"> {
     Name extends ListedField<E> = ListedField<E>,
     const Include extends Including<E> = None,
   >(
-    question: Asked<EachQuestion, E, Where, Name, Include>,
+    question: Asked<ListQuestion, E, Where, Name, Include>,
     options?: FindOptions,
   ): AsyncIterable<Found<E, Name, Include>>;
   /** As in `ReadCollection`: the first record by its ID that fits. */

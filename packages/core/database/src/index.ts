@@ -71,6 +71,7 @@ export {
   storedNames,
 } from "./plan/plan.ts";
 export {
+  type AgreedLoss,
   announce,
   type ConnectionsFound,
   type ContractLook,
@@ -83,7 +84,7 @@ export {
   type Form,
   type FormChange,
   type FormStep,
-  fits,
+  fitsWhole,
   type GivenOutTask,
   hasNoRights,
   type KeptDays,
@@ -97,6 +98,7 @@ export {
   newIdAt,
   nightReasons,
   noRights,
+  type OpenForm,
   type OpenMigration,
   type ProcessAbout,
   type RecordWork,
@@ -107,6 +109,8 @@ export {
   startNightlyWork,
   startSigns,
   type TakeTask,
+  whileCommandRuns,
+  whileCounted,
   withdraw,
 } from "./run/run.ts";
 export {
@@ -161,6 +165,7 @@ export {
   type TokenKeyTable,
   tokenKeysOf,
 } from "./tokens/tokens.ts";
+export { enterPart, inTrace, type PartEnd, partOf, Trace } from "./trace/trace.ts";
 export {
   type CallOptions,
   DatabaseError,

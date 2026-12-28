@@ -12,8 +12,10 @@ const message = (event: string, data: object) => `event: ${event}\ndata: ${JSON.
 
 /** So browsers come back spread over some seconds, however their streams have ended. */
 export const beginning = (random: () => number) => `retry: ${1000 + Math.floor(random() * 4001)}\n\n`;
-/** The page reads again all that it shows. Nobody says yet that a record is gone. */
-export const readAgain = message("ready", { gone: false });
+/** The page reads again all that it shows. `tellsGone`: from now on, it also hears which of these are gone. */
+export const readAgain = (tellsGone: boolean) => message("ready", { gone: tellsGone });
 export const changed = ({ id, version }: HeardChange) => message("change", { id, version });
+/** The listener can find it no longer. It does not say why. */
+export const gone = (id: string) => message("gone", { id });
 /** So a proxy does not take the connection for a dead one. */
 export const signOfLife = ":\n\n";

@@ -12,6 +12,7 @@ const kinds = [
 ] as const;
 /** Everybody has these, so they say nothing about a key. */
 const usualPaths: readonly string[] = ["", "/", ...kinds.map(({ path }) => path)];
+const shareName = "OTEL_TRACES_SAMPLER_ARG";
 const thisComputer: readonly string[] = ["localhost", "127.0.0.1", "[::1]"];
 
 export interface TelemetryRead {
@@ -37,8 +38,12 @@ export function readTelemetry(variables: Environment, isOn: boolean): TelemetryR
   if (!isOn || addresses.length === 0) {
     return read;
   }
-  const problems = addresses.filter(({ url }) => !isHttp(url)).map(({ name }) => wrongAddress(name));
-  if (problems.length > 0) {
+  const share = shareIn(textOf(shareName));
+  const problems = [
+    ...addresses.filter(({ url }) => !isHttp(url)).map(({ name }) => wrongAddress(name)),
+    ...(share === undefined ? [wrongShare] : []),
+  ];
+  if (share === undefined || problems.length > 0) {
     return { ...read, problems };
   }
   const targetOf = ({ part, path }: (typeof kinds)[number]): TelemetryTarget | undefined => {
@@ -60,13 +65,19 @@ export function readTelemetry(variables: Environment, isOn: boolean): TelemetryR
     ...read,
     settings: {
       ...(numbers && { numbers }),
-      ...(traces && { traces }),
+      ...(traces && { traces: { ...traces, share } }),
       warnings: [
         ...addresses.flatMap(({ name, url }) => (url === null || isPrivate(url) ? [] : [notEncrypted(name, url)])),
         ...ignoredIn(textOf),
       ],
     },
   };
+}
+
+/** One of ten, if nobody has said anything. */
+function shareIn(text = "0.1"): number | undefined {
+  const share = /^[\d.]+$/u.test(text) ? Number(text) : Number.NaN;
+  return share >= 0 && share <= 1 ? share : undefined;
 }
 
 const isHttp = (url: URL | null): boolean => url !== null && ["http:", "https:"].includes(url.protocol);
@@ -130,6 +141,14 @@ const wrongAddress = (name: string): SettingsProblem => ({
   where: [`environment: ${name}`],
   fix: 'write one such as "http://collector:4318".',
 });
+
+const wrongShare: SettingsProblem = {
+  code: "settings.invalid_value",
+  plugins: [],
+  message: `The variable ${shareName} is no number from 0 to 1.`,
+  where: [`environment: ${shareName}`],
+  fix: "write the share of the usual requests whose trace you want, such as 0.1 for one of ten.",
+};
 
 const notEncrypted = (name: string, { host }: URL): TelemetryWarning => ({
   ...{ code: "telemetry.not_encrypted", plugins: [], where: [`environment: ${name}`] },

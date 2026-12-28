@@ -190,6 +190,14 @@ What the app measures did not arrive at your [monitoring](../online/numbers.md).
 
 It arrives again. `failed` says how many sendings did not. The numbers count from the start of the app, so only the moments between are missing.
 
+## traces.not_sent
+
+[Traces](../online/traces.md) did not arrive at your tool, or there were too many at once. The app goes on, and tries again every 5 seconds. Look whether the tool runs, and whether the address and the key are right. If there are too many, set a smaller share in `OTEL_TRACES_SAMPLER_ARG`.
+
+## traces.sent_again
+
+All arrive again. `dropped` says how many traces are missing.
+
 ## database.keys_not_read
 
 The app could not read the keys for tokens again. A key that was ended meanwhile counts here for up to a minute more.

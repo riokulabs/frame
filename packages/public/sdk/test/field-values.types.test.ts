@@ -171,7 +171,8 @@ test("a misspelled field of what was found is refused in a route, a job and a se
   const uses = (field: string) => [
     `(await data.ticket.get("1")).${field};`,
     `(await data.ticket.findOne({ title: "a" }))?.${field};`,
-    `(await data.ticket.find({})).records[0]?.${field};`,
+    `(await data.ticket.find({}))[0]?.${field};`,
+    `(await data.ticket.page({ limit: 5 })).records[0]?.${field};`,
     `for await (const one of data.ticket.each({})) one.${field};`,
   ];
   const fileOf = (field: string) =>
@@ -191,7 +192,7 @@ test("a misspelled field of what was found is refused in a route, a job and a se
   const places = errors.flatMap(
     (line) => /^(\w+\.ts)\((\d+),.*'titel' does not exist/u.exec(line)?.slice(1).join(" ") ?? [],
   );
-  const lines = [3, 4, 5, 6, 9, 10, 11, 12, 15, 16, 17, 18];
+  const lines = [3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 17, 18, 19, 20, 21];
   assert.deepEqual(
     places,
     lines.map((line) => `bad.ts ${line}`),

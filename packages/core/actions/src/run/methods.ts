@@ -2,7 +2,7 @@
 import { type Collection, eachOf, type ReadCollection, safeValue } from "@unpublished/contracts";
 
 const methods = [
-  ...["get", "find", "each", "findOne", "exists", "count", "sum", "history"],
+  ...["get", "find", "page", "each", "findOne", "exists", "count", "sum", "history"],
   ...["create", "update", "delete", "add"],
 ];
 
@@ -27,7 +27,8 @@ export const findingOf = (
   call: <T>(method: string, work: () => Promise<T>) => Promise<T>,
 ): Omit<ReadCollection, "get"> => ({
   find: (question, options) => call("find", async () => own().find(question, options)),
-  each: eachOf((question, options) => call("each", async () => own().find(question, options))),
+  page: (question, options) => call("page", async () => own().page(question, options)),
+  each: eachOf((question, options) => call("each", async () => own().page(question, options))),
   findOne: (values, options) => call("findOne", async () => own().findOne(values, options)),
   exists: (values) => call("exists", async () => own().exists(values)),
   count: (...which) => call("count", async () => own().count(...which)),

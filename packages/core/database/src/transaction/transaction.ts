@@ -2,9 +2,11 @@
 // takes only types, because connect/ needs this file: no circle.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { checkValue } from "@unpublished/schema";
-import type { Connection, Engine, Pool } from "../connect/connect.ts";
+import type { Answer, AppPool, Connection, Engine, Pool } from "../connect/connect.ts";
+import { partOf } from "../trace/trace.ts";
 import {
   DatabaseError,
+  faultIn,
   isAway,
   isFull,
   notBegun,
@@ -13,8 +15,10 @@ import {
   takesNoChanges,
   unavailable,
 } from "./errors.ts";
+import { type FormStage, formsOf, formTable, stageAlone } from "./form-in-use.ts";
 import { checkFor, type Keeping } from "./kept.ts";
-import { isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
+import { type Look, lookOnce } from "./look-alone.ts";
+import { type Ending, isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
 import { type Ask, checkedMs, limitsOf, usualMs } from "./sharing.ts";
 
@@ -23,7 +27,9 @@ export {
   beginningOf,
   busy,
   DatabaseError,
+  faultIn,
   isAway,
+  isForbidden,
   isFull,
   leavePool,
   markNamed,
@@ -32,13 +38,16 @@ export {
   type ServerCause,
   unavailable,
 } from "./errors.ts";
+export { countedOn, type FormInUse, formsOf, formTable, ownForm, trackForms } from "./form-in-use.ts";
 export type { Keeping } from "./kept.ts";
+export type { Look } from "./look-alone.ts";
 export { type Reading, readingOn } from "./reading.ts";
 export { isConflict, tryAgain, type Work } from "./repeat.ts";
 export type { Row, Shape, Whole } from "./rows.ts";
 export type { Session } from "./session.ts";
 export { checkedStatement } from "./tied.ts";
 export { TooManyValues } from "./to-sql.ts";
+export { isTogether, partOfBlock, questionOfPart } from "./together.ts";
 export { type TokenKeyRow, tokenKeyStatements, tokenKeysFrom } from "./token-keys.ts";
 export { type ColumnType, fromDriver, fromOther, stored } from "./values.ts";
 
@@ -94,17 +103,28 @@ const beginnings = {
   ],
 };
 
+interface CallsOptions {
+  readonly keeping?: Keeping | undefined;
+  readonly isInCluster?: () => boolean;
+  readonly collectionOf?: ((table: string) => string | undefined) | undefined;
+}
+
 /**
  * Makes the session of one workspace in a transaction that has begun. Inside this package only: whoever has it can write
  * for any workspace that they name.
  */
-export function sessionsOn(engine: Engine, keeping?: Keeping, isInCluster = () => false) {
-  const server = { engine, check: checkFor(engine, keeping), isInCluster };
+export function sessionsOn(engine: Engine, { keeping, isInCluster = () => false, collectionOf }: CallsOptions = {}) {
+  const server = {
+    engine,
+    check: checkFor(engine, keeping),
+    isInCluster,
+    collectionOf: collectionOf ?? (() => undefined),
+  };
   return (workspaceId: string, query: Ask, work: Work): Session => makeSession(server, workspaceId, query, work);
 }
 
-export function callsOf(engine: Engine, pool: Pool, keeping?: Keeping, isInCluster?: () => boolean): Calls {
-  const sessionOf = sessionsOn(engine, keeping, isInCluster);
+export function callsOf(engine: Engine, pool: Pool, options?: CallsOptions): Calls {
+  const sessionOf = sessionsOn(engine, options);
   const call =
     (kind: keyof Calls): Calls["read"] =>
     (workspaceId, run, options) => {
@@ -135,19 +155,31 @@ export async function inWorkspace<T>(
   return inTransaction(engine, pool, kind, run, options);
 }
 
+interface InTransactionOptions<T> extends CallOptions {
+  /** Gives the result without a transaction, or nothing if it needs one. */
+  readonly alone?: (connection: Connection, hasNames: boolean) => Promise<Ending<T>> | undefined;
+}
+
+/** Who has this token or this cookie. It counts like a transaction that reads, and needs none while the database is quick. */
+export function lookUp(engine: Engine, pool: AppPool, look: Look): Promise<Answer["rows"]> {
+  const { alone, inTransaction: rowsWith } = lookOnce(engine, pool, look);
+  return inTransaction(engine, pool, "read", (query, work) => work(() => rowsWith(query)), { alone });
+}
+
 /** For each pool, what runs inside the function of a call. It outlives the call in whatever the function left behind. */
 const outer = new WeakMap<Pick<Pool, "use">, AsyncLocalStorage<{ holds: boolean }>>();
 
 /**
  * One transaction, begun again after a conflict. Inside this package only: nothing here looks for the workspace in a
- * statement, so whoever calls it does that, or reaches only tables that belong to none.
+ * statement, so whoever calls it does that, or reaches only tables that belong to none. `stage` says how this transaction
+ * writes and reads what a form of the framework's own tables has moved: an older version can still run beside this one.
  */
 export async function inTransaction<T>(
   engine: Engine,
   pool: Pick<Pool, "use" | "onRepeat">,
   kind: keyof Calls,
-  run: (query: Ask, work: Work) => Promise<T>,
-  { statementMs = usualMs, signal, withoutNames = false }: CallOptions = {},
+  run: (query: Ask, work: Work, stage: (form: number) => Promise<FormStage>) => Promise<T>,
+  { statementMs = usualMs, signal, withoutNames = false, alone }: InTransactionOptions<T> = {},
 ): Promise<T> {
   const beginning = beginnings[engine](kind, checkedMs(statementMs));
   const inside = outer.get(pool) ?? new AsyncLocalStorage();
@@ -157,6 +189,7 @@ export async function inTransaction<T>(
     throw new TypeError("A call stands inside the function of another one on the same database. Use its session.");
   }
   let before: boolean | undefined;
+  let tries = 0;
   return repeat(async (hasNames) => {
     if (before === hasNames) {
       pool.onRepeat?.(); // Not after a try that failed because of a name: nobody was in its way.
@@ -164,19 +197,53 @@ export async function inTransaction<T>(
     before = hasNames;
     const own = { holds: true };
     try {
+      tries += 1;
+      const part = { kind: "transaction", name: "transaction", values: { "fw.try": tries } } as const;
       const once = async (connection: Connection) => {
-        const transaction = await begin(engine, connection, kind, beginning, {
-          statementMs,
-          hasNames: hasNames && !withoutNames,
-        });
-        return runOnce(transaction, (work) => inside.run(own, run, transaction.query, work), signal);
+        // From before the transaction begins, so `contract` waits for each one that may have read an older form.
+        const open = formsOf(pool)?.enter();
+        try {
+          const looking = alone?.(connection, hasNames);
+          if (looking !== undefined) {
+            return await looking;
+          }
+          const transaction = await begin(engine, connection, kind, beginning, {
+            statementMs,
+            hasNames: hasNames && !withoutNames,
+          });
+          const commit = async () => {
+            if (kind === "transaction") {
+              open?.mayStillSave();
+            }
+            await transaction.commit();
+          };
+          return await runOnce(
+            { ...transaction, commit },
+            (work) => {
+              const read = async () => {
+                const [row] = (await transaction.query(`SELECT oldest, filled FROM ${formTable} WHERE one = 1`, []))
+                  .rows;
+                return { oldest: Number(row?.["oldest"]), filled: Number(row?.["filled"]) };
+              };
+              const stage = (form: number) =>
+                work(() => (open === undefined ? stageAlone(form, read) : open.stage(form, read)));
+              return inside.run(own, run, transaction.query, work, stage);
+            },
+            signal,
+          );
+        } finally {
+          open?.left(connection.works());
+        }
       };
-      return await pool.use(once, signal, undefined, kind === "transaction");
+      const inPart = (connection: Connection) => partOf(part, () => once(connection), endOfTry, faultIn);
+      return await pool.use(inPart, signal, undefined, kind === "transaction");
     } finally {
       own.holds = false;
     }
   }, signal);
 }
+
+const endOfTry = (ended: object) => ("again" in ended ? { failed: "database.conflict" } : {});
 
 /** A standby of PostgreSQL refuses to begin with this. For every other statement it means "not supported". */
 const standby = "0A000";

@@ -120,7 +120,7 @@ New rules become binding: a field that has to be filled, a value that is there o
 
 The framework has tables of its own, such as those for jobs and members. If a new version needs them changed, `migrate expand` does that too, before your migrations. You write nothing for it, and find no file about it: `plan` and `expand` only say what it is.
 
-Until you run `contract`, the version before goes on working beside the new one. If you skipped a version that is needed in between, `expand` changes nothing and names the one to install first (`migration.version_skipped`).
+Until you run `contract`, the version before goes on working beside the new one, and you can go back to it. `contract` then waits until every server has ended what it began before, which takes some seconds. If a new version takes something of yours away, `contract` names it and asks you first. If you skipped a version that is needed in between, `expand` changes nothing and names the one to install first (`migration.version_skipped`).
 
 ## Work in a team
 
@@ -133,6 +133,8 @@ If a database is only on your computer, you can throw it away and begin again.
 ## PgBouncer
 
 Your app can run behind it. `migrate expand` and `migrate contract` cannot: give them the address of PostgreSQL itself.
+
+**On MariaDB, a program in between has to keep one connection to the server for each connection of the app.** MaxScale does that as long as `idle_session_pool_time` is not set.
 
 ## Errors
 

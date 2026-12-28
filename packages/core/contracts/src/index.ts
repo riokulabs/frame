@@ -98,6 +98,7 @@ export {
   type QueryValue,
   type ServerDescription,
 } from "./call.ts";
+export { type Can, type CanOfCode, canOfCode, untilCanEnds } from "./can.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
 export { changeRecords, type RecordChange, readRecordChange } from "./change-records.ts";
 export { closestName } from "./closest-name.ts";
@@ -133,9 +134,10 @@ export {
 } from "./comparing.ts";
 export {
   type Author,
+  checkList,
+  checkPage,
   DataError,
   type DataErrorCode,
-  type EachQuestion,
   eachOf,
   type FoundRecord,
   type GroupPart,
@@ -143,8 +145,10 @@ export {
   type HistoryField,
   type HistoryOptions,
   type HistoryPage,
+  type ListQuestion,
   madeByFramework,
   type Page,
+  type PageQuestion,
   type Question,
   type Total,
   type Totals,
@@ -318,13 +322,18 @@ export type {
   AskedKind,
   AskedName,
   CounterKind,
+  EndedPart,
+  EndedTrace,
   HistogramKind,
   NumberKind,
   NumberLabels,
   NumberName,
   OpenTelemetry,
+  PartKind,
+  PartValues,
   Telemetry,
   TelemetryStart,
+  TraceLink,
 } from "./telemetry.ts";
 export type { ShownError, WindowEvent } from "./window-event.ts";
 export type { Place, PlaceOf } from "./workspaces/workspaces.ts";

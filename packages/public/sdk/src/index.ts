@@ -13,6 +13,7 @@ export type {
   CallCode,
   CallReason,
   CallRequest,
+  Can,
   CatalogAction,
   CatalogField,
   Checked,

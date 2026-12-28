@@ -55,7 +55,7 @@ for (const engine of engines) {
     assert.deepEqual([await rowsOf(control), await homeOf(control)], [before, home]);
 
     // A control database that a newer version has contracted keeps the servers of this one away, and they write nothing anywhere.
-    const row = { one: 1, begun: 1, expanded: 1, oldest: 1 };
+    const row = { one: 1, begun: 1, expanded: 1, oldest: 1, filled: 1 };
     const numbers = (some: readonly object[]) => some.map((fields) => Object.values(fields).map(Number));
     assert.deepEqual(numbers(await askServer(control, "SELECT * FROM sys_form")), [Object.values(row)]);
     await askServer(records, "DELETE FROM sys_process");

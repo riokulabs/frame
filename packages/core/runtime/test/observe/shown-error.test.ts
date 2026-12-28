@@ -8,6 +8,7 @@ import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { type DataErrorCode, PluginError } from "@unpublished/contracts";
 import { RaisedDataError } from "@unpublished/data";
+import { openDatabase } from "@unpublished/database";
 import { makeLog, type Output } from "../../src/observe/log.ts";
 import { errorShower, saidInWords } from "../../src/observe/observe.ts";
 
@@ -196,6 +197,22 @@ for (const mode of ["production", "development"]) {
     assert.equal(lines.join().includes(word), false);
   });
 }
+
+test("(S) S-057.4 while the database is away, the log says so, or an operator looks for a mistake in the app. It names no address", async () => {
+  // Nothing listens at this port of the own computer.
+  const place = { host: "127.0.0.1", port: 1, user: word, name: word };
+  const thrown = await openDatabase({
+    engine: "postgres",
+    ...place,
+    password: { reveal: () => word },
+    max: 1,
+    tls: false,
+  }).then(
+    (database) => database.close(),
+    (error: unknown) => error,
+  );
+  assert.deepEqual(show(thrown), { code: "database.unavailable", ...unknown });
+});
 
 test("whatever is thrown gives one entry", () => {
   const thrown: unknown[] = [undefined, null, word, 7, { stack: `Error\n    at ${booking}:1:1` }, Object.create(null)];

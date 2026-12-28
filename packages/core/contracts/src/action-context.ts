@@ -1,6 +1,7 @@
 // What the code of an action gets as `ctx` (RFC 23).
 import type { RoundingCode } from "./amounts/amounts.ts";
 import type { Log, Measure } from "./app-log.ts";
+import type { Can } from "./can.ts";
 import type { PluginContext } from "./capabilities.ts";
 import type { Data } from "./data-access.ts";
 import type { Returned, Shapes } from "./define-action.ts";
@@ -16,6 +17,8 @@ export interface ActionContext<Names extends string = never> extends RoundingCod
   /** Those of the plugin that the action belongs to. */
   readonly settings: Settings;
   readonly data: Data;
+  /** Whether whoever asks has a right: `if (await can("line.read", "price"))`. Not in an action with `runsAs`. */
+  readonly can: Can;
   /** Gives a service with the rights and inside the transaction of this action, or by its name what a plugin offers. */
   readonly use: PluginContext["use"] & UseService;
   /** Each entry has the number of the request by itself. It is there also if nothing is saved in the end, and for each try. */

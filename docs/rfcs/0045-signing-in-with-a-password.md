@@ -119,7 +119,7 @@ If the operator wants to let in everybody who signs up, one more setting does it
 
 ### Who asks
 
-27. For a cookie of a sign-in, `whoAsks` (RFC 36 rule 22) reads the row by the SHA-256 of its value, with one statement and the time of the database. A row that has not ended gives `{ kind: "user", user, proven }`, where `proven` says whether it was made within the last 10 minutes ([RFC 66](./0066-inviting-people.md) rule 1). Everything else is `auth.required`, the same for each reason.
+27. For a cookie of a sign-in, `whoAsks` (RFC 36 rule 22) reads the row by the SHA-256 of its value, with one statement, which goes alone ([RFC 16](./0016-connections-and-transactions.md) rules 93 to 98), and the time of the database. A row that has not ended gives `{ kind: "user", user, proven }`, where `proven` says whether it was made within the last 10 minutes ([RFC 66](./0066-inviting-people.md) rule 1). Everything else is `auth.required`, the same for each reason.
 28. The provider is not asked for this, and nothing is kept for the next request but what RFC 64 rule 3 says, which decides about the queue alone. So a sign-in that was closed on one server is refused with the next request on each (IDN-04).
 29. A sign-in ends 30 days after it was made. Using it does not make that later.
 30. If the database cannot be asked, the answer is `system.busy`, here and at each address of rule 21. It is never that of somebody unknown.

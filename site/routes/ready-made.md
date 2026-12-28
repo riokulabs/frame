@@ -11,7 +11,7 @@ export const withPage = extend("GET /api/v1/invoices/:id", {
 
 export const newest = replace("GET /api/v1/invoices", {
   async handle({ data }) {
-    const { records } = await data.invoice.find({ sort: ["-createdAt"], limit: 10 });
+    const { records } = await data.invoice.page({ sort: ["-createdAt"], limit: 10 });
     return records;
   },
 });
@@ -25,11 +25,12 @@ Export them from a file in `routes/`. `npx fw-dev routes` shows what is there no
 
 `extend` runs after the address has answered with yes. What `after` returns is sent in its place, with the same status and headers. If it returns nothing, the answer stays.
 
-| `after` gets      | What it is                                                               |
-| ----------------- | ------------------------------------------------------------------------ |
-| `answer`          | What this caller would have got. Nothing that they may not read is in it |
-| `params`, `query` | What was sent, as texts                                                  |
-| `data`, `use`     | The records that they may see, and your [services](../core/services.md)  |
+| `after` gets      | What it is                                                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------------------------- |
+| `answer`          | What this caller would have got. Nothing that they may not read is in it                                   |
+| `params`, `query` | What was sent, as texts                                                                                    |
+| `data`, `use`     | The records that they may see, and your [services](../core/services.md)                                    |
+| `can`             | Whether they have a right: [`await can("invoice.read", "email")`](../people/roles.md#ask-what-they-may-do) |
 
 It works for addresses that read. For one that changes something, take `replace`, or a [hook](../core/hooks.md).
 

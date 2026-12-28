@@ -3,11 +3,14 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { Socket } from "node:net";
 import type { Secret } from "@unpublished/contracts";
 import type { Ref } from "@unpublished/schema";
+import { beginStatement } from "../trace/trace.ts";
 import {
   type Calls,
   type ColumnType,
   callsOf,
   DatabaseError,
+  faultIn,
+  isTogether,
   type Keeping,
   markNamed,
   refused,
@@ -59,6 +62,8 @@ export interface DatabaseOptions {
   readonly onState?: (state: { readonly works: boolean; readonly code?: string }) => void;
   /** Called once if this server, or a program before it, cannot keep names of statements. All goes on without them. */
   readonly onNamesOff?: () => void;
+  /** The collection of a table, for a trace. Absent: each is one of the framework. */
+  readonly collectionOf?: ((table: string) => string | undefined) | undefined;
   /** Hears how long calls wait for a connection, and what is run again. Absent: nobody counts. */
   readonly watch?: PoolWatch | undefined;
   readonly signal?: AbortSignal;
@@ -82,8 +87,12 @@ export interface Line {
   query(text: string, values: readonly unknown[]): Promise<Answer>;
   /** The server keeps the text under this name, and reads it only the first time. Absent where there are no names. */
   named?(name: string, text: string, values: readonly unknown[]): Promise<Answer>;
+  /** The part of this text that the server has refused with this error, if it is one of several that went together. */
+  failedPart?(error: unknown, text: string): Promise<string | undefined>;
   /** Takes away what a caller left: settings, temporary tables, locks. Fails when a transaction is open, or undoes it. */
   clean(): Promise<void>;
+  /** What the server said with its last answer. Absent where nobody has to know it. */
+  isInTransaction?(): boolean;
   end(): Promise<void>;
   /** The number that the server gave to this connection when it opened. A program in between names one of its own. */
   readonly openedAs: number | undefined;
@@ -104,6 +113,11 @@ export interface Connection {
   works(): boolean;
   /** Does not throw: when it cannot be cleaned within 5 seconds, like a statement, it is broken off. */
   clean(): Promise<void>;
+  /**
+   * After a look alone, which leaves nothing behind: whether no transaction is open. Then nothing is cleaned, unless another statement
+   * follows. On MariaDB nobody can say it, so it is always true there, and the connection is cleaned all the same.
+   */
+  isAsFound(): Promise<boolean>;
   breakOff(): void;
   end(): Promise<void>;
   /** As `openedAs` of its line. */
@@ -211,19 +225,37 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
       name = named && nameOf(text);
       return await unlessBroken(named && name ? named(name, text, values) : opened.query(text, values));
     } catch (error) {
-      throw failure(error, text, name);
+      throw failure(error, await partThatFailed(error, text), name);
     }
   };
+  /** Asked only while the connection stands, and before anybody else can use it. */
+  const partThatFailed = async (error: unknown, text: string): Promise<string> => {
+    if (socket.destroyed || error instanceof DatabaseError || !isTogether(text)) {
+      return text;
+    }
+    const opened = await line;
+    const part = await unlessBroken(opened.failedPart?.(error, text) ?? Promise.resolve(undefined)).catch(
+      () => undefined,
+    );
+    return part ?? text;
+  };
   const running = new Set<Promise<Answer>>();
+  let isClean = false;
   const query: Connection["query"] = (text, values, isKept) => {
+    isClean = false;
     const hasAnswered = timeOfNow()?.begin("database");
+    const endPart = beginStatement(options.engine, text);
     const answer = send(text, values, isKept);
     running.add(answer);
-    const end = () => {
+    const end = (failed?: string) => {
       hasAnswered?.();
+      endPart?.({ failed });
       running.delete(answer);
     };
-    answer.then(end, end);
+    answer.then(
+      () => end(),
+      (error: unknown) => end(faultIn(error)),
+    );
     return answer;
   };
   const breakOff = () => {
@@ -234,7 +266,15 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
     breakOff,
     works: () => !socket.destroyed,
     openedAs: async () => (await line).openedAs,
+    async isAsFound() {
+      const { isInTransaction } = await line;
+      isClean = isInTransaction?.() === false;
+      return isClean || isInTransaction === undefined;
+    },
     async clean() {
+      if (isClean) {
+        return;
+      }
       const limit = setTimeout(breakOff, cleanMs);
       // The MariaDB driver sends a statement in two steps, and would clean between them.
       const cleaned = Promise.allSettled(running).then(async () => (await line).clean());
@@ -304,6 +344,9 @@ export async function openPool(
   return poolOver((signal) => ofNobody(connect, opening, openMs, signal), first, options);
 }
 
+/** Where the tables are. On MariaDB, a database and a schema are the same. */
+const schemas = { postgres: () => "public", mariadb: (name: string) => `\`${name.replaceAll("`", "``")}\`` };
+
 const pools = new WeakMap<Database, AppPool>();
 const versions = new WeakMap<Database, string>();
 
@@ -316,11 +359,18 @@ export async function openDatabase(options: DatabaseOptions): Promise<Database> 
     version ||= said;
     isInCluster ||= isMember;
   };
-  const pool = appPoolOver(await openPool({ ...options, hearsVersion }), options.max, options.watch);
+  const pool = appPoolOver(await openPool({ ...options, hearsVersion }), options.max, {
+    watch: options.watch,
+    ownSchema: schemas[options.engine](options.name),
+  });
   const database = {
     engine: options.engine,
     close: pool.close,
-    ...callsOf(options.engine, pool, options.statements, () => isInCluster),
+    ...callsOf(options.engine, pool, {
+      keeping: options.statements,
+      isInCluster: () => isInCluster,
+      collectionOf: options.collectionOf,
+    }),
   };
   pools.set(database, pool);
   versions.set(database, /^\d+(?:\.\d+)*/u.exec(version)?.[0] ?? "");

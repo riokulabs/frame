@@ -1,10 +1,14 @@
 // node tests/trials/run.ts killed-servers [--database=postgres] [--minutes=60] [--seed=4711] [--prove]
+// node tests/trials/run.ts processes [--database=postgres] [--rounds=3]
+// node tests/trials/run.ts beside [--rounds=3]
 import { execFileSync } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { loadavg } from "node:os";
 import { parseArgs } from "node:util";
+import { measureBeside } from "./beside/trial.ts";
 import { faults } from "./killed-servers/faults.ts";
 import { runTrial, type TrialResult } from "./killed-servers/trial.ts";
+import { measureProcesses } from "./processes/trial.ts";
 import { repository } from "./support/app.ts";
 import { type Engine, engines } from "./support/database.ts";
 
@@ -13,7 +17,17 @@ const usage = `node tests/trials/run.ts killed-servers [options]
   --database=postgres   one of ${engines.join(" and ")}. Without it, both, one after the other
   --minutes=60          how long people use the app. In less than an hour, too little is hit to show anything
   --seed=4711           the same servers are killed at the same times as in the trial that printed this number
-  --prove               four short trials with a planted fault each. Every one has to be found`;
+  --prove               four short trials with a planted fault each. Every one has to be found
+
+node tests/trials/run.ts processes [options]
+
+  --database=postgres   as above
+  --rounds=3            how often 1, 2, 4 and 8 processes are measured. Nothing else may run on the computer meanwhile
+
+node tests/trials/run.ts beside [--rounds=3]
+
+  Our app beside Fastify and NestJS, on PostgreSQL. First, each has to show that it does the same. Nothing else may run on the
+  computer meanwhile`;
 
 /** With how busy the computer is: other programs on it can make every answer slow. */
 const report = (line: string) =>
@@ -88,14 +102,31 @@ const { positionals, values } = parseArgs({
     minutes: { type: "string", default: "60" },
     seed: { type: "string", default: String(randomInt(1, 1_000_000)) },
     prove: { type: "boolean", default: false },
+    rounds: { type: "string", default: "3" },
   },
 });
 const chosen = engines.filter((engine) => values.database === undefined || values.database === engine);
-const [minutes, seed] = [Number(values.minutes), Number(values.seed)];
-if (positionals[0] !== "killed-servers" || chosen.length === 0 || !(minutes > 0) || !Number.isInteger(seed)) {
+const [minutes, seed, rounds] = [values.minutes, values.seed, values.rounds].map(Number) as [number, number, number];
+const isCount = (value: number) => Number.isInteger(value) && value > 0;
+const trials: Partial<Record<string, () => Promise<boolean>>> = {
+  "killed-servers": () => (values.prove ? prove(chosen, seed) : killServers(chosen, minutes, seed)),
+  async beside() {
+    await measureBeside({ rounds, report, onOpen });
+    console.log(`\ncommit ${commitNow()}`);
+    return true;
+  },
+  async processes() {
+    for (const engine of chosen) {
+      await measureProcesses({ engine, rounds, report, onOpen });
+    }
+    console.log(`\ncommit ${commitNow()}`);
+    return true;
+  },
+};
+const trial = trials[positionals[0] ?? ""];
+if (trial === undefined || chosen.length === 0 || !(minutes > 0) || !Number.isInteger(seed) || !isCount(rounds)) {
   console.log(usage);
   process.exitCode = 2;
 } else {
-  const isGood = values.prove ? await prove(chosen, seed) : await killServers(chosen, minutes, seed);
-  process.exitCode = isGood ? 0 : 1;
+  process.exitCode = (await trial()) ? 0 : 1;
 }

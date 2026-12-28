@@ -1,7 +1,17 @@
 // What the rest of this package may use from here (RFC 27).
 
 export { columnsOf } from "./columns.ts";
-export { amongThese, askedIn, findingIn, fixedWhere, hidden, type InCode, oneWith, withHidden } from "./in-code.ts";
+export {
+  allThatFit,
+  amongThese,
+  askedIn,
+  findingIn,
+  fixedWhere,
+  hidden,
+  type InCode,
+  oneWith,
+  withHidden,
+} from "./in-code.ts";
 export { listOf } from "./include.ts";
 export { askedAgain } from "./loop.ts";
 export { type Asking, type BearersIn, type Finder, makeFinder, readableBy } from "./make-finder.ts";

@@ -18,6 +18,8 @@ export interface ContainerWanted {
   readonly image: string;
   readonly command: readonly string[];
   readonly processors: number;
+  /** Only on these processors of the computer, such as `0-7,16-23`. Both images have the entry point and `taskset`. */
+  readonly boundTo?: string;
   readonly memory: string;
   readonly environment?: Readonly<Record<string, string>>;
   readonly volumes?: readonly string[];
@@ -77,7 +79,8 @@ export class TrialContainers {
 
   start(wanted: ContainerWanted, address = this.nextAddress()): Container {
     const name = `${this.#trial}-${wanted.name}`;
-    const { image, command, processors, memory, environment = {}, volumes = [], folder } = wanted;
+    const { image, command, processors, boundTo, memory, environment = {}, volumes = [], folder } = wanted;
+    const bound = boundTo === undefined ? [] : ["-c", boundTo, "docker-entrypoint.sh"];
     const options = [
       ...["run", "--rm", "--interactive", "--name", name, "--pull", "missing"],
       ...["--timeout", String(longestLife), "--network", this.#trial, "--ip", address],
@@ -85,11 +88,12 @@ export class TrialContainers {
       ...["--http-proxy=false", "--security-opt", "no-new-privileges"],
       ...volumes.flatMap((volume) => ["--volume", volume]),
       ...(folder === undefined ? [] : ["--workdir", folder]),
+      ...(boundTo === undefined ? [] : ["--entrypoint", "taskset"]),
       // Without a value, Podman takes it from its own environment. So no secret stands in the list of processes.
       ...Object.keys(environment).flatMap((key) => ["--env", key]),
     ];
     this.#all.add(name);
-    const child = spawn("podman", [...options, image, ...command], {
+    const child = spawn("podman", [...options, image, ...bound, ...command], {
       env: { ...process.env, ...environment },
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -118,6 +122,12 @@ export class TrialContainers {
   async kill({ name, ended }: Container): Promise<void> {
     await succeed(["kill", "--signal", "KILL", name]);
     await ended;
+  }
+
+  /** How long its processors have worked since it began, in seconds. */
+  async secondsOfWork({ name }: Container): Promise<number> {
+    const stat = await succeed(["exec", name, "cat", "/sys/fs/cgroup/cpu.stat"]);
+    return Number(/^usage_usec (\d+)$/mu.exec(stat)?.[1]) / 1_000_000;
   }
 
   /** As an operator stops it. */

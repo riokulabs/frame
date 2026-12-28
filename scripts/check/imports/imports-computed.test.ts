@@ -9,6 +9,7 @@ const example = {
     contracts: [],
     conditions: ["contracts"],
     schema: ["contracts", "conditions"],
+    database: ["contracts", "conditions", "schema"],
     kernel: ["contracts"],
   }),
   "packages/plugins/csat/package.json": manifest(),
@@ -18,14 +19,16 @@ const problems = (file: string, code: string) =>
   checkImports({ ...example, [file]: code }, "@kite").problems.map((problem) => problem.split(". ")[0]);
 
 const loader = "packages/core/kernel/src/load/load-plugins.ts";
+const migrationCode = "packages/core/database/src/run/by-code/code-child.ts";
 const computed = "await import(name);";
 
-test("the one file that loads plugins may import a name that is known only while the code runs", () => {
-  assert.deepEqual(problems(loader, computed), []);
-  assert.deepEqual(computedImports, [loader]);
+test("two files may import a name that is known only while the code runs, and no other", () => {
+  assert.deepEqual([problems(loader, computed), problems(migrationCode, computed)], [[], []]);
+  assert.deepEqual(computedImports, [migrationCode, loader]);
 });
 
 for (const file of [
+  "packages/core/database/src/run/by-code/closed-process.ts",
   "packages/core/kernel/src/load/load.ts",
   "packages/core/kernel/src/load/load-plugins.mts",
   "packages/core/kernel/test/load/load-plugins.test.ts",

@@ -9,6 +9,7 @@ import { type ControlList, listOf, refuseNotMoved, refuseOther, refuseUnknown } 
 import { type Finished, hashOf, makeTable, takeTurn, usualWaits, type Waits } from "./carry-out.ts";
 import { expandLater } from "./change-tables.ts";
 import { contractAll } from "./contract.ts";
+import { type AgreedLoss, contractForms } from "./contract-forms.ts";
 import { elsewhereIn, homeTable } from "./control.ts";
 import { emptyingMonth } from "./empty-month.ts";
 import type { RecordWork } from "./fill.ts";
@@ -36,14 +37,17 @@ import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount }
 import { expandControlForms, expandForms } from "./run-forms.ts";
 
 export { clockOf, type DatabaseClock, newIdAt } from "./clock.ts";
+export { whileCommandRuns, whileCounted } from "./command-process.ts";
 export type { ConnectionsFound } from "./connections.ts";
-export { type ContractLook, lookAtContract, type OpenMigration } from "./contract-look.ts";
+export type { AgreedLoss } from "./contract-forms.ts";
+export { type ContractLook, lookAtContract, type OpenForm, type OpenMigration } from "./contract-look.ts";
 export { listFits, type RenamedControl } from "./control.ts";
 export type { FillTask, GivenOutTask, RecordWork, TakeTask } from "./fill.ts";
 export { announce, fits, type ProcessAbout, withdraw } from "./fits.ts";
 export { changesOfForms, type Form, type FormChange, type FormStep } from "./forms.ts";
 export { readAsApp } from "./journal.ts";
 export { type LookedAt, lookAtDatabases } from "./look.ts";
+export { fitsWhole } from "./missing-parts.ts";
 export {
   type MonthsWaiting,
   type NightlyWork,
@@ -68,6 +72,8 @@ export interface RunOptions {
   readonly historyDays?: number;
   /** Without it, a migration that has a fill value is refused before the first step. */
   readonly work?: RecordWork;
+  /** For `contract`: who agreed that a form of our own tables takes something of the app or its people away. */
+  readonly agreed?: AgreedLoss;
   /**
    * Aborted: the run stops after the step, or the batch of filling, that is running, gives the lease back and throws the
    * reason (rule 30).
@@ -80,8 +86,10 @@ export interface RunResult {
   readonly done: readonly string[]; // the names of the files
   /** The control database has another name than the one to which the list went: it was renamed, or this is a copy. */
   readonly renamed?: { readonly before: string; readonly now: string };
-  /** The forms to which the framework's own tables were brought. */
+  /** The forms to which the framework's own tables were brought, or that were contracted. */
   readonly framework?: readonly Form[];
+  /** Why `contract` left the next form of the framework's own tables as it was. */
+  readonly frameworkStopped?: MigrationProblem;
   /** Why `contract` left the next one as it was. */
   readonly stopped?: MigrationProblem;
 }
@@ -107,11 +115,11 @@ export const expandWithin = (options: RunOptions, waits: Waits, known = ourForms
 export const contract = (options: RunOptions): Promise<Outcome<RunResult>> => contractWithin(options, usualWaits);
 
 /** For tests, as `expandWithin`. */
-export const contractWithin = (options: RunOptions, waits: Waits): Promise<Outcome<RunResult>> =>
-  runWith(options, waits, contractWith, ourForms);
+export const contractWithin = (options: RunOptions, waits: Waits, known = ourForms): Promise<Outcome<RunResult>> =>
+  runWith(options, waits, contractWith, known);
 
 async function runWith(
-  { database, app, controlName, history, historyDays, work, signal, onWarning }: RunOptions,
+  { database, app, controlName, history, historyDays, work, agreed, signal, onWarning }: RunOptions,
   waits: Waits,
   run: (means: Means, finished: Finished) => Promise<Outcome<RunResult>>,
   known: KnownForms,
@@ -163,7 +171,8 @@ async function runWith(
         throw stop(newer);
       }
       const list = await listOf(pool, control, engine, known);
-      const means = { lease, engine, app, give: rightsFor(engine, app), signal, waits, work, historyDays, known };
+      const own = { app, give: rightsFor(engine, app), work, agreed, historyDays, known, ...(control && { control }) };
+      const means = { lease, engine, signal, waits, ...own };
       const runIt = (makesKey: boolean) => run({ ...means, makesKey }, finished);
       return await (list === undefined
         ? runIt(true)
@@ -261,6 +270,8 @@ interface Means {
   readonly historyDays: number | undefined;
   readonly makesKey: boolean;
   readonly known: KnownForms;
+  readonly agreed: AgreedLoss | undefined;
+  readonly control?: Pool;
 }
 
 async function expandWith(means: Means, finished: Finished): Promise<Outcome<RunResult>> {
@@ -297,13 +308,27 @@ async function contractWith(means: Means, finished: Finished): Promise<Outcome<R
   if (!lines.some(({ part, step }) => part === "expand" && step === "end")) {
     return { ok: true, done: [] };
   }
+  const unready = await means.lease.hold((query) => formProblem(query, means.engine, "serve", means.known));
+  if (unready !== undefined) {
+    throw stop(unready); // The steps of this version count with its own form.
+  }
   await giveOwn(means, finished);
+  // Neither waits for the other: what stands in the way of the one says nothing about the other.
+  const forms = await contractForms(means, means.known);
   const { done, stopped } = await contractAll(means, finished, lines);
   if (stopped === undefined) {
     await finish(means, finished);
-    return { ok: true, done };
   }
-  return done.length === 0 ? { ok: false, problems: [stopped] } : { ok: true, done, stopped };
+  const problems = [forms.stopped, stopped].filter((problem) => problem !== undefined);
+  if (problems.length > 0 && done.length + forms.done.length === 0) {
+    return { ok: false, problems };
+  }
+  return {
+    ...{ ok: true, done },
+    ...(stopped && { stopped }),
+    ...(forms.done.length > 0 && { framework: forms.done }),
+    ...(forms.stopped && { frameworkStopped: forms.stopped }),
+  };
 }
 
 /**

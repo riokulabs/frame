@@ -1,6 +1,6 @@
 // What a route loads before its own code. It has the rights of that code, and only reads.
 import { inside, isPlain, type Report } from "@unpublished/actions";
-import { safeText, type UseService } from "@unpublished/contracts";
+import { type Can, type CanOfCode, safeText, type UseService, untilCanEnds } from "@unpublished/contracts";
 
 export interface KnownLoad {
   readonly name: string;
@@ -12,7 +12,7 @@ type Place = ReturnType<typeof inside>;
 
 /** What the code of a route gets already. `reply` is a function that the same code imports. */
 const taken: readonly string[] =
-  "params query body data use who now run later emit newId linkTo round divide reply".split(" ");
+  "params query body data can use log measure who now run later emit newId linkTo round divide reply".split(" ");
 const isName = (value: unknown): value is string => typeof value === "string" && /^[a-z][a-zA-Z0-9]*$/u.test(value);
 const isTexts = (value: unknown): value is readonly string[] =>
   Array.isArray(value) && Array.from(value).every((one) => typeof one === "string");
@@ -60,13 +60,18 @@ export function readLoads(
 export async function loadAll(
   loads: readonly KnownLoad[],
   params: unknown,
-  reading: { readonly data: object; readonly use: UseService },
+  {
+    ofCode,
+    ...reading
+  }: { readonly data: object; readonly can: Can; readonly use: UseService; readonly ofCode: CanOfCode },
 ): Promise<Readonly<Record<string, unknown>>> {
   const values = params as Readonly<Record<string, unknown>>;
   const loaded: Record<string, unknown> = {};
-  for (const { name, params: names, get } of loads) {
-    const own = Object.freeze(Object.fromEntries(names.map((one) => [one, String(values[one])])));
-    loaded[name] = await get(Object.freeze({ params: own, ...reading }));
-  }
-  return loaded;
+  return untilCanEnds(ofCode, async () => {
+    for (const { name, params: names, get } of loads) {
+      const own = Object.freeze(Object.fromEntries(names.map((one) => [one, String(values[one])])));
+      loaded[name] = await get(Object.freeze({ params: own, ...reading }));
+    }
+    return loaded;
+  });
 }

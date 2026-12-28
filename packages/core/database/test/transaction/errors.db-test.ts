@@ -134,7 +134,8 @@ for (const engine of engines) {
           const [serverCode, constraint] = expected[engine];
           const { statement, ...cause } = error.cause as Record<string, unknown>;
           assert.deepEqual([error.name, error.code], ["DatabaseError", code], name);
-          assert.deepEqual(cause, { code: serverCode, ...(constraint === undefined ? {} : { constraint }) }, name);
+          const table = use?.collection === team ? "team" : "ticket";
+          assert.deepEqual(cause, { code: serverCode, ...(constraint !== undefined && { constraint, table }) }, name);
           assert.match(String(statement), /^(insert into|update|delete from) .*(\$1|\?)/, name);
           const { collection, fields } = "keyOf" in naming ? (use ?? {}) : ({} as Partial<KeyUse>);
           assert.deepEqual([error.collection, error.fields], [collection, fields], name);

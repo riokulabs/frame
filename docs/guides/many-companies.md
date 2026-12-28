@@ -61,7 +61,7 @@ export const page = route("GET /projects/:project/page", {
 
 export const newest = route("GET /projects/newest", {
   async handle({ data }) {
-    const [project] = (await data.project.find({ sort: ["-createdAt"], limit: 1 })).records;
+    const [project] = (await data.project.page({ sort: ["-createdAt"], limit: 1 })).records;
     return project ? redirect(`/projects/${project.id}/page`) : "There is no project yet.";
   },
 });

@@ -24,7 +24,7 @@ test("a worker sees their own times, and no invoices", async () => {
   await ben.run("time.create", { project, day: "2026-01-05", minutes: 90 });
   await eva.run("time.create", { project, day: "2026-01-05", minutes: 30 });
   const minutesFor = async (member: TestClient) =>
-    (await member.find({ from: "time", sort: ["minutes"] })).records.map(({ minutes }) => minutes);
+    (await member.find({ from: "time", sort: ["minutes"] })).map(({ minutes }) => minutes);
   assert.deepEqual([await minutesFor(ben), await minutesFor(eva)], [[90], [30]]);
   assert.deepEqual(await minutesFor(accountant), [30, 90]);
   await assert.rejects(ben.find({ from: "invoice" }), { code: "access.denied" });
@@ -85,7 +85,7 @@ test("a company finds and changes nothing of another one, also by its ID", async
   for (const kind of ["customer", "project", "invoice"] as const) {
     const found = await tom.find({ from: kind });
     assert.deepEqual(
-      found.records.map(({ id }) => id),
+      found.map(({ id }) => id),
       [his[kind]],
     );
     await assert.rejects(tom.get(kind, hers[kind]), { code: "data.not_found" });

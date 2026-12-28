@@ -1,4 +1,4 @@
-// Reads what of the app follows an event, and reports every mistake in it before the app starts.
+// Reads what of the app and its plugins follows an event, and reports every mistake in it before the app starts.
 import type { Follows } from "@unpublished/actions";
 import {
   type CatalogAction,
@@ -6,6 +6,7 @@ import {
   type EntryProblem,
   type LoadedApp,
   type OnDefinition,
+  type RegistryEntry,
   safeText,
   safeValue,
 } from "@unpublished/contracts";
@@ -18,12 +19,20 @@ const ofEachCollection = ["created", "updated", "deleted", "restored"];
 
 type Read =
   { readonly ok: true; readonly follows: Follows } | { readonly ok: false; readonly problems: EntryProblem[] };
+/** What a plugin brings, and the events of others that the app lets it hear. */
+interface FollowingPlugin {
+  readonly key: string;
+  readonly package: string;
+  readonly entries: readonly RegistryEntry[];
+  readonly mayHear: readonly string[];
+}
 type Mistake = Omit<EntryProblem, "where"> & { readonly entry: "events" | "follow" };
 
 export function readFollows(
   { collections }: Pick<Model, "collections">,
   catalog: readonly CatalogAction[],
   { entries }: Pick<OwnCode, "entries">,
+  plugins: readonly FollowingPlugin[],
   holdsSecret: LoadedApp["holdsSecret"],
 ): Read {
   const known = new Set([
@@ -32,17 +41,53 @@ export function readFollows(
       .filter(({ scope }) => scope === "workspace")
       .flatMap(({ name }) => ofEachCollection.map((word) => `${name}.${word}`)),
   ]);
-  const own = entries
-    .filter(({ kind }) => kind === "on")
-    .map(({ definition, file, exportedAs }) => ({ ...(definition as OnDefinition), file, exportedAs }));
-  const problems = own.flatMap(({ events, follow, file, exportedAs }) =>
-    [...mistakeInCode(follow), ...mistakesInEvents(events, known, holdsSecret)].map(({ entry, ...mistake }) => ({
-      ...mistake,
-      where: [`${safeText(file)}: ${safeText(exportedAs)}: ${entry}`],
-    })),
-  );
-  const all = own.flatMap(({ events, follow, file }) =>
-    [events].flat().map((event) => ({ event, code: { file, follow } })),
+  const isOn = ({ kind }: { readonly kind: string }) => kind === "on";
+  const ofApp = entries.filter(isOn).map(({ definition, file, exportedAs }) => ({
+    ...(definition as OnDefinition),
+    ...{ owner: "app", file, at: `${safeText(file)}: ${safeText(exportedAs)}`, mayHear: [] },
+  }));
+  // Those of the app first, and then by the keys. So the order in which the app names its plugins changes nothing.
+  const ofPlugins = plugins
+    .toSorted((a, b) => (a.key < b.key ? -1 : 1))
+    .flatMap(({ key, package: name, entries, mayHear }) =>
+      entries.filter(isOn).map(({ definition, file }) => {
+        const at = `${name}: ${file}`;
+        return { ...(definition as OnDefinition), owner: key, file: at, at: safeText(at), mayHear, package: name };
+      }),
+    );
+  const own = [...ofApp, ...ofPlugins];
+  const owners = new Map(collections.map(({ name, owner }) => [name, owner]));
+  const named = new Set(catalog.flatMap(({ source, emits }) => (source === "code" ? emits : [])));
+  const isOfOther = (event: string, owner: string) => owners.get(event.slice(0, event.lastIndexOf("."))) !== owner;
+  const problems = [
+    ...own.flatMap(({ events, follow, at }) =>
+      [...mistakeInCode(follow), ...mistakesInEvents(events, known, holdsSecret)].map(({ entry, ...mistake }) => ({
+        ...mistake,
+        where: [`${at}: ${entry}`],
+      })),
+    ),
+    ...ofPlugins.flatMap(({ events, at, owner, package: name, mayHear }) =>
+      [events]
+        .flat()
+        .filter((event) => named.has(event) && isOfOther(event, owner) && !mayHear.includes(event))
+        .map((event) => ({
+          code: "access.needs_yes",
+          message: `The plugin ${safeText(owner)} follows ${safeText(event)}. An action names this event, so its name can tell anything, and the app has not agreed.`,
+          where: [`${at}: events`],
+          fix: `if you want this, add ${safeValue(event)} to mayHear[${safeValue(name)}] in app.config.json. Otherwise take the plugin out.`,
+        })),
+    ),
+    ...plugins.flatMap(({ package: name, mayHear }) =>
+      mayHear.flatMap((event, index) =>
+        mistakesInEvents(event, known, holdsSecret).map(({ entry: _, ...mistake }) => ({
+          ...mistake,
+          where: [`app.config.json: mayHear[${safeValue(name)}][${index}]`],
+        })),
+      ),
+    ),
+  ];
+  const all = own.flatMap(({ events, follow, file, owner }) =>
+    [events].flat().map((event) => ({ event, code: { file, follow, owner } })),
   );
   const byEvent = Map.groupBy(all, ({ event }) => event);
   const follows = new Map([...byEvent].map(([event, codes]) => [event, codes.map(({ code }) => code)]));

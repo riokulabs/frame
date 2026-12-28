@@ -95,6 +95,10 @@ class RequestOfApp {
 
   /** Its code has ended, or nobody waits for its answer any more. */
   readonly over = (): void => {
+    if (this.#rejected.size === 0) {
+      this.#isOver = true; // One that is rejected from now on is looked at once the event loop has turned.
+      return;
+    }
     // Node.js says that a promise is handled only after all that follows from it has run, up to this call.
     setImmediate(() => {
       this.#isOver = true;

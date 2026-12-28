@@ -1,21 +1,18 @@
 // For which version of the framework a database is (RFC 42). Asked before anything else is read or written there.
 import type { Engine, Pool } from "../connect/connect.ts";
 import type { MigrationProblem } from "../plan/plan.ts";
+import { formTable, ownForm } from "../transaction/transaction.ts";
 import type { Asks, Query } from "./journal.ts";
+import { isClosedToAccount, notOpenedYet } from "./no-rights.ts";
 
-/**
- * The form of the framework's own tables that this version knows. It rises with each version that changes one of them, or how something
- * is written into one. Until the first release it stays 1, and a database from that time is made anew.
- */
-export const ownForm = 1;
-export const formTable = "sys_form";
+export { formTable, ownForm };
 
 /** Which forms a version knows: its own, and the oldest that it can bring along, with the last version that has that one. */
 export interface FormRange {
   readonly own: number;
   readonly reaches: { readonly form: number; readonly version: string };
 }
-const ownRange: FormRange = { own: ownForm, reaches: { form: 1, version: "1" } };
+export const ownRange: FormRange = { own: ownForm, reaches: { form: 1, version: "1" } };
 
 /** `serve`: to use the database. `change`: to expand or contract it. */
 export type FormUse = "serve" | "change";
@@ -79,6 +76,8 @@ export async function formProblem(
 }
 
 /**
+ * An app waits for the rights that the first run gives it. For a run, a table that it may not read is a fault.
+ *
  * Asks once more if the answer would be that nobody knows the version. On MariaDB, the names of the tables can be newer than the rows
  * that one transaction sees, and then a first run beside it looks like half a restore.
  */
@@ -88,7 +87,13 @@ export async function askForm(
   use: FormUse,
   range?: FormRange,
 ): Promise<MigrationProblem | undefined> {
-  const look = () => ask(pool, engine, (query) => formProblem(query, engine, use, range));
+  const look = () =>
+    ask(pool, engine, (query) => formProblem(query, engine, use, range)).catch((error: unknown) => {
+      if (use === "serve" && isClosedToAccount(error)) {
+        return notOpenedYet(formTable);
+      }
+      throw error;
+    });
   const problem = await look();
   return problem?.code === "migration.unknown_version" ? look() : problem;
 }
@@ -129,7 +134,7 @@ const unlessThere = { postgres: "ON CONFLICT DO NOTHING", mariadb: "ON DUPLICATE
  */
 export async function beginForm(query: Query, engine: Engine, own = ownForm): Promise<void> {
   await query(
-    `INSERT INTO ${formTable} (one, begun, expanded, oldest) VALUES (1, ${own}, 0, ${own}) ${unlessThere[engine]}`,
+    `INSERT INTO ${formTable} (one, begun, expanded, oldest, filled) VALUES (1, ${own}, 0, ${own}, ${own}) ${unlessThere[engine]}`,
     [],
   );
 }
@@ -148,8 +153,22 @@ export async function formOfTables(query: Query, own: number): Promise<number> {
 }
 
 /** `begun` before the first step of a form, and `expanded` after its last one. It never goes back. */
-export async function formReached(query: Query, what: "begun" | "expanded", form: number): Promise<void> {
+export async function formReached(
+  query: Query,
+  what: "begun" | "expanded" | "oldest" | "filled",
+  form: number,
+): Promise<void> {
   await query(`UPDATE ${formTable} SET ${what} = ${form} WHERE ${what} < ${form}`, []);
+}
+
+/** From now on, no version that only knows an older form may use this database. Nothing leads back. */
+export const raiseOldest = (query: Query, form: number): Promise<void> => formReached(query, "oldest", form);
+/** From now on, every version reads and writes the new columns of this form alone. */
+export const raiseFilled = (query: Query, form: number): Promise<void> => formReached(query, "filled", form);
+
+export async function readNumbers(query: Query): Promise<Form> {
+  const [row] = (await query(`SELECT begun, expanded, oldest FROM ${formTable} WHERE one = 1`, [])).rows;
+  return { begun: Number(row?.["begun"]), expanded: Number(row?.["expanded"]), oldest: Number(row?.["oldest"]) };
 }
 
 /** Once all tables of this version are there. */

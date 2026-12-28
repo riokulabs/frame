@@ -114,7 +114,7 @@ test("a new collection has both tables, and a renamed text has no step", () => {
   check(having(code), having(change(code, { name: "reference" })), { postgres: {}, mariadb: {} });
 });
 
-test("a removed text: its folded column goes too, its values are forgotten once, and the last one takes the table", () => {
+test("S-027.3 a removed text takes its folded column with it, and the table stays, or another text would have none", () => {
   check(
     having(code, subject),
     having(subject),
@@ -123,8 +123,22 @@ test("a removed text: its folded column goes too, its values are forgotten once,
   check(
     having(code),
     having(),
-    each((engine) => ({ contract: [["forget ticket.code"], dropColumn(engine, "code"), dropTable(engine, folds)] })),
+    each((engine) => ({ contract: [["forget ticket.code"], dropColumn(engine, "code"), dropText(engine, "code")] })),
   );
+  // Whether contracted in between or not, another one is only a column more. Without records of the collection, nothing is left.
+  const lost = [migrationOf({ model: [team] }, having(code))];
+  for (const engine of engines) {
+    const again = stepsFor(engine, having(), migrationOf(having(), having(subject)), lost);
+    assert.deepEqual(
+      [again.expand.map(asText), again.contract],
+      [[addTo(engine, "subject"), addText(engine, "subject")], []],
+    );
+    const gone = stepsFor(engine, having(), migrationOf(having(), { model: [team] }), lost);
+    const tables = [...gone.expand, ...gone.contract]
+      .map(({ name }) => name)
+      .filter((name) => name.startsWith("drop-table "));
+    assert.deepEqual(tables.toSorted(), [`drop-table ${folds}`, "drop-table ticket"]);
+  }
   // One is renamed at the same time: the column with its first name stays.
   const title = change(subject, { name: "title" });
   const past = [migrationOf({ model: [team] }, having(code, subject))];

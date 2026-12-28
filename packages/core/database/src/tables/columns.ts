@@ -12,7 +12,13 @@ export interface Column {
 }
 
 /** The first name of a collection or field that was renamed. */
-export type StoredNames = (collection: Ref, field?: Ref) => string | undefined;
+export interface StoredNames {
+  (collection: Ref, field?: Ref): string | undefined;
+  /** Whether it has a short text or had one before. Then it has a table for its folded forms, until it goes itself. */
+  readonly hadText?: (collection: Ref) => boolean;
+  /** The same as it was right after this migration. Asked of all of them, a table would count as there before it was made. */
+  readonly after?: (migration: object) => StoredNames;
+}
 
 export type Typed = Pick<Column, "form" | "type">;
 

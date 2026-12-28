@@ -60,7 +60,7 @@ test(`${engine}: (S) the mark of a page is good for its own condition alone, als
     ]),
     "visit",
   );
-  const { find } = on("2026-12-23")("visit");
+  const { page } = on("2026-12-23")("visit");
   const refused = { code: "data.page_mark_invalid" };
   const euros = (amount: string) => Money.from({ amount, currency: "EUR" });
   const pairs: readonly [field: string, one: Comparison<string | Money>, other: Comparison<string | Money>][] = [
@@ -75,15 +75,15 @@ test(`${engine}: (S) the mark of a page is good for its own condition alone, als
   for (const [index, [field, one, other]] of pairs.entries()) {
     const question = { sort: ["title"], limit: 1 };
     assert.equal(JSON.stringify(one), JSON.stringify(other));
-    const { next: after = "" } = await find({ ...question, where: { [field]: one } });
-    assert.deepEqual(numbersOf((await find({ ...question, where: { [field]: one }, after })).records), [2], `${index}`);
-    await assert.rejects(find({ ...question, where: { [field]: other }, after }), refused, `${index}`);
+    const { next: after = "" } = await page({ ...question, where: { [field]: one } });
+    assert.deepEqual(numbersOf((await page({ ...question, where: { [field]: one }, after })).records), [2], `${index}`);
+    await assert.rejects(page({ ...question, where: { [field]: other }, after }), refused, `${index}`);
   }
 
   // The long form, written as the short one is translated, is the same question. So is the short one a day later.
   const question = { sort: ["title"], limit: 1, where: { day: lt(today()) } };
-  const { next: after = "" } = await find(question);
+  const { next: after = "" } = await page(question);
   const long = { and: [{ field: "day", op: "lt", value: { today: 0 } }] };
-  assert.deepEqual(numbersOf((await find({ ...question, where: long, after })).records), [2]);
-  assert.deepEqual(numbersOf((await on("2026-12-24")("visit").find({ ...question, after })).records), [2]);
+  assert.deepEqual(numbersOf((await page({ ...question, where: long, after })).records), [2]);
+  assert.deepEqual(numbersOf((await on("2026-12-24")("visit").page({ ...question, after })).records), [2]);
 });

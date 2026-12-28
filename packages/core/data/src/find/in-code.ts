@@ -1,11 +1,14 @@
 // What `ctx.data` finds, counts and adds up, with the rights of the code (RFC 27 rules 46 to 50).
 import type { Asker, Principal } from "@unpublished/access";
 import {
+  checkList,
+  checkPage,
   Everything,
   eachOf,
   type FoundRecord,
   type Json,
   type Page,
+  type PageQuestion,
   type ReadCollection,
   type RecordValues,
   type Unavailable,
@@ -18,7 +21,7 @@ import { longIncludeOf } from "./include-in-code.ts";
 import { most } from "./limits.ts";
 import { loopOf } from "./loop.ts";
 import { type Place, prepare } from "./make-finder.ts";
-import { keysOfProcess, type MarkKey, markedPage } from "./mark.ts";
+import { keysOfProcess, type LastRecord, type MarkKey, markedPage } from "./mark.ts";
 import { orderMark } from "./order.ts";
 import { type ReadQuestion, readQuestion } from "./read-question.ts";
 import { linkNames } from "./several-links.ts";
@@ -83,15 +86,18 @@ export function findingIn({
     const { asked, list } = prepared(question, certain, { several: "ids" });
     return { record: (await inSession(list)).records[0], asked };
   };
-  const find: Finding["find"] = async (question, options) => {
+  const ask = async (question: object, options: unknown, check: (question: object) => void): Promise<Page> => {
     if (entriesOf(question) === undefined) {
       throw new TypeError("Expected: an object with what to find. An empty one finds everything.");
     }
+    check(question);
     noneUndefined(question);
     if (Object.hasOwn(question, "from")) {
       throw new TypeError(`from: leave it out. ctx.data has named the collection already, which is ${from}.`);
     }
-    const where = Object.hasOwn(question, "where") && { where: longWhereOf(place.model, from, question.where) };
+    const where = Object.hasOwn(question, "where") && {
+      where: longWhereOf(place.model, from, (question as { where?: unknown }).where),
+    };
     const long = { ...question, ...where, ...longInclude(question) };
     const { certain } = knownIn(options);
     const loop = loopOf(question);
@@ -99,11 +105,13 @@ export function findingIn({
       return pageOf(long, certain);
     }
     leavePage(loop);
-    return largestThatFits((limit) => pageOf({ ...long, limit }, certain, loop), question.limit);
+    return largestThatFits((limit) => pageOf({ ...long, limit }, certain, loop), (question as PageQuestion).limit);
   };
+  const page: Finding["page"] = (question, options) => ask(question, options, checkPage);
   return {
-    find,
-    each: eachOf(find),
+    find: async (question, options) => (await ask(question, options, (given) => checkList(given, "find"))).records,
+    page,
+    each: eachOf(page),
     async findOne(values, options) {
       const known = knownIn(options, ["strong", "include"]);
       const { record, asked } = await first(values, known, { ...(options && longInclude(options)) });
@@ -196,6 +204,32 @@ export function amongThese(
   };
   const { list } = prepare(place, question, { bearers, now, zone: "UTC", several: "rights" });
   return async (session, ids) => (await list(session, undefined, ids)).records;
+}
+
+/** The IDs of all that `find` would give for this, or nothing if there are more than `mostIds`. */
+export async function allThatFit(
+  session: Session,
+  { from, bearers, now, ...place }: Omit<InCode, "asker" | "workspaceId" | "markKeys" | "saw" | "inSession">,
+  where: unknown,
+  mostIds: number,
+): Promise<readonly string[] | undefined> {
+  const question = {
+    ...{ from, select: [], sort: ["id"], limit: most.limit },
+    ...(where !== undefined && { where: longWhereOf(place.model, from, where) }),
+  };
+  const { list } = prepare(place, question, { bearers, now, zone: "UTC", several: "rights" });
+  const ids: string[] = [];
+  for (let mark: LastRecord | undefined; ; ) {
+    const { records, last }: Awaited<ReturnType<typeof list>> = await list(session, mark);
+    ids.push(...records.map(({ id }) => id));
+    if (ids.length > mostIds || (last !== undefined && ids.length === mostIds)) {
+      return undefined;
+    }
+    if (last === undefined) {
+      return ids;
+    }
+    mark = last;
+  }
 }
 
 /** What a fixed filter asks, if that is the same at every moment. */
@@ -345,7 +379,9 @@ function forCode(
   for (const { name, question } of include) {
     const value = record[name];
     const each = (one: FoundRecord) => forCode(model, question, one, saw);
-    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+    if (Array.isArray(value)) {
+      Object.assign(own, { [name]: (value as readonly unknown[] as readonly FoundRecord[]).map(each) });
+    } else if (typeof value === "object" && value !== null) {
       const brought = value as FoundRecord | Pick<Page, "records" | "more"> | Unavailable;
       // A list has no ID, and neither has one that is unavailable.
       if ("id" in brought) {

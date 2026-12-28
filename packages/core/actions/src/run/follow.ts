@@ -9,9 +9,13 @@ import { type Call, Ended, failed } from "./perform.ts";
 /** By the name of an event, in the order in which they run. */
 export type Follows = ReadonlyMap<string, readonly FollowCode[]>;
 export interface FollowCode {
-  /** The file of the app, for the report. */
+  /** The file of the app, or the package of a plugin and the place in its list, for the report. */
   readonly file: string;
   readonly follow: Follow;
+  /** `app`, or the key of the plugin that brings it. */
+  readonly owner: string;
+  /** The fields whose names a plugin may hear. Absent: all. */
+  readonly hears?: ReadonlySet<string>;
 }
 
 /** Gives the records that somebody has to be allowed to read before these jobs are saved. */
@@ -33,15 +37,16 @@ export function startFollowing(
     const owner = (by === undefined ? undefined : world.byName.get(by)?.owner) ?? "app";
     const collection = name.slice(0, name.lastIndexOf("."));
     const isKnown = (one: NamedRecord) => isOfChange || (one.collection === collection && save.hasRead(one));
-    const following = after({ action: action.name, event: name, record, isKnown, owner });
-    const event = Object.freeze({ name, record, version, at: now, changed: Object.freeze([...changed]) });
-    for (const { file, follow } of all) {
+    return all.flatMap(({ file, follow, owner: follower, hears }) => {
+      const following = after({ action: action.name, event: name, record, isKnown, owner, follower });
+      const heard = changed.filter((field) => hears?.has(field) !== false);
+      const event = Object.freeze({ name, record, version, at: now, changed: Object.freeze(heard) });
       const error = runOne(follow, event, following);
       if (error !== undefined) {
         throw new Ended(answerFor(error, { world, action }, name, file));
       }
-    }
-    return following.named();
+      return following.named();
+    });
   });
 }
 

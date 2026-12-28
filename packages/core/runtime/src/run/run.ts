@@ -14,6 +14,7 @@ import { codesIn } from "./system-codes.ts";
 
 export type { AppListener, RequestFrom } from "@unpublished/http";
 export type { UnfinishedJob } from "@unpublished/jobs";
+export { runTraced } from "./command-trace.ts";
 export {
   type App,
   AppError,

@@ -202,11 +202,11 @@ test(`${engine}: (S) random conditions with paths, "not", "some" and "none" find
   for (let round = 0; round < 150; round += 1) {
     const { where, fits } = together(ofTicket);
     const expected = [...tickets].filter(([, ticket]) => fits(ticket) === true).map(([id]) => id);
-    const { records } = await read("ticket").find({ where, sort: ["id"], limit: 200 });
+    const { records } = await read("ticket").page({ where, sort: ["id"], limit: 200 });
     assert.deepEqual(numbersOf(records), expected, `ticket ${round}: ${Object.keys(where)}`);
     const others = together(ofCustomer);
     const fitting = [...customers].filter((one) => isShown(one[0]) && others.fits(one) === true).map(([id]) => id);
-    const page = await read("customer").find({ where: others.where, sort: ["id"], limit: 200 });
+    const page = await read("customer").page({ where: others.where, sort: ["id"], limit: 200 });
     assert.deepEqual(numbersOf(page.records), fitting, `customer ${round}: ${Object.keys(others.where)}`);
     found += expected.length + fitting.length;
   }
@@ -235,7 +235,7 @@ test(`${engine}: each place of a short condition takes a path, "not" and "some"`
   const sort = ["id"];
   for (const [where, numbers] of cases) {
     const { find, each, findOne, count, sum } = read("ticket");
-    assert.deepEqual(numbersOf((await find({ where, sort })).records), numbers);
+    assert.deepEqual(numbersOf(await find({ where, sort })), numbers);
     assert.deepEqual(numbersOf(await Array.fromAsync(each({ where, sort }))), numbers);
     assert.deepEqual((await findOne(where))?.id, idOf(numbers[0] ?? 0));
     assert.equal(await count(where), numbers.length);
@@ -243,8 +243,8 @@ test(`${engine}: each place of a short condition takes a path, "not" and "some"`
   }
   assert.equal(await read("ticket").exists({ team: not("red") }), true);
   const include = { tickets: { where: { "customer.name": not("blue") } } };
-  const { records } = await read("customer").find({ where: { tickets: some() }, include, sort });
-  const brought = records.map((one) => numbersOf((one["tickets"] as { records: typeof records }).records));
+  const records = await read("customer").find({ where: { tickets: some() }, include, sort });
+  const brought = records.map((one) => numbersOf(one["tickets"] as typeof records));
   assert.deepEqual(brought, [[1], []]);
   // A name that is hidden on one of these customers would be told by what is found.
   const refused = { code: "access.field_not_readable" };
@@ -256,7 +256,7 @@ test(`${engine}: each place of a short condition takes a path, "not" and "some"`
 
   // The mark of a page is good for the same words alone.
   const page = (word: string, after?: string) =>
-    read("ticket").find({
+    read("ticket").page({
       ...{ where: { "customer.name": not(word) }, sort, limit: 1 },
       ...(after !== undefined && { after }),
     });

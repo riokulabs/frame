@@ -29,10 +29,10 @@ const files = {
         return {
           get: await tried(() => all.get(who)),
           name: await tried(async () => (await all.get(who)).name),
-          find: await tried(async () => names((await all.find({})).records)),
+          find: await tried(async () => names((await all.find({})))),
           each: await tried(() => names(all.each({}))),
           findOne: await tried(async () => (await all.findOne({ id: who }))?.id ?? "nobody"),
-          search: await tried(async () => names((await all.find({ where: { name: icontains("ana") } })).records)),
+          search: await tried(async () => names((await all.find({ where: { name: icontains("ana") } })))),
           exists: await tried(() => all.exists({ name: "Ana" })),
           count: await tried(() => all.count()),
           history: await tried(() => all.history(who)),

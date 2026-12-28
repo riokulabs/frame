@@ -3,19 +3,22 @@ import type { Engine } from "../connect/connect.ts";
 import { asKept, type Check, checkFor, isKept } from "./kept.ts";
 import type { Session } from "./session.ts";
 
-/** The text and the values of the statement that locks these rows and gives their IDs. With `version`, it never waits. */
+/**
+ * The text and the values of the statement that locks these rows. It gives their IDs, or with `isWhole` all of their own columns, as they
+ * are after the wait. With `version`, it never waits.
+ */
 export function lockStatement(
   { build, workspaceId }: Pick<Session, "build" | "workspaceId">,
   engine: Engine,
   table: string,
   ids: readonly string[],
   check: Check = checkFor(engine, "anew"),
-  version?: number,
+  { version, isWhole = false }: { readonly version?: number | undefined; readonly isWhole?: boolean } = {},
 ) {
-  const all = build.selectFrom(table).select("id").where("workspace_id", "=", workspaceId);
-  const rows = version === undefined ? all.where("id", "in", ids) : withVersion(all, ids, version);
+  const all = build.selectFrom(table).where("workspace_id", "=", workspaceId);
+  const rows = (version === undefined ? all.where("id", "in", ids) : withVersion(all, ids, version)).orderBy("id");
   // The builder has no words for the rest. It comes after the check, which lets no name through that needs quoting.
-  const checked = check(rows.orderBy("id"), workspaceId);
+  const checked = check(isWhole ? rows.selectAll() : rows.select("id"), workspaceId);
   const { sql, parameters } = checked;
   const end = version === undefined ? "" : " skip locked";
   const locking = {

@@ -41,7 +41,7 @@ export async function openHelpDesk(folder: string, openStore?: OpenStore) {
   if (!prepared.ok) {
     throw new Error(prepared.problems.map(inWords).join(""));
   }
-  const { app, model, actions, run, hooks, ruleOf, pastOf, everywhere, uses, wholly } = prepared.value;
+  const { app, model, actions, run, hooks, ruleOf, pastOf, everywhere, uses, wholly, hasRight } = prepared.value;
   const kept: Kept[] = [
     { collection: "customer", id: mia, name: "Mia", email: "mia@example.com" },
     // Tom may open none himself, so one of his is there from the start.
@@ -57,7 +57,7 @@ export async function openHelpDesk(folder: string, openStore?: OpenStore) {
       model,
       run,
       hooks,
-      access: { ruleOf, everywhere },
+      access: { ruleOf, everywhere, hasRight },
       data: store?.data ?? storeInMemory({ model, ruleOf }, kept),
     },
     plugins: app.plugins.map(({ key }) => key),

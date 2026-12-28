@@ -40,7 +40,7 @@ export const list = route("GET /invoices", {
     limit: integer({ min: 1, max: 100, default: 20 }),
   },
   async handle({ query: { status, limit }, data }) {
-    const { records, more } = await data.invoice.find({ where: { status }, sort: ["due"], limit });
+    const { records, more } = await data.invoice.page({ where: { status }, sort: ["due"], limit });
     return { invoices: records, more };
   },
 });
@@ -190,21 +190,22 @@ export const one = route("GET /invoices/:invoice", {
 });
 ```
 
-| Method                            | Gives                                                         | If there is none      |
-| --------------------------------- | ------------------------------------------------------------- | --------------------- |
-| `get(id)`                         | The record                                                    | 404 `data.not_found`  |
-| `findOne({ customer: "Harbor" })` | The first that fits                                           | `undefined`           |
-| `find({ where, sort, limit })`    | `{ records, more, next }`: all that fit, or the first `limit` | An empty list         |
-| `each({ where, sort })`           | All of them, for `for await`                                  | No round              |
-| `exists(where)`, `count(where)`   | A yes or no, or the exact number                              | `false`, `0`          |
-| `sum("total", where)`             | The exact sum. For money, one for each currency               | `0`, or an empty list |
-| `history(id)`                     | Who changed it, when and what: the newest 100                 | 404 `data.not_found`  |
+| Method                            | Gives                                           | If there is none      |
+| --------------------------------- | ----------------------------------------------- | --------------------- |
+| `get(id)`                         | The record                                      | 404 `data.not_found`  |
+| `findOne({ customer: "Harbor" })` | The first that fits                             | `undefined`           |
+| `find({ where, sort })`           | A list of all that fit                          | An empty list         |
+| `page({ where, sort, limit })`    | `{ records, more, next }`: the first `limit`    | `records` is empty    |
+| `each({ where, sort })`           | All of them, for `for await`                    | No round              |
+| `exists(where)`, `count(where)`   | A yes or no, or the exact number                | `false`, `0`          |
+| `sum("total", where)`             | The exact sum. For money, one for each currency | `0`, or an empty list |
+| `history(id)`                     | Who changed it, when and what: the newest 100   | 404 `data.not_found`  |
 
-**Without `limit`, a list is complete.** If it has over 10,000 records, or over 16,000,000 bytes in fields of the type `text`, your code gets the error `data.query_too_large` and no part of it, and the caller a 500. Then go through them with `each`, or let the database add up with `sum`. The limit for texts also holds with a `limit`. The texts of the first record do not count, so each record can be read by itself.
+**The list of `find` is complete.** If it has over 10,000 records, or over 16,000,000 bytes in fields of the type `text`, your code gets the error `data.query_too_large` and no part of it, and the caller a 500. Then go through them with `each`, or let the database add up with `sum`. The limit for texts also holds for a page. The texts of the first record do not count, so each record can be read by itself.
 
 **All long texts together take at most half of the memory of a server,** and those of one company half of that. If there is no room, a question with more than 100,000 bytes of texts gets `system.busy`, which the caller may send again. A loop with `each` waits up to 10 seconds for room, but not in an action.
 
-**With `limit`, up to 200, it is a page.** `more` says whether there are others, and `next` as `after` gives them.
+**`page` needs a `limit`, up to 200.** `more` says whether there are others, and `next` as `after` gives them.
 
 **A sum of numbers is a text** with every digit, such as `"42"`. To calculate with it, write `Number(await data.booking.sum("people"))`.
 
@@ -228,14 +229,34 @@ In the browser, listen with `EventSource`:
 const updates = new EventSource("/invoices/live");
 updates.addEventListener("ready", () => readAll());
 updates.addEventListener("change", ({ data }) => readOne(JSON.parse(data).id));
+updates.addEventListener("gone", ({ data }) => removeOne(JSON.parse(data).id));
 ```
 
 - **`ready`** comes at the beginning, and whenever something may have been missed. Read everything that the page shows.
 - **`change`** has the `id` and the `version` of a record, and never a value. Read the record as always.
+- **`gone`** has the `id` of a record that the page can no longer read with this question: it was deleted, does not fit `where` any more, or is hidden now. It does not say which, and comes up to a minute later. If it is back by then, nothing comes.
 - **Everybody hears only of what they may read.** Whoever signs out or loses the right hears nothing more.
 - **It takes about a second,** also if another server saved the change.
 
-You are not told yet when a record is deleted or no longer fits `where`. It works only in a `GET` route for members.
+With more than 1,000 records, `gone` never comes. Then `ready` has `{ "gone": false }` as its `data`, so narrow the question with `where`, or read the list again from time to time.
+
+It works only in a `GET` route for members.
+
+**If the answer is not 200, the browser gives up.** That is so while the app starts anew, and for whoever is signed out. So listen for `error`, and try again yourself:
+
+```js
+updates.addEventListener("error", () => {
+  if (updates.readyState === EventSource.CLOSED) {
+    setTimeout(listenAgain, 5000); // Or ask to sign in, if nobody is.
+  }
+});
+```
+
+**One stream for a page, and HTTP/2 in front of the app.** Without HTTP/2, a browser has six connections to one address, for all its tabs together. With six streams open, it asks the app for nothing more, not even for a page. A [proxy](../online/proxy.md) with HTTP/2 has no such limit.
+
+**What comes later:** another record can decide who may see this one, such as the team of a project. If that changes, or somebody gets a new role, the page has it after the next `ready`, 15 minutes later at most.
+
+A whole page with its script is in the [example](../examples/invoicing.md#a-page-that-updates-itself).
 
 ## Changing data
 
@@ -353,6 +374,7 @@ Only `handle` is needed.
 | ------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | `params`, `query`, `body` | The input, checked                                                                                             | Always                                |
 | `data`                    | The records                                                                                                    | Not in an open route without `runsAs` |
+| `can`                     | Whether they have a right: [`await can("invoice.read", "email")`](../people/roles.md#ask-what-they-may-do)     | Not with `runsAs`                     |
 | `use`                     | Gives a service: `use(pricing).totalFor(id)`                                                                   | Always                                |
 | `log`                     | Writes to the [log](../online/logs.md#your-own-lines), with the number of the request                          | Always                                |
 | `measure`                 | [Runs a function, and says how long it took](../online/logs.md#measure-a-part-yourself) if the request is slow | Always                                |

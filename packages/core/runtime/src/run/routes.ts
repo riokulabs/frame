@@ -1,11 +1,12 @@
 // The routes of a running app: what each request for one of them reaches, and what the caller hears if it fails.
 
 import { isDeepStrictEqual } from "node:util";
-import type { Asker, Principal } from "@unpublished/access";
+import type { Access, Asker, Principal } from "@unpublished/access";
 import { CallFailed, missingFrom, namesIn, type Runner, readBy } from "@unpublished/actions";
 import {
   AmountError,
   type AppServices,
+  type Can,
   type EntryProblem,
   eachOf,
   type Failure,
@@ -131,6 +132,7 @@ export function findRouteIn(
             return open?.clock.now() ?? new Date();
           },
           ...options,
+          access: app,
           collections,
           rules: rulesOf.get(found.route) ?? [],
           keepingIgnored,
@@ -241,6 +243,7 @@ const missingTogether =
 
 interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgnored" | "counts"> {
   readonly ruleInLog: (rule: KnownRule) => string;
+  readonly access: Pick<Access, "hasRight">;
   readonly collections: readonly string[];
   readonly now: () => Promise<Date>;
   readonly nameInLog: string;
@@ -317,6 +320,10 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
         runWithRules(found, {
           request: sent,
           life,
+          hasRight: (whose, plugin) =>
+            whose === "caller"
+              ? rightsOfCaller(options.access, { member, records, plugin })
+              : rightsOfBearers(options.access, async () => (whose === "role" ? someRole : [])),
           collections,
           services,
           rules,
@@ -378,13 +385,13 @@ function listenFor({ live, recordsNow, now, nameInLog, show, report, member, req
     const { workspaceId, asker, now: memberNow } = member;
     const { collection: from } = asked;
     const where = asked.where === undefined ? undefined : fixedWhere(records.place.model, from, asked.where);
-    const hear = async (its: LookRecords, whose: Asker, changes: Listener["changes"]) => {
+    const hear = async (its: LookRecords, whose: Asker, { changes, known }: Pick<Listener, "changes" | "known">) => {
       const bearers = bearersFor(asked, await its.lookUp(whose, workspaceId));
       const each = async (all: readonly Listener[]) => {
         const at = { ...its.place, now: (await now()).toISOString() };
         return heardApart((run) => its.database.read(workspaceId, run), at, all);
       };
-      const listener = { from, bearers, changes, ...(where !== undefined && { where }) };
+      const listener = { from, bearers, changes, ...(known && { known }), ...(where !== undefined && { where }) };
       const together = togetherNow();
       const answer = together
         ? await together.ask("changes", listener, each, Number.POSITIVE_INFINITY)
@@ -395,7 +402,7 @@ function listenFor({ live, recordsNow, now, nameInLog, show, report, member, req
       return answer;
     };
     /** In a look. All of it as for a request, with what counts by now. */
-    const look = async (changes: Listener["changes"]): Promise<MayHear> => {
+    const look = async (which: Pick<Listener, "changes" | "known">): Promise<MayHear> => {
       const its = recordsNow();
       const found = await memberNow((user, company) => its.memberOf(user, company));
       if ("failure" in found) {
@@ -408,9 +415,9 @@ function listenFor({ live, recordsNow, now, nameInLog, show, report, member, req
         caller: { ...callerOf(found.member, its), changes: noChanges },
         asRole: (role) => rightsOf(role, { records: its, request, member: found.member }),
       });
-      const answer = await hear(its, found.member.asker, changes);
+      const answer = await hear(its, found.member.asker, which);
       if ("heard" in answer) {
-        return { says: "yes", heard: answer.heard };
+        return { says: "yes", ...answer };
       }
       if (whatFailed(answer.error).failure.code === "data.query_too_slow") {
         return { says: "slow" };
@@ -418,14 +425,14 @@ function listenFor({ live, recordsNow, now, nameInLog, show, report, member, req
       throw answer.error;
     };
     // Before the first byte. It is refused as by `find`, with the same status.
-    const first = await reached(hear(records, asker, []));
+    const first = await reached(hear(records, asker, { changes: [] }));
     if ("error" in first) {
       throw first.error;
     }
     await records.renew(); // The stream needs no connection.
     const body = live.open(workspaceId, {
-      ask: (changes) =>
-        reached(look(changes)).catch((error: unknown): MayHear => {
+      ask: (changes, known) =>
+        reached(look({ changes, known })).catch((error: unknown): MayHear => {
           const { failure, isFault } = whatFailed(error);
           if (isFault) {
             throw error;
@@ -664,12 +671,13 @@ export function readingAs(
     }
   };
   const collectionOf = (name: string): ReadCollection => {
-    const find: ReadCollection["find"] = (question, options) =>
-      ask(name, (collection) => collection.find(question, options));
+    const page: ReadCollection["page"] = (question, options) =>
+      ask(name, (collection) => collection.page(question, options));
     return {
       get: (id, options) => ask(name, (collection) => collection.get(id, options)),
-      find,
-      each: eachOf(find),
+      find: (question, options) => ask(name, (collection) => collection.find(question, options)),
+      page,
+      each: eachOf(page),
       findOne: (values, options) => ask(name, (collection) => collection.findOne(values, options)),
       exists: (values) => ask(name, (collection) => collection.exists(values)),
       count: (...which) => ask(name, (collection) => collection.count(...which)),
@@ -679,6 +687,33 @@ export function readingAs(
   };
   return collectionOf as ReadAccess;
 }
+
+/** What `can` says in code that has the rights of these. */
+export const rightsOfBearers =
+  ({ hasRight }: Pick<Access, "hasRight">, bearers: () => Promise<readonly Principal[]>, mayOnlyRead = false): Can =>
+  async (...asked) =>
+    hasRight(await bearers(), { asked, mayOnlyRead });
+/** `can` has no answer for a role, whichever it is. */
+const someRole: readonly Principal[] = [{ kind: "system", roles: [] }];
+
+interface CallerIn {
+  readonly member: Pick<RouteMember<Asker>, "workspaceId" | "asker"> | undefined;
+  readonly records: Pick<RequestRecords, "lookUp"> | undefined;
+  readonly plugin?: string | undefined;
+}
+/** Those that `data` has too: asked in the same transaction, and with the plugin whose code it is. */
+export function rightsOfCaller(access: Pick<Access, "hasRight">, { member, records, plugin }: CallerIn): Can {
+  if (member === undefined || records === undefined) {
+    return rightsOfBearers(access, async () => []);
+  }
+  const { asker, workspaceId } = member;
+  const bearers = async () => {
+    const asking = await records.lookUp(asker, workspaceId);
+    return plugin === undefined ? asking : withPlugin(plugin, asking);
+  };
+  return rightsOfBearers(access, bearers, mayOnlyRead(asker));
+}
+const mayOnlyRead = (asker: Asker): boolean => asker.kind === "token" && asker.scope !== "everything";
 
 /** The rights of whoever asks, and those of the plugin too. */
 const heldBy =
@@ -692,7 +727,7 @@ const withPlugin = (plugin: string, asking: readonly Principal[]): readonly Prin
 function callerOf({ workspaceId, asker }: RouteMember<Asker>, records: RequestRecords): Omit<RouteCaller, "changes"> {
   const bearers = records.bearersOf(asker);
   return {
-    mayOnlyRead: asker.kind === "token" && asker.scope !== "everything",
+    mayOnlyRead: mayOnlyRead(asker),
     // Agents and services cannot call a route yet, so nobody else has roles here.
     async roles() {
       const found = await records.lookUp(asker, workspaceId);

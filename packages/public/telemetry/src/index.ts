@@ -3,6 +3,8 @@ export type {
   AskedKind,
   AskedName,
   CounterKind,
+  EndedPart,
+  EndedTrace,
   HistogramKind,
   NumberKind,
   NumberLabels,
@@ -10,4 +12,6 @@ export type {
   OpenTelemetry,
   Telemetry,
   TelemetryStart,
+  TelemetryTarget,
+  TraceLink,
 } from "@unpublished/contracts";

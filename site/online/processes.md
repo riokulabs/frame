@@ -24,7 +24,30 @@ They answer at the same port, and nothing in your code changes. In development t
 
 - **As many as there are processors for the app,** and no more. The database needs some too if it runs on the same server.
 - **Each needs about 350 MB of memory:** 2 processes about 800 MB, and 4 about 1.5 GB. With less, the app does not start, and says how many fit.
-- **Each opens connections to the database.** Without a setting that is 10 for each, and one more. The database has to allow them all.
+- **Each opens connections to the database.** Without a setting that is 10 for each, and one more. The database has to allow them all. If it does not, some requests get 503 under load, and the next ones are answered again.
+
+## What more processes bring
+
+Answers in a second, on PostgreSQL 16 and MariaDB 11.8:
+
+| Processes | A route without records | A list of 20 records | A change      | A booking     |
+| --------- | ----------------------- | -------------------- | ------------- | ------------- |
+| 1         | 6,442 / 6,420           | 610 / 455            | 357 / 278     | 338 / 258     |
+| 2         | 12,665 / 12,755         | 1,213 / 853          | 673 / 514     | 630 / 492     |
+| 4         | 22,806 / 23,305         | 1,827 / 1,397        | 1,032 / 825   | 975 / 782     |
+| 8         | 32,622 / 33,270         | 2,418 / 2,057        | 1,452 / 1,225 | 1,385 / 1,175 |
+
+- **Two processes answer almost twice as much as one,** four about three times as much, and eight four to five times.
+- **With eight, the limit is mainly the app.** Its processes are nearly as busy as one alone, and each answer costs them up to twice the time of a processor. A part of that is the computer: the processes share its memory and caches, and a program that makes many objects gets slower by that, also without the framework. How much of the rest is the app is not known yet. For lists and changes, the database was busy too: about 4 processors were at work on its 4 cores.
+- **These numbers are for comparing, not for planning.** 128 people sent the next request as soon as they had an answer, so everybody waited: with one process, 0.2 to 0.5 seconds for a list or a change.
+
+It was measured on 2026-12-27, on a computer with 16 cores (AMD Threadripper 1950X). The app had 8 of them, and the database and the callers 4 each. In every row, all processes together had 40 connections to the database. Each number is the middle of three rounds of 8 seconds. Repeat it on a computer on which nothing else runs, in a clone of the framework:
+
+```sh
+node tests/trials/run.ts processes
+```
+
+It needs Podman, 4 cores at least and 16 for all rows, and about 30 minutes.
 
 ## What the processes share
 

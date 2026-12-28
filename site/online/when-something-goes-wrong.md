@@ -31,11 +31,14 @@ The message says what is wrong, where, and what to do. A line that begins with `
 | `migration.missing`             | A file in `schema/` has changed                                | [Plan, finish and expand](../data/migrations.md)                                      |
 | `migration.release_too_old`     | The database was made for a newer version of the app           | Start that version                                                                    |
 | `migration.unknown_version`     | Only a part of a backup was brought back                       | Bring back the whole one. In development, make an empty database and expand it        |
+| `migration.parts_missing`       | A backup was brought back, and the command was cut off         | Bring back the whole one. See below                                                   |
 | `app.lock_missing`              | `plugins.lock.json` is not there                               | `npx fw-dev resolve`, and commit the file                                             |
 | `app.lock_mismatch`             | A plugin is not in the version that was agreed to              | Install that version, or `npx fw-dev resolve`                                         |
 | `settings.missing`              | A variable is there on your computer, and not on the server    | Set the one that the message names                                                    |
 | `security.unsafe_start`         | In production, a key or the address is missing                 | Do what the message says                                                              |
 | `server.cannot_listen`          | Another program has the port                                   | Stop that program, or change `APP__CORE__PORT`                                        |
+
+**A backup counts as brought back only if its command ended without an error.** The app sees at its start when tables are missing, or keys that hold records together. It does not see missing records.
 
 **It works here, and not on the server?** Run `npx fw-dev check` there. Mostly a variable, `plugins.lock.json` or a finished migration did not come along.
 

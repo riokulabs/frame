@@ -27,6 +27,7 @@ export interface EndedRequest extends AskedFor {
   readonly asker?: unknown;
 }
 
+const knownMethods: ReadonlySet<string> = new Set(METHODS);
 const wordOf = (name: string) => name.replaceAll("-", "_");
 const wordsOfSignIn: Readonly<Record<string, string>> = { link: "sign_up_link", me: "who_is_signed_in" };
 
@@ -71,14 +72,14 @@ export function makeAskedFor({ edges, findRoute, isTaken, workspaces, signIn, ha
     );
   };
   return (running: RunningRequest): EndedRequest | undefined => {
-    const { exchange, isBrokenOff, isStranger, user, asker } = running;
+    const { exchange, isBrokenOff, isStranger, user, asker, route } = running;
     const { method, status } = exchange;
     if (asksWhetherReady(exchange)) {
       return undefined;
     }
     return {
-      ...askedFor(exchange, running),
-      ...(METHODS.includes(method) && { method }),
+      ...(route === undefined ? askedFor(exchange, running) : { kind: "route" as const, name: route }),
+      ...(knownMethods.has(method) && { method }),
       ...(status !== undefined && { status }),
       isBrokenOff: isBrokenOff || exchange.hasLeft,
       isStranger,

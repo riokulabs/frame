@@ -1,10 +1,11 @@
-// What npm would install for the comparison with Payload, and for the tests inside other servers. These folders are no part
+// What npm would install for the comparisons with other frameworks, and for the tests inside other servers. These folders are no part
 // of the workspace, so each has a lock file of npm. npm loads what stands in it from any address, so each entry must have
 // the one form that is known here.
 import type { Package } from "./package-age.ts";
 
 const comparison = "comparisons/payload";
-const folders = [comparison, "tests/servers"];
+const comparisons = [comparison, "comparisons/fastify-and-nestjs"];
+const folders = [...comparisons, "tests/servers"];
 const filesOf = (folder: string) => ({
   manifestFile: `${folder}/package.json`,
   lockFile: `${folder}/package-lock.json`,
@@ -69,7 +70,7 @@ function wrongPlace(file: string): string | undefined {
   const folder = folders.find((one) => file.startsWith(`${one}/`));
   if (folder === undefined) {
     return /^comparisons(?:\/|$)/u.test(file) && file !== "comparisons/README.md"
-      ? `the checks know no other folder than ${comparison}/ here. Teach them first, in a pull request of its own.`
+      ? `the checks know no other folders than ${comparisons.join(" and ")} here. Teach them first, in a pull request of its own.`
       : undefined;
   }
   return ["package.json", ".npmrc"].includes(base) && file !== `${folder}/${base}`

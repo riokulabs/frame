@@ -151,13 +151,14 @@ service(name, { rounds }, create);
 | `rounds` | How `round` and `divide` round, by a name for each rule                                       |
 | `create` | Gets the values below, and returns an object with methods and nothing else. It is not `async` |
 
-| `create` gets     | What it is                                                                                                     |
-| ----------------- | -------------------------------------------------------------------------------------------------------------- |
-| `data`            | The records, as whoever uses the service has them                                                              |
-| `use`             | Gives another service or a singleton                                                                           |
-| `log`             | Writes to the [log](../online/logs.md#your-own-lines)                                                          |
-| `measure`         | [Runs a function, and says how long it took](../online/logs.md#measure-a-part-yourself) if the request is slow |
-| `round`, `divide` | Exact amounts, by a rule in `rounds`. Only with these                                                          |
+| `create` gets     | What it is                                                                                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data`            | The records, as whoever uses the service has them                                                                                                             |
+| `can`             | Whether they have a right: [`await can("invoice.read", "email")`](../people/roles.md#ask-what-they-may-do). It throws where a role reads in place of a person |
+| `use`             | Gives another service or a singleton                                                                                                                          |
+| `log`             | Writes to the [log](../online/logs.md#your-own-lines)                                                                                                         |
+| `measure`         | [Runs a function, and says how long it took](../online/logs.md#measure-a-part-yourself) if the request is slow                                                |
+| `round`, `divide` | Exact amounts, by a rule in `rounds`. Only with these                                                                                                         |
 
 ## Errors
 

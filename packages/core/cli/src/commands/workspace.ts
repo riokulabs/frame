@@ -1,7 +1,7 @@
 // `workspace create`: a new company in an app that serves many (RFC 35).
 import { ownerRole } from "@unpublished/contracts";
 import { createWorkspace } from "@unpublished/control-plane";
-import { fits, listFits, openDatabase, openDirectory, readHistory } from "@unpublished/database";
+import { fitsWhole, listFits, openDatabase, openDirectory, readHistory, whileCommandRuns } from "@unpublished/database";
 import { addressOf, scheduleTimes } from "@unpublished/runtime";
 import { type CliAnswer, type CliProblem, failed } from "../answer.ts";
 import { appProblem } from "../database-problem.ts";
@@ -51,12 +51,18 @@ async function createAt(target: Target, folder: string, name: string): Promise<C
     if (list === undefined) {
       return failed([onlyOne]);
     }
-    const unfit = await fits(database, past.history);
+    const unfit = await fitsWhole(database, past.history);
     if (unfit !== undefined) {
       return failed([unfit]);
     }
-    const directory = await openDirectory(list);
-    const outcome = await createWorkspace(directory, database, name, scheduleTimes).finally(directory.close);
+    const ended = await whileCommandRuns(database, { command: "workspace create", history: past.history }, async () => {
+      const directory = await openDirectory(list);
+      return createWorkspace(directory, database, name, scheduleTimes).finally(directory.close);
+    });
+    if ("problem" in ended) {
+      return failed([ended.problem]);
+    }
+    const outcome = ended.value;
     if (!outcome.ok) {
       const { code, message } = outcome;
       return failed([{ code, where: ["command line"], message, fix: fixes[code] }]);
@@ -69,6 +75,7 @@ async function createAt(target: Target, folder: string, name: string): Promise<C
 
 export const workspaceCreate: Command<Created> = {
   name: "workspace create",
+  usesDatabase: true,
   word: "name",
   about: [
     "Make a workspace, in an app that serves many",

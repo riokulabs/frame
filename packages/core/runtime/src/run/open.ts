@@ -10,7 +10,7 @@ import {
   type Database,
   type DatabaseClock,
   DatabaseError,
-  fits,
+  fitsWhole,
   type History,
   hasNoRights,
   type KeptDays,
@@ -29,6 +29,7 @@ import {
   startNightlyWork,
   startSigns,
   tokenKeysOf,
+  whileCounted,
   withdraw,
 } from "@unpublished/database";
 import { scheduleTimes } from "@unpublished/jobs";
@@ -167,13 +168,15 @@ export function attemptsToOpen(
           ...(other && { control: other }),
           ...(onManyConnections && { onManyConnections }),
         });
-        const problem = await fits(database, history);
+        const problem = await fitsWhole(database, history);
         if (problem !== undefined) {
           return { ok: false, problem };
         }
         await tokenKeys.start();
         const tokens = makeTokenStore(database, tokenKeys);
-        const companies = await (other === undefined ? makeWorkspace(ofRecords).then(onlyCompany) : companiesOn(other));
+        const companies = await (other === undefined
+          ? whileCounted(database, () => makeWorkspace(ofRecords)).then(onlyCompany)
+          : companiesOn(other));
         nightly ??= startNightlyWork(database, onNightProblem, historyKept);
         const own = { database, control, processId, clock, signs, nightly, tokens, tokenKeys };
         return { ok: true, open: { ...own, ...keys, ...companies, ...(plan && { ownPlan: { plan, signs } }) } };
@@ -250,7 +253,7 @@ async function leave(
     signal.addEventListener("abort", () => resolve());
   });
   const isDone = lastSign
-    .then(() => withdraw(database, processId))
+    .then(async () => withdraw(database, processId, await control))
     .catch(() => {})
     .then(() =>
       Promise.all([

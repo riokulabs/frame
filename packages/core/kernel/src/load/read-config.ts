@@ -78,6 +78,7 @@ const outerNames = new Map<string, Expected>([
   ],
   ["mayWrite", allowing("collections that each plugin may write", "ticket")],
   ["mayUse", allowing("rights to what belongs to others that each plugin may use", "ticket.read")],
+  ["mayHear", allowing("events of others that each plugin may follow", "ticket.escalated")],
   ["mayHold", allowing("collections whose records each plugin may hold back", "ticket")],
   [
     "mayOpen",
@@ -116,6 +117,7 @@ const listOf = (what: string, which: string, such: string) => ({
 const allowed: ReadonlyMap<string, { readonly list: Expected; readonly entry: Expected }> = new Map([
   ["mayWrite", listOf("collection", "that this plugin may write", "ticket")],
   ["mayUse", listOf("right", "that this plugin may use", "ticket.read")],
+  ["mayHear", listOf("event", "that this plugin may follow", "ticket.escalated")],
   ["mayHold", listOf("collection", "whose records this plugin may hold back", "ticket")],
 ]);
 
@@ -154,7 +156,8 @@ function checkOuterName(name: string, config: Record<string, unknown>): LoadProb
   }
   const absent = [...outerNames.keys()].filter((known) => !Object.hasOwn(config, known));
   const suggestion = closestName(name, absent);
-  const names = '"app", "plugins", "providers", "settings", "mayWrite", "mayUse", "mayHold", "mayOpen" and "$schema"';
+  const names =
+    '"app", "plugins", "providers", "settings", "mayWrite", "mayUse", "mayHear", "mayHold", "mayOpen" and "$schema"';
   return problemAt(
     [name],
     `${quoted(name)} is no name in an app's configuration.`,

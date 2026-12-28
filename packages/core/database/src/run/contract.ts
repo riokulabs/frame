@@ -4,7 +4,16 @@ import { safeText } from "@unpublished/contracts";
 import type { Engine } from "../connect/connect.ts";
 import type { MigrationProblem } from "../plan/plan.ts";
 import { bindingTask } from "./bind.ts";
-import { carryOut, type Finished, hashOf, type LongTask, lineOf, type Run, writeAs } from "./carry-out.ts";
+import {
+  type Carried,
+  carryOut,
+  type Finished,
+  hashOf,
+  type LongTask,
+  lineOf,
+  type Run,
+  writeAs,
+} from "./carry-out.ts";
 import { allStepsOf, cannotFill, tablesAfter, walkOf } from "./change-tables.ts";
 import type { RecordWork } from "./fill.ts";
 import { type Find, findRecords } from "./find-records.ts";
@@ -230,14 +239,20 @@ const youngest = {
     AND finished_at > UTC_TIMESTAMP(3) - INTERVAL 24 HOUR`,
 };
 
+/** Until when it is less than a day since it was expanded. Nothing if a day has passed. */
+export async function youngUntil(query: Query, engine: Engine, { migration }: Carried): Promise<string | undefined> {
+  const [row] = (await query(youngest[engine], [hashOf(migration)])).rows;
+  return row && String(row["until"]);
+}
+
 export async function refuseTooEarly(query: Query, engine: Engine, one: One): Promise<void> {
-  const [row] = (await query(youngest[engine], [hashOf(one.migration)])).rows;
-  if (row !== undefined) {
+  const until = await youngUntil(query, engine, one);
+  if (until !== undefined) {
     throw stop({
       code: "migration.too_early",
       message: `The migration ${one.name} was expanded less than 24 hours ago.`,
       where: [fileOf(one)],
-      fix: `Wait until ${row.until}, by the clock of the database.`,
+      fix: `Wait until ${until}, by the clock of the database.`,
     });
   }
 }

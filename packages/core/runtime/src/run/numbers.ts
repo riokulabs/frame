@@ -3,14 +3,13 @@
 // is made.
 import type { ActionAnswer, Telemetry, TelemetryStart } from "@unpublished/contracts";
 import { type Database, type PoolWatch, workNow } from "@unpublished/database";
-import type { EndedRequest } from "@unpublished/http";
 import type { EndedTry } from "@unpublished/jobs";
 import { isOurFault, otherName } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { Reporter } from "./reporter.ts";
-import { labelsOfRequest } from "./request-numbers.ts";
+import type { RequestLabels } from "./request-numbers.ts";
 
-type Kinds = TelemetryStart["numbers"]["kinds"];
+type Kinds = NonNullable<TelemetryStart["numbers"]>["kinds"];
 type Result = "ok" | "refused" | "failed";
 
 /** In seconds, as the standard for `http.server.request.duration` has them. */
@@ -25,7 +24,7 @@ const results = 3;
 const loopEveryMs = 500;
 const answerMs = 5_000;
 /** The refusals by a limit or a rush. */
-const refusals: ReadonlySet<string> = new Set(["limit.exceeded", "system.busy"]);
+export const refusals: ReadonlySet<string> = new Set(["limit.exceeded", "system.busy"]);
 
 export class AppNumbers implements PoolWatch {
   readonly #actions: ReadonlySet<string>;
@@ -93,13 +92,10 @@ export class AppNumbers implements PoolWatch {
     this.#database = database;
   }
 
-  /** Sends what is left. A second call has nothing to do. */
-  async close(milliseconds: number): Promise<void> {
+  /** Nothing is measured by itself any more. */
+  stop(): void {
     clearInterval(this.#loop);
-    const telemetry = this.#telemetry;
-    this.#telemetry = undefined;
     this.#database = undefined;
-    await telemetry?.close(milliseconds);
   }
 
   onSent(isSent: boolean): void {
@@ -114,8 +110,8 @@ export class AppNumbers implements PoolWatch {
     }
   }
 
-  request(ended: EndedRequest, scheme: string, tookMs: number, failure: string | undefined): void {
-    this.#telemetry?.number("http.server.request.duration", tookMs / 1_000, labelsOfRequest(ended, scheme));
+  request(labels: RequestLabels, tookMs: number, failure: string | undefined): void {
+    this.#telemetry?.number("http.server.request.duration", tookMs / 1_000, labels);
     if (failure !== undefined && refusals.has(failure)) {
       this.#telemetry?.number("fw.http.refused", 1, { code: failure });
     }

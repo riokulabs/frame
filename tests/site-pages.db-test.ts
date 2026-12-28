@@ -21,12 +21,12 @@ export const editor = defineRole("editor", { grants: [allow("invoice.read"), all
 `;
 
 /** Those of the pages. The pages show parts of this configuration. */
-const plugins = ["board", "labels", "letters", "limits", "hello", "welcome"];
+const plugins = ["board", "diary", "labels", "letters", "limits", "hello", "welcome"];
 async function enablePlugins(own: string): Promise<void> {
   const config = JSON.parse(await readFile(join(own, "app.config.json"), "utf8"));
   config.plugins.push(...plugins);
   config.providers["text.greeting"] = "hello";
-  config.mayUse = { limits: ["invoice.read"] };
+  config.mayUse = { diary: ["invoice.read"], limits: ["invoice.read"] };
   await write(own, [["app.config.json", JSON.stringify(config)]]);
   await mkdir(join(own, "node_modules"), { recursive: true });
   for (const plugin of plugins) {

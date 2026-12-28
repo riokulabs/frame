@@ -5,6 +5,7 @@ import { isWrongQuestion } from "@unpublished/data";
 import { errorsOf, type FoundPlace, isOwnCode, messagesOf, placeFinder, placesOf } from "@unpublished/kernel";
 import type { Model } from "@unpublished/schema";
 import { callsThatFailed, noteCallsOutside, whyUnreached } from "./calls-outside.ts";
+import { isDatabaseCode } from "./failed-codes.ts";
 import type { ShownError } from "./log.ts";
 import { noteSaid } from "./said-by-errors.ts";
 
@@ -24,7 +25,7 @@ const inQuotes = /\["([\w.]+)"\]/g;
 /** Only its own property, and without running a getter: code of a plugin can put anything there. */
 function codeOf(error: Error): string | undefined {
   const code: unknown = Object.getOwnPropertyDescriptor(error, "code")?.value;
-  return isOwnCode(code) ? code : undefined;
+  return isOwnCode(code) || isDatabaseCode(code) ? code : undefined;
 }
 
 /**

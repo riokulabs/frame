@@ -106,7 +106,7 @@ export interface RunnerOptions {
   readonly onJobDue?: () => void;
   /** What `ctx.use` finds. Without it, the app has no services. */
   readonly services?: AppServices;
-  readonly access: Pick<Access, "ruleOf" | "everywhere">;
+  readonly access: Pick<Access, "ruleOf" | "everywhere" | "hasRight">;
   readonly data: Pick<RecordStore, "answerOf" | "attempt" | "at" | "missing" | "read">;
   /** Whoever asks, with the roles of now in the workspace of `at`. */
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>;
