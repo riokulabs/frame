@@ -7,7 +7,7 @@ import { type Column, columnsLength, maximumLength, roomIn, type Table, withRoom
 import type { Finished } from "./carry-out.ts";
 import type { Query } from "./journal.ts";
 import * as sql from "./sql.ts";
-import type { Step } from "./steps.ts";
+import type { About } from "./steps.ts";
 import { isSame, storedTables } from "./stored-tables.ts";
 
 const schemas = { postgres: "'public'", mariadb: "DATABASE()" };
@@ -33,24 +33,26 @@ async function textsOnServer(query: Query, engine: Engine): Promise<readonly Fou
 }
 
 /**
- * What this step has to run on this server. MariaDB writes the whole column anew, so what the step does not change comes from the server.
+ * What a step has to run on this server, in place of `usual`. MariaDB writes the whole column anew, so what the step does not change comes from the server.
  * Nothing, if a column has room enough already.
  */
 export async function forServer(
   query: Query,
   engine: Engine,
-  step: Pick<Extract<Step, { kind: "sql" }>, "sql" | "about">,
+  usual: sql.Sql,
+  about: About | undefined,
 ): Promise<sql.Sql> {
-  const { about } = step;
   if (about === undefined || !("column" in about) || about.column === undefined) {
-    return step.sql;
+    return usual;
   }
   const { table, column } = about;
   const wanted = roomIn(column);
   if (wanted === undefined || (engine === "postgres" && about.does !== "widen")) {
-    return step.sql;
+    return usual;
   }
-  const there = (await textsOnServer(query, engine)).find((one) => one.table === table.name && one.name === column.name);
+  const there = (await textsOnServer(query, engine)).find(
+    (one) => one.table === table.name && one.name === column.name,
+  );
   if (about.does === "widen") {
     const hasRoom = there !== undefined && there.room >= wanted;
     return hasRoom ? [] : sql.widenColumn(engine, table, { ...column, required: there?.required ?? false });
@@ -125,7 +127,12 @@ function withRoomThere(old: readonly Collection[], tables: readonly Table[], roo
   return { wide: [...columns.values()].filter(isWide), problem };
 }
 
-const tooWide = ({ name }: Finished[number], table: string, wide: readonly Column[], what: string): MigrationProblem => ({
+const tooWide = (
+  { name }: Finished[number],
+  table: string,
+  wide: readonly Column[],
+  what: string,
+): MigrationProblem => ({
   code: "migration.too_large",
   message:
     `This database was made before texts had columns of four widths. In the table ${table}, these have more room than the files say: ` +

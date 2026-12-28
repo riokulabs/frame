@@ -127,7 +127,8 @@ for (const engine of engines) {
     await add("ticket", acme, 1, { subject: "one" });
 
     const pool = await openPool({ ...database, max: 1 });
-    t.after(() => pool.close(AbortSignal.timeout(2000)));
+    // Before the database goes.
+    await using _closing = { [Symbol.asyncDispose]: () => pool.close(AbortSignal.timeout(2000)) };
     /** As the release before does it, on the connection that it has. Gives what stood there. */
     const next = (subject: string) =>
       callsOf(engine, pool).transaction(acme, async ({ build, lockRow, run }) => {

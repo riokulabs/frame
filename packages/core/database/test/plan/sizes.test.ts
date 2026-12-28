@@ -34,7 +34,11 @@ test("S-023.1: ten of 31 texts are replaced", () => {
       `${start}Together these are 41 fields, which weigh 84050. At most 250 are possible, and they can weigh at most 65000.`,
     ),
   );
-  assert.deepEqual(together(before, ticketOf(numbers(11, 31).map((n) => string(n)))), [], "Only removing them is possible.");
+  assert.deepEqual(
+    together(before, ticketOf(numbers(11, 31).map((n) => string(n)))),
+    [],
+    "Only removing them is possible.",
+  );
 });
 
 test("rule 22: 250 fields together are possible, and 251 are not", () => {
@@ -104,7 +108,11 @@ test("rule 22: a unique index stands beside the ordinary one of its relation", (
 test("rule 22: a plugin that comes back in a newer version is compared with what is hidden", () => {
   const survey = (fields: Field[]) => collection(csat("col_survey"), "csat.survey", fields);
   const before = { model: modelOf(), hidden: [survey(numbers(1, 31).map((n) => string(n)))] };
-  const [problem, ...others] = tooLargeTogether(before, modelOf(survey(numbers(2, 32).map((n) => string(n)))), () => undefined);
+  const [problem, ...others] = tooLargeTogether(
+    before,
+    modelOf(survey(numbers(2, 32).map((n) => string(n)))),
+    () => undefined,
+  );
   assert.deepEqual([problem?.where, others], [[{ place: "csat.survey: fields" }], []]);
 });
 
@@ -146,7 +154,10 @@ test("S-012.1 planning refuses what would stop halfway, because a column stays a
   const planned = (before: readonly Collection[], after: Collection) => {
     const finished = before.map((one) => ({ migration: { model: modelOf(one), hidden: [] } }));
     const last = finished.at(-1)?.migration ?? assert.fail();
-    return tooLargeTogether(last, modelOf(after), storedNames({ finished })).map(({ where, message }) => [where, message]);
+    return tooLargeTogether(last, modelOf(after), storedNames({ finished })).map(({ where, message }) => [
+      where,
+      message,
+    ]);
   };
   const lowered = [ticketOf(all(512)), ticketOf(all(60))];
   const more = numbers(32, 41).map((n) => string(n, 120));

@@ -117,7 +117,9 @@ function tooHeavyIndexes(before: readonly Collection[], after: Collection, names
   const all = withRoom({ ...after, fields: today }, names).fields;
   const byRef = new Map(all.map((field) => [refText(field), field]));
   const lasting = new Set(after.indexes.map((parts) => JSON.stringify(parts)));
-  const indexes = new Map([after, ...before].flatMap((one) => one.indexes).map((parts) => [JSON.stringify(parts), parts]));
+  const indexes = new Map(
+    [after, ...before].flatMap((one) => one.indexes).map((parts) => [JSON.stringify(parts), parts]),
+  );
   return [...indexes].flatMap(([text, parts]) => {
     const fields = parts.map((part) => ("field" in part ? byRef.get(refText(part.field)) : undefined));
     const weight = indexWeight(fields);
@@ -130,7 +132,13 @@ function tooHeavyIndexes(before: readonly Collection[], after: Collection, names
     const wide = stayingWide(today, all).filter((field) => own.some((one) => refText(one) === refText(field)));
     return lasting.has(text) && wide.length > 0
       ? [tooWide(after, "indexes", wide, what)]
-      : [tooLarge(after, "indexes", `The index over ${over} would weigh ${weight} until then. It can weigh at most ${mostInIndex}.`)];
+      : [
+          tooLarge(
+            after,
+            "indexes",
+            `The index over ${over} would weigh ${weight} until then. It can weigh at most ${mostInIndex}.`,
+          ),
+        ];
   });
 }
 
@@ -161,12 +169,7 @@ const tooLarge = ({ name }: Collection, part: "fields" | "indexes", what: string
 });
 
 /** By today's `max` all would fit. */
-const tooWide = (
-  { name }: Collection,
-  part: "fields" | "indexes",
-  wide: readonly Field[],
-  what: string,
-): TooLarge => ({
+const tooWide = ({ name }: Collection, part: "fields" | "indexes", wide: readonly Field[], what: string): TooLarge => ({
   code: "migration.too_large",
   message:
     `A column stays as wide as the largest "max" that its text ever had. In ${name}, that is so for ` +

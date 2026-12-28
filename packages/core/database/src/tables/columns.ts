@@ -86,7 +86,10 @@ export const memberColumns = (engine: Engine): Column[] => [
   { name: "state", ...text(engine, "varchar(16)"), required: true },
   ...coreMember.fields.flatMap((field) =>
     // Its texts have room for the longest one, whatever their `max` is.
-    columnsOfField(engine, field.type === "string" ? { ...field, max: 512 } : field, { owner: field.owner, id: field.id }),
+    columnsOfField(engine, field.type === "string" ? { ...field, max: 512 } : field, {
+      owner: field.owner,
+      id: field.id,
+    }),
   ),
 ];
 

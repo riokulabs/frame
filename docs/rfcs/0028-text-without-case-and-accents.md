@@ -129,7 +129,7 @@ fold(task: { readonly workspaceId: string; readonly collection: Ref; readonly id
 | The collations of the databases                | Nothing to store. But both differ, and an upgrade of the server changes the order under an index                                                                   |
 | `toLowerCase` and `normalize` at run time      | No file. But two versions of Node.js in one release could differ, and `Σ` at the end of a word gets another small letter than inside it                            |
 | A `fold` of its own, beside that of RFC 40     | Lists could ignore more than things that are given out once. But then two texts are the same in one place and not in the other                                     |
-| Removing every accent sign of Unicode          | One short rule. But `हिन्दी` would become `हनद`                                                                                                                    |
+| Removing every accent sign of Unicode          | One short rule. But `हिन्दी` would become `हनद`                                                                                                                     |
 
 ## Left out
 

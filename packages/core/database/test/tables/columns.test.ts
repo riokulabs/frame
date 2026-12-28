@@ -54,7 +54,7 @@ test("RFC 17 rules 4 to 9: the columns of ticket", () => {
   const expected = (moment: string, long: string, collate: string) => [
     ...systemColumns(moment),
     needed("number", "integer", "bigint", { field: app("fld_number") }),
-    needed("subject", "text", `varchar(512) ${collate}`, { field: app("fld_subject") }),
+    needed("subject", "text", `varchar(256) ${collate}`, { field: app("fld_subject") }),
     needed("priority", "text", `varchar(64) ${collate}`, { field: app("fld_priority"), default: "normal" }),
     needed("requester_id", "id", "uuid", { field: app("fld_requester") }),
     empty("team_id", "id", "uuid", { field: app("fld_team") }),
@@ -109,7 +109,7 @@ type Row = [
 const one = { unique: false } as const;
 /** Every type that has one column, with a default where it may have one. */
 const single: Record<string, Row> = {
-  string: [{ type: "string", max: 9, default: "it's", ...one }, "text", `varchar(512) ${C}`, `varchar(512) ${bin}`],
+  string: [{ type: "string", max: 9, default: "it's", ...one }, "text", `varchar(64) ${C}`, `varchar(64) ${bin}`],
   text: [{ type: "text", default: "long" }, "text", `text ${C}`, `mediumtext ${bin}`],
   integer: [{ type: "integer", default: 0, ...one }, "integer", "bigint", "bigint", [0, 0]],
   decimal: [

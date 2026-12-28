@@ -26,7 +26,7 @@ export function bindingTask(run: Run, one: One, step: SqlStep, steps: readonly S
       name,
       run: (query) =>
         unlessTooSlow(name, async () =>
-          makeRequired(query, run.engine, about, await forServer(query, run.engine, step), () =>
+          makeRequired(query, run.engine, about, await forServer(query, run.engine, step.sql, about), () =>
             refuse(query, one, find),
           ),
         ),

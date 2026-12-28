@@ -222,7 +222,7 @@ export const changeOf = ({ engine, give, makesKey }: Run, { name, sql, about }: 
         if (about !== undefined && isAsked(about) && !(await isMissing(query, engine, about))) {
           return;
         }
-        for (const statement of await forServer(query, engine, { sql, about })) {
+        for (const statement of await forServer(query, engine, sql, about)) {
           await query(statement, []);
         }
       }

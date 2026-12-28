@@ -55,7 +55,8 @@ function tooManyFields(file: CollectionFile): Found[] {
   const message = `${has}. It can have at most ${mostFields}, and they can weigh at most ${mostWeight}.`;
   const also = added.length === 0 ? "" : ` Of these, ${shownAdding(file)}.`;
   const second = "move some fields to a second collection";
-  const fix = weight <= mostWeight ? `${second}.` : `give strings a smaller "max", use "text" for long ones, or ${second}.`;
+  const fix =
+    weight <= mostWeight ? `${second}.` : `give strings a smaller "max", use "text" for long ones, or ${second}.`;
   const where: Found["where"] = [{ file, place: [] }, ...placesOfAdding(file)];
   return [{ code: "schema.collection_too_large", where, message: message + also, fix }];
 }
@@ -74,7 +75,14 @@ function tooLargeIndexes(file: CollectionFile): Found[] {
     const where: Found["where"] = [{ file: at.file, place: at.place }];
     return weight <= mostInIndex
       ? []
-      : [{ code: "schema.index_too_large", where, message, fix: 'give its strings a smaller "max", or take one out of it.' }];
+      : [
+          {
+            code: "schema.index_too_large",
+            where,
+            message,
+            fix: 'give its strings a smaller "max", or take one out of it.',
+          },
+        ];
   });
 }
 

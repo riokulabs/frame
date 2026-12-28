@@ -6,6 +6,7 @@ import {
   type Model,
   type Place,
   type Ref,
+  roomFor,
   tableName,
 } from "@unpublished/schema";
 import type { Engine } from "../connect/connect.ts";
