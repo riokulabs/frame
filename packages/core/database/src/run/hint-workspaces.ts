@@ -8,9 +8,9 @@ import type { Query } from "./journal.ts";
 export const workspaceHint = -0.01;
 
 /**
- * Of the schema of the app: each table, and each part of one, whose primary key begins with the workspace and that does not have the
- * hint. A table that is split has two: one for itself, and one for all of its parts together. PostgreSQL would refuse to change one of
- * another account, and that would stop every run.
+ * Of the schema of the app: each table, and each part of one, whose primary key begins with the workspace and that has no hint. A value
+ * that the operator has set stays. A table that is split has two: one for itself, and one for all of its parts together. PostgreSQL would
+ * refuse to change one of another account, and that would stop every run.
  */
 const without = `SELECT c.relname AS name, c.relkind = 'p' AS split, coalesce(whole.relname, c.relname) AS made
   FROM pg_class c
@@ -19,7 +19,8 @@ const without = `SELECT c.relname AS name, c.relkind = 'p' AS split, coalesce(wh
   JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = i.indkey[0] AND a.attname = 'workspace_id'
   LEFT JOIN pg_inherits part ON part.inhrelid = c.oid
   LEFT JOIN pg_class whole ON whole.oid = part.inhparent
-  WHERE c.relkind IN ('r', 'p') AND pg_has_role(c.relowner, 'USAGE') AND NOT coalesce(a.attoptions, '{}') @> ARRAY['n_distinct=${workspaceHint}']
+  WHERE c.relkind IN ('r', 'p') AND pg_has_role(c.relowner, 'USAGE')
+    AND NOT EXISTS (SELECT 1 FROM unnest(a.attoptions) o WHERE o LIKE 'n_distinct=%')
   ORDER BY c.relname`;
 
 export interface WithoutHint {
