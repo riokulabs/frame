@@ -3,6 +3,7 @@
 import { DatabaseError, type Session, type Table } from "@unpublished/database";
 import type { Collection, Field } from "@unpublished/schema";
 import { notFound, RaisedDataError } from "../error.ts";
+import { atOnce, type Put } from "../held-writes.ts";
 import { inGroups } from "../statement-size.ts";
 import { columnsOf, systemColumns } from "./columns.ts";
 import type { Filled } from "./content.ts";
@@ -19,7 +20,7 @@ export async function writeNew(
   session: Session,
   tables: readonly Table[],
   record: NewRecord,
-  isGiven = false,
+  { isGiven = false, put = atOnce(session) }: { readonly isGiven?: boolean; readonly put?: Put } = {},
 ): Promise<void> {
   const { collection, id } = record;
   const entry = {
@@ -31,11 +32,13 @@ export async function writeNew(
   if (isGiven) {
     await take(session, "sys_record", entry);
   } else {
-    await session.run(session.build.insertInto("sys_record").values(entry)).catch((error: unknown) => {
-      throw isTaken(error) ? idTaken() : error;
+    await put({
+      into: "sys_record",
+      query: session.build.insertInto("sys_record").values(entry),
+      onRefusal: (error) => (isTaken(error) ? idTaken() : error),
     });
   }
-  await writeRows(session, tables, [record]);
+  await writeRows(session, tables, [record], put);
 }
 
 /** A server takes 65,535 values in one statement. This leaves room. */
@@ -49,6 +52,7 @@ export async function writeRows(
   session: Session,
   tables: readonly Table[],
   records: readonly NewRecord[],
+  put: Put = atOnce(session),
 ): Promise<void> {
   const [first] = records;
   if (first === undefined) {
@@ -69,15 +73,12 @@ export async function writeRows(
     const most = Math.floor(mostValues / Object.keys(alike[0]?.columns ?? {}).length);
     for (const group of inGroups(alike, ({ record }) => record.filled.map(({ value }) => value), most)) {
       const values = group.map(({ columns }) => columns);
-      await session.run(session.build.insertInto(table.name).values(values)).catch((error: unknown) => {
-        throw refusedRow(error, group[0]?.record.filled ?? []);
+      await put({
+        ...{ into: table.name, query: session.build.insertInto(table.name).values(values), values },
+        onRefusal: (error) => refusedRow(error, group[0]?.record.filled ?? []),
       });
-      await addFolds(
-        session,
-        tables,
-        first.collection,
-        group.map(({ record }) => record),
-      );
+      const alike = group.map(({ record }) => record);
+      await addFolds({ session, tables, put }, first.collection, alike);
     }
   }
 }
@@ -91,26 +92,26 @@ export interface Written {
   readonly filled: readonly Filled[];
 }
 
-export async function writeChange(session: Session, tables: readonly Table[], change: Written): Promise<void> {
+export async function writeChange(
+  session: Session,
+  tables: readonly Table[],
+  change: Written,
+  put: Put = atOnce(session),
+): Promise<void> {
   const { collection, id, system, editVersion, filled } = change;
   const table = tableIn(tables, collection);
-  const own = systemColumns(table, system);
-  const values = { edit_version: editVersion, ...own, ...columnsOf(table, filled) };
-  const count = await session
-    .run(
-      session.build
-        .updateTable(table.name)
-        .set(values)
-        .where("workspace_id", "=", session.workspaceId)
-        .where("id", "=", id),
-    )
-    .catch((error: unknown) => {
-      throw refusedRow(error, filled);
-    });
-  if (count !== 1) {
-    throw new TypeError("A record that is locked was not there when it was written.");
-  }
-  await changeFolds(session, tables, change);
+  const values = { edit_version: editVersion, ...systemColumns(table, system), ...columnsOf(table, filled) };
+  const own = session.build.updateTable(table.name).where("workspace_id", "=", session.workspaceId);
+  await put({
+    ...{ into: table.name, query: own.set(values).where("id", "=", id), values },
+    onCount(count) {
+      if (count !== 1) {
+        throw new TypeError("A record that is locked was not there when it was written.");
+      }
+    },
+    onRefusal: (error) => refusedRow(error, filled),
+  });
+  await changeFolds({ session, tables, put }, change);
 }
 
 interface Changed {

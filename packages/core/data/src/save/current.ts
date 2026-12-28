@@ -19,39 +19,58 @@ export interface Current {
   readonly updated: { readonly updatedAt: string; readonly updatedBy: string | null };
 }
 
+/** Its own columns, by their names. */
+export type OwnRow = Readonly<Record<string, Json>>;
+const system: Readonly<Record<string, keyof Forms>> = {
+  ...{ version: "integer", edit_version: "integer", created_at: "datetime", created_by: "id" },
+  ...{ updated_at: "datetime", updated_by: "id" },
+};
+const shapes = new WeakMap<Table, Readonly<Record<string, keyof Forms>>>();
+
+/** The form of each column of the record that the model knows. */
+export function shapeOf(table: Table, { fields }: Collection): Readonly<Record<string, keyof Forms>> {
+  const known = shapes.get(table);
+  if (known !== undefined) {
+    return known;
+  }
+  const own = fields.flatMap((field) => columnsOf(table, field).map(({ name, form }) => [name, form] as const));
+  const shape = { ...system, ...Object.fromEntries(own) };
+  shapes.set(table, shape);
+  return shape;
+}
+
 /** Nothing here says what somebody may read, so none of it goes into an answer or an error. */
 export async function currentOf(
-  { session, tables }: Pick<Place, "session" | "tables">,
+  place: Pick<Place, "session" | "tables">,
   collection: Collection,
   id: string,
 ): Promise<Current | undefined> {
-  const shape: Record<string, keyof Forms> = {
-    ...{ version: "integer", edit_version: "integer", created_at: "datetime", created_by: "id" },
-    ...{ updated_at: "datetime", updated_by: "id" },
-  };
+  const table = tableIn(place.tables, collection);
+  const [found] = await place.session.whole(table.name, [id], shapeOf(table, collection));
+  return found && currentFrom(place, collection, id, found.row);
+}
+
+/** From its row. What it points to by a field with several links stands in another table, and is read now. */
+export async function currentFrom(
+  { session, tables }: Pick<Place, "session" | "tables">,
+  collection: Collection,
+  id: string,
+  row: OwnRow,
+): Promise<Current> {
   const table = tableIn(tables, collection);
-  const { columns, forms, valuesIn } = selectionOf(table, collection.fields);
-  Object.assign(shape, forms);
-  const [row] = await session.rows(
-    session.build
-      .selectFrom(table.name)
-      .select(["version", "edit_version", "created_at", "created_by", "updated_at", "updated_by", ...columns])
-      .where("workspace_id", "=", session.workspaceId)
-      .where("id", "=", id),
-    shape,
-  );
-  if (row === undefined) {
-    return undefined;
+  const values = new Map<Field, Json>();
+  for (const field of collection.fields) {
+    const [first, second] = columnsOf(table, field).map(({ name }) => row[name] ?? null);
+    values.set(field, valueFrom(field.type, first as never, second as never));
   }
-  const values = new Map(valuesIn(row).map(({ field, value }) => [field, value]));
   for (const field of collection.fields.filter(pointsToSeveral)) {
     values.set(field, [...(await linksIn(session, tables, { collection, id }, field))]);
   }
   return {
-    ...{ id, version: Number(row.version), editVersion: Number(row.edit_version) },
-    createdAt: String(row.created_at),
-    createdBy: textOf(row.created_by),
-    updated: { updatedAt: String(row.updated_at), updatedBy: textOf(row.updated_by) },
+    ...{ id, version: Number(row["version"]), editVersion: Number(row["edit_version"]) },
+    createdAt: String(row["created_at"]),
+    createdBy: textOf(row["created_by"]),
+    updated: { updatedAt: String(row["updated_at"]), updatedBy: textOf(row["updated_by"]) },
     values,
   };
 }
