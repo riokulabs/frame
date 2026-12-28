@@ -41,8 +41,15 @@ export interface ClosedCode {
   readonly changes: readonly CodeChange[];
   /** Whether the code printed something. Nobody hears what. */
   readonly hasPrinted: () => boolean;
-  /** `records` are of one company. The results come in their order. */
-  work(change: number, records: readonly RecordValues[]): Promise<Outcome<{ readonly results: readonly WorkedOut[] }>>;
+  /**
+   * `records` are of this workspace. The results come in their order. Another workspace gets a new process: the code can keep a
+   * value where loading the file anew does not reach, such as `globalThis`, and working each group out twice does not notice it.
+   */
+  work(
+    change: number,
+    workspaceId: string,
+    records: readonly RecordValues[],
+  ): Promise<Outcome<{ readonly results: readonly WorkedOut[] }>>;
   close(): void;
 }
 
@@ -53,7 +60,7 @@ export async function openCode(
 ): Promise<Outcome<{ readonly code: ClosedCode }>> {
   const running = new Running(code, limits);
   const answer = await running.ask({ describe: true }, limits.groupMs);
-  if (answer !== undefined && "changes" in answer) {
+  if (answer !== undefined && "changes" in answer && areChanges(answer.changes)) {
     return { ok: true, code: running.opened(answer.changes) };
   }
   running.close();
@@ -65,6 +72,7 @@ const invalid = ({ file }: MigrationFile, message: string, fix: string, at?: Cod
   where: [{ file, ...(at && { place: `line ${at.line}, column ${at.column}` }) }],
 });
 
+const onlyFunctions = "leave only `changeRecords` and functions in it.";
 const refusals = {
   import: [
     "The code of a migration imports something else than the framework.",
@@ -79,8 +87,11 @@ const refusals = {
 } as const;
 
 function refusal(code: MigrationFile, answer: ChildAnswer | undefined): MigrationProblem {
-  if (answer === undefined || !("refused" in answer)) {
+  if (answer === undefined) {
     return invalid(code, "The file gave no answer when it was loaded.", "take out what never ends in it.");
+  }
+  if (!("refused" in answer) || !Object.hasOwn(refusals, answer.refused)) {
+    return invalid(code, "The file gave another answer than the one that it was asked for.", onlyFunctions);
   }
   const [message, fix] = refusals[answer.refused];
   return invalid(code, message, fix, answer.at);
@@ -92,6 +103,8 @@ class Running {
   readonly #limits: CodeLimits;
   #child: ClosedChild | undefined;
   #groups = 0;
+  /** Whose records the process has seen. */
+  #workspaceId: string | undefined;
   #hasPrinted = false;
   /** Records without an answer, one after the other. */
   #silent = 0;
@@ -101,7 +114,12 @@ class Running {
     this.#limits = limits;
   }
 
-  async ask(question: ChildQuestion, patience: number): Promise<ChildAnswer | undefined> {
+  /** Every question with records comes through here, also the first one of a new process. */
+  async ask(question: ChildQuestion, patience: number, workspaceId?: string): Promise<ChildAnswer | undefined> {
+    if (this.#workspaceId !== undefined && this.#workspaceId !== workspaceId) {
+      this.close();
+    }
+    this.#workspaceId = workspaceId;
     this.#child ??= new ClosedChild(this.#code.text, this.#limits.memoryBytes);
     const child = this.#child;
     const answer = await child.ask(question, patience);
@@ -116,6 +134,7 @@ class Running {
     this.#child?.end();
     this.#child = undefined;
     this.#groups = 0;
+    this.#workspaceId = undefined;
   }
 
   opened(changes: readonly CodeChange[]): ClosedCode {
@@ -123,10 +142,10 @@ class Running {
       changes,
       hasPrinted: () => this.#hasPrinted,
       close: () => this.close(),
-      work: async (change, records) => {
+      work: async (change, workspaceId, records) => {
         const results: WorkedOut[] = [];
         for (const group of groupsOf(records, this.#limits)) {
-          const worked = await this.#group(change, group);
+          const worked = await this.#group(change, workspaceId, group);
           if (!worked.ok) {
             this.close();
             return worked;
@@ -142,20 +161,21 @@ class Running {
 
   async #group(
     change: number,
+    workspaceId: string,
     records: readonly RecordValues[],
   ): Promise<Outcome<{ readonly results: readonly WorkedOut[] }>> {
     if (this.#groups >= this.#limits.groupsOfProcess) {
       this.close();
     }
     this.#groups += 1;
-    const worked = await this.#twice(change, records, this.#limits.groupMs);
+    const worked = await this.#twice(change, workspaceId, records, this.#limits.groupMs);
     if (worked !== undefined) {
       this.#silent = 0;
       return worked;
     }
     const results: WorkedOut[] = [];
     for (const record of records) {
-      const one = await this.#twice(change, [record], this.#limits.recordMs);
+      const one = await this.#twice(change, workspaceId, [record], this.#limits.recordMs);
       if (one?.ok === false) {
         return one;
       }
@@ -172,17 +192,18 @@ class Running {
   /** The second time in the opposite order. Nothing if there was no answer. */
   async #twice(
     change: number,
+    workspaceId: string,
     records: readonly RecordValues[],
     patience: number,
   ): Promise<Outcome<{ readonly results: readonly RecordResult[] }> | undefined> {
-    const first = await this.ask({ change, records, turned: false }, patience);
-    const second = first && (await this.ask({ change, records, turned: true }, patience));
+    const first = await this.ask({ change, records, turned: false }, patience, workspaceId);
+    const second = first && (await this.ask({ change, records, turned: true }, patience, workspaceId));
     if (first === undefined || second === undefined) {
       return undefined;
     }
     if (!isAnswerFor(first, records) || !isAnswerFor(second, records)) {
       const message = "The code gave another answer than the one that it was asked for.";
-      return { ok: false, problems: [invalid(this.#code, message, "leave only `changeRecords` and functions in it.")] };
+      return { ok: false, problems: [invalid(this.#code, message, onlyFunctions)] };
     }
     const at = first.results.findIndex((one, index) => sameText(one) !== sameText(second.results[index]));
     if (at !== -1) {
@@ -200,6 +221,15 @@ const sameText = (one: RecordResult | undefined): string =>
   one !== undefined && "values" in one
     ? JSON.stringify(Object.entries(one.values).toSorted(([a], [b]) => (a < b ? -1 : 1)))
     : JSON.stringify(one);
+
+/** The code could have written the answer itself. */
+const areChanges = (changes: unknown): boolean =>
+  Array.isArray(changes) &&
+  changes.every(
+    (one: unknown) =>
+      isObject(one) && typeof one["collection"] === "string" && areTexts(one["from"]) && areTexts(one["to"]),
+  );
+const areTexts = (value: unknown) => Array.isArray(value) && value.every((one) => typeof one === "string");
 
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
