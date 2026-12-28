@@ -15,7 +15,7 @@ You always see your own last change. What others have changed can be up to 5 sec
 ## Example
 
 ```ts
-export const pay = route("POST /accounts/:account/check", {
+export const checkAccount = route("POST /accounts/:account/check", {
   async handle({ params, data }) {
     const tickets = await data.ticket.find({ where: { account: params.account } }); // may be 5 seconds old
     const balance = await data.account.get(params.account, { strong: true }); // nothing older than this request

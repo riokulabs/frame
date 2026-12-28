@@ -1,5 +1,4 @@
 // A new field that the code of a migration works out from others: whoever may read it, and not those, would see something of them.
-import { isDeepStrictEqual } from "node:util";
 import type { CheckedCondition } from "@unpublished/conditions";
 import { type Ref, safeText, safeValue } from "@unpublished/contracts";
 import type { Collection, Model } from "@unpublished/schema";
@@ -59,7 +58,7 @@ function widerFor(role: NamedRole, one: WorkedOutField, collection: Collection, 
     reading.some(
       (other) =>
         other.fields.has(keyOf(source)) &&
-        (isAlways(other.before.condition) || isDeepStrictEqual(other.before.condition, grant.before.condition)),
+        (isAlways(other.before.condition) || isSameRule(other.before.condition, grant.before.condition)),
     );
   return one.from.flatMap((source) => {
     const grants = opening.filter((grant) => !isOpenToo(source, grant));
@@ -86,6 +85,8 @@ const comparing = (who: string, at: string, { collection, field }: Names): Acces
   fix: "look that the code gives the right value for each old record.",
 });
 
+/** Both were read in the same way, so their parts stand in the same order. Another order of the author counts as another rule. */
+const isSameRule = (one: CheckedCondition, other: CheckedCondition) => JSON.stringify(one) === JSON.stringify(other);
 const isAlways = (condition: CheckedCondition) => "and" in condition && condition.and.length === 0;
 
 /** Wherever it stands in the condition, also behind a relation. The ID of a field belongs to one collection alone. */

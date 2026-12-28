@@ -61,20 +61,20 @@ export async function lookAtPlannedCode(folder: string, migration: Migration | u
     return { problems: read.problems };
   }
   const { finished, nextCode } = read.history;
-  if (migration !== undefined && (nextCode !== undefined || collection !== undefined)) {
-    const before = finished.at(-1)?.migration;
-    const old = before === undefined ? [] : storedCollections(before);
-    const beginning = collection === undefined ? undefined : beginningOf(migration, old, collection);
-    if (beginning !== undefined && "problem" in beginning) {
+  const before = finished.at(-1)?.migration;
+  const old = before === undefined ? [] : storedCollections(before);
+  const writeTypes = (after: Migration) => writeUnfinishedTypes(folder, typesOfMigration(old, after.model.collections));
+  if (collection !== undefined) {
+    const beginning = beginningOf(migration, old, collection);
+    if ("problem" in beginning) {
       return { problems: [beginning.problem] };
     }
-    await writeUnfinishedTypes(folder, typesOfMigration(old, migration.model.collections));
-    if (beginning !== undefined && !(await beginCode(folder, beginning.text))) {
-      return { problems: [codeIsThere] };
-    }
-    if (beginning !== undefined) {
-      return { begun: "migrations/next.ts" }; // It has nothing in it yet that could be looked at.
-    }
+    await writeTypes(beginning.migration);
+    // It has nothing in it yet that could be looked at.
+    return (await beginCode(folder, beginning.text)) ? { begun: "migrations/next.ts" } : { problems: [codeIsThere] };
+  }
+  if (migration !== undefined && nextCode !== undefined) {
+    await writeTypes(migration);
   }
   const planned = await describePlannedCode(folder, describeCode);
   return planned.ok ? planned : { problems: planned.problems };
@@ -87,32 +87,33 @@ const codeIsThere: CliProblem = {
   fix: "go on in that file, or take it away first.",
 };
 
+const nothingToBegin = (name: string): CliProblem => ({
+  code: "cli.invalid_value",
+  where: ["command line: --code"],
+  message: `This plan adds no field to a collection ${safeText(name)} that was there before.`,
+  fix: "name a collection that gets a new field, and that can have records already.",
+});
+
 function beginningOf(
-  { model, changes }: Migration,
+  migration: Migration | undefined,
   old: ReturnType<typeof storedCollections>,
   name: string,
-): { readonly text: string } | { readonly problem: CliProblem } {
-  const [was, now] = [old, model.collections].map((all) => all.find((one) => one.name === name));
-  const added = now?.fields.filter((field) =>
-    changes.some(
-      (one) =>
-        one.change === "add" &&
-        one.part === undefined &&
-        one.collection.id === now.id &&
-        one.collection.owner === now.owner &&
-        one.field?.id === field.id &&
-        one.field.owner === field.owner,
+): { readonly text: string; readonly migration: Migration } | { readonly problem: CliProblem } {
+  const was = old.find((one) => one.name === name);
+  const now = migration?.model.collections.find((one) => one.name === name);
+  const added = now?.fields.filter(({ owner, id }) =>
+    migration?.changes.some(
+      ({ change, collection, field, part }) =>
+        change === "add" &&
+        part === undefined &&
+        collection.owner === now.owner &&
+        collection.id === now.id &&
+        field?.owner === owner &&
+        field.id === id,
     ),
   );
-  if (was === undefined || added === undefined || added.length === 0) {
-    return {
-      problem: {
-        code: "cli.invalid_value",
-        where: ["command line: --code"],
-        message: `This plan adds no field to a collection ${safeText(name)} that was there before.`,
-        fix: "name a collection that gets a new field, and that can have records already.",
-      },
-    };
+  if (migration === undefined || was === undefined || added === undefined || added.length === 0) {
+    return { problem: nothingToBegin(name) };
   }
   const listOf = (names: readonly string[]) => `[${names.map((one) => JSON.stringify(one)).join(", ")}]`;
   const results = added.map((field) => `${JSON.stringify(field.name)}: null`).join(", ");
@@ -128,5 +129,5 @@ export default changeRecords<Before, After>()(${JSON.stringify(name)}, {
   },
 });
 `;
-  return { text };
+  return { text, migration };
 }

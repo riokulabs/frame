@@ -234,8 +234,7 @@ const ofCode: typeof parts = [
   [
     "code",
     "the hash and the fields of the code",
-    (value) =>
-      isObject(value) && isText(value.hash) && Array.isArray(value.fields) && value.fields.every(isCodeField),
+    (value) => isObject(value) && isText(value.hash) && Array.isArray(value.fields) && value.fields.every(isCodeField),
   ],
 ];
 

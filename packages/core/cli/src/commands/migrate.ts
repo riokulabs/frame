@@ -59,9 +59,7 @@ const yesFor = ({ change, collection, field, part }: ChangeRef) => ({
 });
 
 const neededIn = ({ changes, adopted }: Migration): Needed => ({
-  confirm: changes
-    .filter(({ loss, confirmed }) => loss && confirmed !== true)
-    .map(yesFor),
+  confirm: changes.filter(({ loss, confirmed }) => loss && confirmed !== true).map(yesFor),
   adopt: adopted.filter(({ confirmed }) => confirmed !== true).map(({ key, to }) => ({ key, to })),
 });
 
@@ -82,6 +80,31 @@ async function askedFor(migration: Migration, agrees: (question: string) => Prom
 /** Whoever contracts it cannot go back to an older version. */
 const frameworkInWords = ({ form, version, change, cost, part }: FormChange) =>
   `  form ${form} (version ${version}): ${change}: ${costs[cost]}${part === "contract" ? ", with contract, and there is no way back" : ""}`;
+
+/** Plans once more with each yes that the person gives. The plan has kept the other answers. */
+async function planAsking(
+  plan: (answers: Answers) => ReturnType<typeof planMigration>,
+  answers: Answers,
+  agrees: (question: string) => Promise<boolean>,
+) {
+  const first = await plan(answers);
+  if (!first.ok || first.migration === undefined) {
+    return first;
+  }
+  const said = await askedFor(first.migration, agrees);
+  return [...(said.confirm ?? []), ...(said.adopt ?? [])].length > 0 ? plan(said) : first;
+}
+
+/** `null` for the file if nothing changed. */
+function shownPlan(migration: Migration | undefined): Pick<Planned, "file" | "changes" | "needed"> {
+  return migration === undefined
+    ? { file: null, changes: [], needed: { confirm: [], adopt: [] } }
+    : {
+        file: "migrations/next.json",
+        changes: migration.changes.map((change) => changeInWords(migration, change)),
+        needed: neededIn(migration),
+      };
+}
 
 export const migratePlan: Command<Planned> = {
   name: "migrate plan",
@@ -109,13 +132,11 @@ export const migratePlan: Command<Planned> = {
       return failed(late);
     }
     const unwritten = await writeNames(folder);
-    let planned = await planMigration(folder, model, packages, given.answers);
-    if (planned.ok && planned.migration !== undefined) {
-      const said = await askedFor(planned.migration, agrees);
-      if ([...(said.confirm ?? []), ...(said.adopt ?? [])].length > 0) {
-        planned = await planMigration(folder, model, packages, said); // The plan has kept the other answers.
-      }
-    }
+    const planned = await planAsking(
+      (answers) => planMigration(folder, model, packages, answers),
+      given.answers,
+      agrees,
+    );
     if (!planned.ok) {
       return failed(planned.problems);
     }
@@ -127,10 +148,8 @@ export const migratePlan: Command<Planned> = {
     const ofCode = "workedOut" in looked ? await showCode(folder, looked.workedOut) : { workedOut: [], warnings: [] };
     const framework = changesOfForms();
     const result: Planned = {
-      file: migration === undefined ? null : "migrations/next.json",
-      changes: migration?.changes.map((change) => changeInWords(migration, change)) ?? [],
+      ...shownPlan(migration),
       ...(framework.length > 0 && { framework: [...framework] }),
-      needed: migration === undefined ? { confirm: [], adopt: [] } : neededIn(migration),
       warnings: [
         ...[...warnings.map(asProblem), ...(migration === undefined ? [] : withoutFill(migration))].map(shown),
         ...unwritten,
@@ -169,6 +188,25 @@ type Finished = {
   warnings?: Shown[];
 };
 
+/** Asks one question for each yes, if nothing else is missing. */
+async function finishAsking(
+  finish: (confirm: readonly ChangeRef[]) => ReturnType<typeof finishMigration>,
+  confirm: readonly ChangeRef[],
+  agrees: (question: string) => Promise<boolean>,
+) {
+  const first = await finish(confirm);
+  if (first.ok || first.problems.some(({ change }) => change === undefined)) {
+    return first;
+  }
+  const agreed: ChangeRef[] = [];
+  for (const { message, change } of first.problems) {
+    if (change !== undefined && (await agrees(message))) {
+      agreed.push(change);
+    }
+  }
+  return agreed.length === 0 ? first : finish([...confirm, ...agreed]);
+}
+
 export const migrateFinish: Command<Finished> = {
   name: "migrate finish",
   about: [
@@ -185,31 +223,19 @@ export const migrateFinish: Command<Finished> = {
     if (!given.ok) {
       return failed([given.problem]);
     }
-    const finish = (confirm: Answers["confirm"] = []) =>
+    const finish = (confirm: readonly ChangeRef[]) =>
       finishMigration(folder, { confirm, ...(typeof name === "string" && { slug: name }) }, describeCode);
     try {
-      const { confirm = [] } = given.answers;
-      let finished = await finish(confirm);
-      const open = finished.ok ? [] : finished.problems.filter(({ change }) => change !== undefined);
-      if (!finished.ok && open.length === finished.problems.length) {
-        const agreed: NonNullable<Answers["confirm"]>[number][] = [];
-        for (const { message, change } of open) {
-          if (change !== undefined && (await agrees(message))) {
-            agreed.push(change);
-          }
-        }
-        finished = agreed.length > 0 ? await finish([...confirm, ...agreed]) : finished;
-      }
+      const finished = await finishAsking(finish, given.answers.confirm ?? [], agrees);
       if (!finished.ok) {
         const needed = finished.problems.flatMap(({ change }) => (change === undefined ? [] : [yesFor(change)]));
         return failed(finished.problems, needed.length === 0 ? undefined : { needed: { confirm: needed } });
       }
       const { file, corrected, workedOut = [] } = finished;
-      const ofCode = await showCode(folder, workedOut);
       const result: Finished = {
         ...(file !== undefined && { file }),
         ...(corrected !== undefined && { corrected: [...corrected] }),
-        ...(workedOut.length > 0 && ofCode),
+        ...(workedOut.length > 0 && (await showCode(folder, workedOut))),
       };
       return { ok: true, result, problems: [] };
     } catch (error) {

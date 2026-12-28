@@ -119,6 +119,19 @@ export const contract = (options: RunOptions): Promise<Outcome<RunResult>> => co
 export const contractWithin = (options: RunOptions, waits: Waits, known = ourForms): Promise<Outcome<RunResult>> =>
   runWith(options, waits, contractWith, known);
 
+/** Until the run can carry it out, or the new field would stay empty and nobody would hear of it. */
+function codeThatCannotRun({ finished }: History): MigrationProblem | undefined {
+  const withCode = finished.find(({ migration }) => migration.code !== undefined);
+  return withCode === undefined
+    ? undefined
+    : {
+        code: "migration.unsupported_change",
+        message: "This version of the framework cannot run the code of a migration yet.",
+        where: [{ file: `migrations/${withCode.name}.ts` }],
+        fix: "Take the code out and plan again, and fill the field with an action of the app.",
+      };
+}
+
 async function runWith(
   { database, app, controlName, history, historyDays, work, agreed, signal, onWarning }: RunOptions,
   waits: Waits,
@@ -130,20 +143,13 @@ async function runWith(
   if (!given.ok) {
     return given;
   }
-  const wrong = wrongAccount(app);
+  const wrong = wrongAccount(app) ?? codeThatCannotRun(given.history);
   if (wrong !== undefined) {
     return { ok: false, problems: [wrong] };
   }
   const { finished } = given.history;
   if (finished.length === 0) {
     return { ok: true, done: [] };
-  }
-  const withCode = finished.find(({ migration }) => migration.code !== undefined);
-  if (withCode !== undefined) {
-    const message = "This version of the framework cannot run the code of a migration yet.";
-    const fix = "Take the code out and plan again, and fill the field with an action of the app.";
-    const where = [{ file: `migrations/${withCode.name}.ts` }];
-    return { ok: false, problems: [{ code: "migration.unsupported_change", message, where, fix }] };
   }
   signal?.throwIfAborted();
   // A step and the lease try again by rules of their own (rules 16 and 18).

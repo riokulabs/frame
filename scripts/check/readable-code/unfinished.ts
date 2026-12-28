@@ -16,7 +16,7 @@ export const unfinished: Unfinished = {
   },
   "packages/core/cli": {
     rules: ["words", "unique names", "references", "spreads"],
-    complicated: 2,
+    complicated: 1,
   },
   "packages/core/conditions": {
     rules: ["unique names", "references", "spreads"],

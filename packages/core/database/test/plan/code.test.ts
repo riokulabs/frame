@@ -12,7 +12,7 @@ import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection as collection, realModel as modelOf } from "../fixtures/real-model.ts";
 
 const text = (name: string, personal = false) =>
-  ({ ...app(`fld_${name}`), name, type: "text", required: false, personal }) as Field;
+  ({ ...app(`fld_${name.toLowerCase()}`), name, type: "text", required: false, personal }) as Field;
 const customer = (...fields: Field[]) => modelOf(collection(app("col_customer"), "customer", fields));
 const old = [text("first"), text("last"), text("diagnosis", true)];
 const first = "20261222103000-first";
@@ -80,7 +80,7 @@ test("S-088.1 code that no migration knows is refused, or somebody believes that
 
 test("S-088.1 (S) what is personal goes into another field only with a yes, and a correction asks again", async (t) => {
   const { write, read, finish } = await planned(t);
-  const yes = [{ collection: app("col_customer"), field: app("fld_fullName"), change: "add" }] as const;
+  const yes = [{ collection: app("col_customer"), field: app("fld_fullname"), change: "add" }] as const;
   write("next.ts", code('["first", "diagnosis"]'));
   const refused = await finish();
   assert.deepEqual(refused.ok || refused.problems.map((one) => [one.code, one.change]), [

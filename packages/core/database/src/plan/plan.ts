@@ -9,11 +9,9 @@ import { readHistory } from "./history.ts";
 import { type Answers, giveAnswers } from "./losses.ts";
 import type { Adopted, Migration, MigrationProblem, Outcome } from "./migration.ts";
 import { namesInUse, storedNames } from "./names.ts";
-import { tooLargeAlone, tooLargeTogether } from "./sizes.ts";
 import { type DescribeCode, recordCode, type WorkedOutBy } from "./record-code.ts";
+import { tooLargeAlone, tooLargeTogether } from "./sizes.ts";
 import { removeUnfinished, unfinishedName, writeMigration } from "./write.ts";
-
-export { beginCode, writeUnfinishedTypes } from "./write.ts";
 
 export {
   type Change,
@@ -42,6 +40,7 @@ export type {
 export { type NameInUse, namesInUse, type Past, storedNames } from "./names.ts";
 export type { DescribeCode, WorkedOutBy } from "./record-code.ts";
 export { type TooLarge, tooLargeTogether, tooLargeWith } from "./sizes.ts";
+export { beginCode, writeUnfinishedTypes } from "./write.ts";
 
 /**
  * Writes what changes since the last finished migration into `next.json`, or removes that file if nothing does.

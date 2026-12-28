@@ -83,7 +83,10 @@ test("S-088.1 (S) whoever would read more by the code of a migration is named, a
   const last = { ...first, id: "fld_last", name: "last" };
   const app = finishedWith(t, first, last);
   mkdirSync(join(app, "node_modules/@unpublished"), { recursive: true });
-  symlinkSync(fileURLToPath(new URL("../../../public/sdk", import.meta.url)), join(app, "node_modules/@unpublished/sdk"));
+  symlinkSync(
+    fileURLToPath(new URL("../../../public/sdk", import.meta.url)),
+    join(app, "node_modules/@unpublished/sdk"),
+  );
   mkdirSync(join(app, "access"));
   writeFileSync(
     join(app, "access/roles.ts"),
@@ -96,7 +99,8 @@ test("S-088.1 (S) whoever would read more by the code of a migration is named, a
     export const agent = defineRole("agent", { grants: [allow("ticket.read")] });`,
   );
   setTicket(app, first, last, { ...first, id: "fld_whole", name: "whole" });
-  const about = (role: string) => `"${role}" may read whole of ticket. The code of the migration works it out from last, which it may not read for the same records.`;
+  const about = (role: string) =>
+    `"${role}" may read whole of ticket. The code of the migration works it out from last, which it may not read for the same records.`;
   const said = ({ result }: { result: { warnings: { message: string }[]; workedOut: string[] } }) => [
     result.workedOut,
     result.warnings.map(({ message }) => message),
@@ -114,7 +118,10 @@ test("S-088.1 (S) whoever would read more by the code of a migration is named, a
 
   const file = join(app, finished.result.file.replace(".json", ".ts"));
   writeFileSync(file, readFileSync(file, "utf8").replace('["first", "last"]', '["last"]'));
-  assert.deepEqual(said(asJson(app, "migrate", "finish")), [["ticket.whole from last"], [about("guest"), about("own")]]);
+  assert.deepEqual(said(asJson(app, "migrate", "finish")), [
+    ["ticket.whole from last"],
+    [about("guest"), about("own")],
+  ]);
 });
 
 test("(S) a yes to one field in which `field` is misspelled is refused, or it would be one to the whole collection", (t) => {

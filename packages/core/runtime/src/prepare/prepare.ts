@@ -100,8 +100,16 @@ export async function prepareApp(
   environment?: Environment,
   prepareOptions: PrepareOptions = {},
 ): Promise<Prepared<PreparedApp>> {
-  const { testRole, migrationsIn, outside = true, forMigrations = false, fakes = [], onStep, onLoad, workedOut } =
-    prepareOptions;
+  const {
+    testRole,
+    migrationsIn,
+    outside = true,
+    forMigrations = false,
+    fakes = [],
+    onStep,
+    onLoad,
+    workedOut,
+  } = prepareOptions;
   const folder = resolve(appFolder); // Once: the current folder may change between the steps.
   const withMigrations = migrationsIn === undefined ? folder : resolve(migrationsIn);
   const ran = stepsFor(onStep);
@@ -111,7 +119,11 @@ export async function prepareApp(
     return { ok: false, problems: read.problems, notRun };
   }
   const model = await ran("schema", () => modelOf(folder, read.app, read.warnings));
-  const past = model.ok ? await ran("migrations", () => (workedOut === undefined ? historyOf(withMigrations, model.value, outside) : noHistory)) : undefined;
+  const past = model.ok
+    ? await ran("migrations", () =>
+        workedOut === undefined ? historyOf(withMigrations, model.value, outside) : noHistory,
+      )
+    : undefined;
   const required = model.ok ? requiredFor(model.value.model) : [];
   let mode: LoadedApp["mode"] | undefined;
   const onMode = (found: LoadedApp["mode"]) => {

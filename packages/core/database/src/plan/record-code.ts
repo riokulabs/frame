@@ -100,31 +100,29 @@ export function recordCode(
   const invalid = (message: string, fix: string, place?: string) =>
     problemAt("migration.invalid_code", message, fix, place);
 
-  const problems: MigrationProblem[] = [];
-  const found: NewField[] = [];
-  for (const change of changes) {
-    const { fields, wrong } = fieldsOf(migration, before, change);
-    problems.push(...wrong.map(({ message, fix }) => invalid(message, fix, safeText(change.collection))));
-    for (const one of fields) {
-      if (found.some(({ collection, field }) => isSame(collection, one.collection) && isSame(field, one.field))) {
-        problems.push(invalid(`The code works out ${nameOf(one)} twice.`, "name each field in `to` once.", placeOf(one)));
-      } else {
-        found.push(one);
-      }
-    }
-  }
-  if (changes.length === 0) {
-    problems.push(invalid("The code works out no field.", "export what `changeRecords` gives, or a list of these."));
-  }
+  const named = changes.map((change) => ({ change, ...fieldsOf(migration, before, change) }));
+  const all = named.flatMap(({ fields }) => fields);
+  const isRepeated = (one: NewField, at: number) =>
+    all.slice(0, at).some(({ collection, field }) => isSame(collection, one.collection) && isSame(field, one.field));
+  const found = all.filter((one, at) => !isRepeated(one, at));
   const fields = found.map((one) => recorded(one, confirm, known));
-  problems.push(
+  const problems = [
+    ...(changes.length === 0
+      ? [invalid("The code works out no field.", "export what `changeRecords` gives, or a list of these.")]
+      : []),
+    ...named.flatMap(({ change, wrong }) =>
+      wrong.map(({ message, fix }) => invalid(message, fix, safeText(change.collection))),
+    ),
+    ...all
+      .filter(isRepeated)
+      .map((one) => invalid(`The code works out ${nameOf(one)} twice.`, "name each field in `to` once.", placeOf(one))),
     ...found.flatMap((one, at) =>
       wrongWith(migration, one, fields[at]?.confirmed === true).map(({ code, message, fix }) => ({
         ...problemAt(code, message, fix, placeOf(one)),
         ...(code === "migration.confirm_loss" && { change: yesFor(one) }),
       })),
     ),
-  );
+  ];
   if (problems.length === 0 && known !== undefined && !worksOutTheSame(known.fields, fields)) {
     const message = "The corrected code works out other fields than before. A database can have those already.";
     problems.push(
@@ -134,11 +132,11 @@ export function recordCode(
   if (problems.length > 0) {
     return { ok: false, problems };
   }
-  const named = (one: Ref & { readonly name: string }) => ({ ...refOf(one), name: one.name });
+  const withName = (one: Ref & { readonly name: string }) => ({ ...refOf(one), name: one.name });
   const workedOut = found.map(({ collection, field, from }) => ({
-    collection: named(collection),
-    field: named(field),
-    from: from.map(named),
+    collection: withName(collection),
+    field: withName(field),
+    from: from.map(withName),
   }));
   return { ok: true, code: { hash: hashOfCode(text), fields }, workedOut };
 }
@@ -191,8 +189,7 @@ function fieldsOf(
   }
   const notNew = to.filter((one) => !targets.some((field) => field.name === one));
   if (notNew.length > 0 || to.length === 0) {
-    const message =
-      to.length === 0 ? "`to` names no field." : `This migration adds no ${listed(notNew)} to ${shown}.`;
+    const message = to.length === 0 ? "`to` names no field." : `This migration adds no ${listed(notNew)} to ${shown}.`;
     wrong.push({ message, fix: "name in `to` the fields that are new in this migration." });
   }
   const personal = sources.filter(

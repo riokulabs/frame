@@ -68,7 +68,10 @@ export function wrongCode(
     ...finished.flatMap((one) => {
       const { name, migration } = one;
       const text = texts.get(name);
-      if (migration.code === undefined || (mayCorrect && (text !== undefined || isHalfFinished(one, texts.get(nextName))))) {
+      if (
+        migration.code === undefined ||
+        (mayCorrect && (text !== undefined || isHalfFinished(one, texts.get(nextName))))
+      ) {
         return [];
       }
       if (text === undefined) {

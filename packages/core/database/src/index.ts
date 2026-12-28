@@ -48,11 +48,11 @@ export { type ChangesAsked, changesSince, type SavedChange } from "./live/live.t
 export {
   type Adopted,
   type Answers,
+  beginCode,
   type Change,
   type ChangeKind,
   type ChangeRef,
   type Cost,
-  beginCode,
   checkHistory,
   describePlannedCode,
   findOpen,

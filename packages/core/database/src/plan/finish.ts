@@ -1,8 +1,8 @@
 // Finishes the plan of an app, and finds an app without a finished migration (RFC 18 rules 1, 23 to 27 and 30).
 import { safeValue } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
-import type { ChangeRef } from "./compare.ts";
 import { isHalfFinished } from "./code-files.ts";
+import type { ChangeRef } from "./compare.ts";
 import { differenceSince } from "./difference.ts";
 import { readHistory } from "./history.ts";
 import { findOpen } from "./losses.ts";
@@ -59,16 +59,47 @@ export async function finishMigration(
   if (!read.ok) {
     return read;
   }
-  const { finished, next, nextCode } = read.history;
-  const correction = await correctCode(folder, finished, confirm, describe);
-  if (!correction.ok) {
-    return correction;
+  // Everything is looked at before anything is written: the names of who sees more by a correction would be lost with a plan that is refused.
+  const { history } = read;
+  const corrections = await correctionsOf(history.finished, confirm, describe);
+  if (!corrections.ok) {
+    return corrections;
   }
-  const { corrected, workedOut } = correction;
-  const alsoCorrected = corrected.length === 0 ? {} : { corrected, workedOut };
-  if (next === undefined && corrected.length > 0) {
-    return { ok: true, ...alsoCorrected };
+  const { corrected } = corrections;
+  const ofPlan =
+    history.next === undefined && corrected.length > 0
+      ? nothingMore
+      : await planToFinish(folder, history, { slug, confirm }, describe);
+  if (!ofPlan.ok) {
+    return ofPlan;
   }
+  for (const { name, migration } of corrected) {
+    await writeMigration(folder, name, migration);
+  }
+  await ofPlan.write();
+  const workedOut = [...corrections.workedOut, ...ofPlan.workedOut];
+  return {
+    ok: true,
+    ...(ofPlan.file !== undefined && { file: ofPlan.file }),
+    ...(corrected.length > 0 && { corrected: corrected.map(({ name }) => pathOf(name)) }),
+    ...(workedOut.length > 0 && { workedOut }),
+  };
+}
+
+/** What is left to write once nothing can be refused any more. */
+interface ReadyToWrite {
+  readonly file?: string;
+  readonly workedOut: readonly WorkedOutBy[];
+  readonly write: () => Promise<void>;
+}
+const nothingMore = { ok: true, file: undefined, workedOut: [], write: async () => {} } as const;
+
+async function planToFinish(
+  folder: string,
+  { finished, next, nextCode }: History,
+  { slug, confirm }: { readonly slug: string | undefined; readonly confirm: readonly ChangeRef[] },
+  describe: DescribeCode,
+): Promise<Outcome<ReadyToWrite>> {
   if (next === undefined) {
     const message = "There is no unfinished migration.";
     return failed({ code: "migration.missing", message, where: [{ file: nextPath }], fix: "Plan one first." });
@@ -76,44 +107,71 @@ export async function finishMigration(
   const last = finished.at(-1);
   const hash = hashOfMigration(next);
   if (last !== undefined && last.migration.hash === hash) {
-    // It ended here the last time.
-    if (nextCode !== undefined && isHalfFinished(last, nextCode)) {
-      await renameCode(folder, last.name, nextCode);
-    }
-    await removeUnfinished(folder);
-    return { ok: true, file: pathOf(last.name), ...alsoCorrected };
+    return endAsBefore(folder, last, finished.at(-2), nextCode, describe);
   }
-  if (next.after !== (last?.migration.hash ?? null)) {
-    const message =
-      last === undefined
-        ? "The migration that this plan follows is not there."
-        : `The migration ${last.name} was finished after this plan was made.`;
-    const where = [{ file: nextPath }, ...(last === undefined ? [] : [{ file: pathOf(last.name) }])];
-    return failed({ code: "migration.wrong_start", message, where, fix: "Plan again." });
-  }
-  const open = findOpen(next);
-  if (open.length > 0) {
-    return failed(...open);
+  const problems = next.after === (last?.migration.hash ?? null) ? findOpen(next) : [wrongStart(last)];
+  if (problems.length > 0) {
+    return failed(...problems);
   }
   if (slug === undefined) {
     throw new RangeError("A migration needs a name to be finished.");
   }
   const name = freeName(slug, new Set(finished.map((one) => one.name)));
+  const file = pathOf(name);
   if (nextCode === undefined) {
-    await writeMigration(folder, name, { ...next, hash });
-    await removeUnfinished(folder);
-    return { ok: true, file: pathOf(name), ...alsoCorrected };
+    const write = async () => {
+      await writeMigration(folder, name, { ...next, hash });
+      await removeUnfinished(folder);
+    };
+    return { ok: true, file, workedOut: [], write };
   }
-  const text = codeFor(name, nextCode);
-  const code = await codeOf(describe, { file: nextCodePath, text }, { migration: next, name }, last, { confirm });
+  const given = { file: nextCodePath, text: codeFor(name, nextCode) };
+  const code = await codeOf(describe, given, { migration: next, name }, last, { confirm });
   if (!code.ok) {
     return code;
   }
-  // This file first: a run that stops here finds the code under its old name, and goes on.
-  await writeMigration(folder, name, { ...next, hash, code: code.code });
-  await renameCode(folder, name, nextCode);
-  await removeUnfinished(folder);
-  return { ok: true, file: pathOf(name), ...alsoCorrected, workedOut: [...workedOut, ...code.workedOut] };
+  const write = async () => {
+    // This file first: a run that stops here finds the code under its old name, and goes on.
+    await writeMigration(folder, name, { ...next, hash, code: code.code });
+    await renameCode(folder, name, nextCode);
+    await removeUnfinished(folder);
+  };
+  return { ok: true, file, workedOut: code.workedOut, write };
+}
+
+/** It stopped the last time after it had written the finished file. */
+async function endAsBefore(
+  folder: string,
+  last: FinishedMigration,
+  before: FinishedMigration | undefined,
+  nextCode: string | undefined,
+  describe: DescribeCode,
+): Promise<Outcome<ReadyToWrite>> {
+  const { name, migration } = last;
+  const file = pathOf(name);
+  if (nextCode === undefined || migration.code === undefined || !isHalfFinished(last, nextCode)) {
+    return { ok: true, file, workedOut: [], write: () => removeUnfinished(folder) };
+  }
+  // Nobody has heard yet what it works out.
+  const given = { file: nextCodePath, text: codeFor(name, nextCode) };
+  const code = await codeOf(describe, given, last, before, { known: migration.code });
+  if (!code.ok) {
+    return code;
+  }
+  const write = async () => {
+    await renameCode(folder, name, nextCode);
+    await removeUnfinished(folder);
+  };
+  return { ok: true, file, workedOut: code.workedOut, write };
+}
+
+function wrongStart(last: FinishedMigration | undefined): MigrationProblem {
+  const message =
+    last === undefined
+      ? "The migration that this plan follows is not there."
+      : `The migration ${last.name} was finished after this plan was made.`;
+  const where = [{ file: nextPath }, ...(last === undefined ? [] : [{ file: pathOf(last.name) }])];
+  return { code: "migration.wrong_start", message, where, fix: "Plan again." };
 }
 
 const cannotLoad: DescribeCode = () => {
@@ -133,13 +191,12 @@ async function codeOf(
     : described;
 }
 
-/** What the files say of code that was changed since. Nothing is written if one of them is wrong. */
-async function correctCode(
-  folder: string,
+/** What the files have to say of code that was changed since. It writes nothing. */
+async function correctionsOf(
   finished: History["finished"],
   confirm: readonly ChangeRef[],
   describe: DescribeCode,
-): Promise<Outcome<Required<Pick<MigrationFinished, "corrected" | "workedOut">>>> {
+): Promise<Outcome<{ readonly corrected: readonly FinishedMigration[]; readonly workedOut: readonly WorkedOutBy[] }>> {
   const corrected: FinishedMigration[] = [];
   const workedOut: WorkedOutBy[] = [];
   for (const [at, one] of finished.entries()) {
@@ -156,10 +213,7 @@ async function correctCode(
     corrected.push({ name, migration: { ...migration, code: code.code } });
     workedOut.push(...code.workedOut);
   }
-  for (const { name, migration } of corrected) {
-    await writeMigration(folder, name, migration);
-  }
-  return { ok: true, corrected: corrected.map(({ name }) => pathOf(name)), workedOut };
+  return { ok: true, corrected, workedOut };
 }
 
 const failed = (...problems: MigrationProblem[]) => ({ ok: false, problems }) as const;

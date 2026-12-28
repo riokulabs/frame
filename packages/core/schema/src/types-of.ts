@@ -156,7 +156,9 @@ export function typesOfMigration(before: readonly Collection[], after: readonly 
     ...side("After", shared(after, before), "create"),
     "",
   ].join("\n");
-  const used = ["Decimal", "Kinds", "Money", "Unavailable"].filter((name) => new RegExp(`\\b${name}\\b`, "u").test(sides));
+  const used = ["Decimal", "Kinds", "Money", "Unavailable"].filter((name) =>
+    new RegExp(`\\b${name}\\b`, "u").test(sides),
+  );
   return [
     "// Written by `migrate plan` from the schema before and after this migration. Do not edit it.",
     ...(used.length === 0 ? [] : [`import type { ${used.join(", ")} } from "@unpublished/sdk";`]),
