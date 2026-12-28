@@ -25,6 +25,7 @@ import { type Report, reporting, secretText, toAuthor, withoutSecret } from "./r
 import { type PastOf, type RuleOf, rulesOf } from "./rule-of.ts";
 import { type AboutRecord, type Uses, usesIn, type Wholly, whollyIn } from "./uses.ts";
 import { type NamedRole, warningsOf } from "./warnings.ts";
+import { type WorkedOutField, widerFieldsOf } from "./worked-out.ts";
 
 export interface AccessProblem {
   readonly code:
@@ -32,7 +33,8 @@ export interface AccessProblem {
     | "access.needs_yes"
     | "access.wide_child"
     | "access.cannot_create"
-    | "access.cannot_link";
+    | "access.cannot_link"
+    | "access.wider_field";
   readonly message: string;
   readonly where: readonly string[];
   readonly fix: string;
@@ -54,6 +56,8 @@ export interface AccessOptions {
   readonly shown: (collection: Ref) => Plain;
   /** Adds the role `test.all`, which may do everything that a role can allow. Only for tests of an app (RFC 33 rule 14). */
   readonly testRole?: boolean | undefined;
+  /** What the code of a planned migration works out. Whoever would see more by it is named in the warnings. */
+  readonly workedOut?: readonly WorkedOutField[] | undefined;
 }
 
 export interface Access {
@@ -156,7 +160,10 @@ export function makeAccess(options: AccessOptions): AccessRead {
   }
   const { ruleOf, pastOf } = rulesOf({ roles, pluginRoles, restrictions, shown, readingOf });
   const restricted = new Set(restrictions.map(({ right }) => right));
-  const warnings = warningsOf({ model, roles: named, restricted }).map((one) => withoutSecret(one, holdsSecret));
+  const wider = widerFieldsOf(options.workedOut ?? [], { model, roles: named, restrictions });
+  const warnings = [...wider, ...warningsOf({ model, roles: named, restricted })].map((one) =>
+    withoutSecret(one, holdsSecret),
+  );
   const uses = usesIn([
     ...named.flatMap(({ grants }) => grants.flatMap(aboutRecord)),
     ...restrictions.map(({ collection, must }) => ({ collection, condition: must })),

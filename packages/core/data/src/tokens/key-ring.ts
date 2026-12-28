@@ -5,7 +5,7 @@ import { RaisedDataError } from "../error.ts";
 import { keyBytes } from "./secret.ts";
 
 export interface TokenKeys {
-  /** Those that count, the newest first. */
+  /** Those that count, the newest first. The same list until they are read again. */
   readonly counting: readonly Uint8Array[];
   /** For the cookie of a sign-in, which always gets a seal: it only decides about the place in the line. */
   readonly forSignIn: Uint8Array;
@@ -34,6 +34,7 @@ interface Key {
 interface Reading {
   /** None, if the only one that has not ended is damaged. Then every token is refused, and the others do not go on. */
   readonly keys: readonly Key[];
+  readonly counting: readonly Uint8Array[];
   /** Which always is there: it decides about nothing but a place in the line. */
   readonly forSignIn: Uint8Array;
   readonly counter: number;
@@ -101,7 +102,7 @@ export class TokenKeyRing implements TokenKeys {
   }
 
   get counting(): readonly Uint8Array[] {
-    return this.#known.keys.map(({ bytes }) => bytes);
+    return this.#known.counting;
   }
 
   get forSignIn(): Uint8Array {
@@ -147,7 +148,7 @@ export class TokenKeyRing implements TokenKeys {
     const keys = this.#whole(rows);
     const newest = (keys.find(({ canSeal }) => canSeal) ?? keys[0])?.bytes ?? this.#last?.forSignIn;
     if (newest !== undefined) {
-      this.#last = { keys, forSignIn: newest, counter, clock };
+      this.#last = { keys, counting: keys.map(({ bytes }) => bytes), forSignIn: newest, counter, clock };
     }
     return { rows, keys };
   }

@@ -53,6 +53,6 @@ export { columnNames, isFieldOfFramework, tableName } from "./names/names.ts";
 export type { Place, SchemaCode, SchemaProblem } from "./problem.ts";
 export { readSchema } from "./read/read.ts";
 export { listOf } from "./shown.ts";
-export { typesOf } from "./types-of.ts";
+export { typesOf, typesOfMigration } from "./types-of.ts";
 export { checkValue, momentIn, type ValueShape } from "./values/values.ts";
 export { frozen, hashOf, plainForm, type ReadOutcome, type SchemaSource, type SchemaVersion } from "./version.ts";

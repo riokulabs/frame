@@ -20,18 +20,10 @@ const ask = (path: string, ...more: readonly string[]) =>
   });
 const idsFrom = (path: string, filter: string) => ask(path, "--jq", filter).split("\n").filter(Boolean);
 
-/** From the end of the file before, because its databases are made and removed in that time too. */
-function secondsIn(log: string): [file: string, seconds: number][] {
-  const found: [string, number][] = [];
-  let before: number | undefined;
-  for (const [, at = "", file = "", took = ""] of log.matchAll(/^(\S+Z) ok {5}(\S+\.ts) \(.*?(\d+) s\)$/gmu)) {
-    const end = Date.parse(at);
-    // The first one has waited for its servers.
-    found.push([file, before === undefined ? Number(took) : (end - before) / 1000]);
-    before = end;
-  }
-  return found;
-}
+const secondsIn = (log: string) =>
+  [...log.matchAll(/ ok {5}(\S+\.ts) \(.*?(\d+) s\)$/gmu)].map(
+    ([, file = "", seconds = ""]) => [file, Number(seconds)] as const,
+  );
 
 const queue = "workflows/ci.yml/runs?event=merge_group&status=success";
 const jobsOf = (run: string) =>

@@ -106,6 +106,8 @@ const settings = {
       unique_checks = 1, sql_select_limit = 18446744073709551615,
       sql_mode = 'STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,NO_ZERO_DATE,NO_ZERO_IN_DATE'`,
     "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED",
+    // At REPEATABLE READ, a transaction that locks a row which came after its first question is refused, instead of not seeing it.
+    "SET SESSION innodb_snapshot_isolation = 1",
   ],
 };
 

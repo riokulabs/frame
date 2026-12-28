@@ -22,6 +22,8 @@ export interface ChildCall<Result extends Json> {
   /** What the child runs. It writes each `Message` to the pipe with the number 3. */
   readonly module: URL;
   readonly folder: string;
+  /** What the child has to know besides, as its second argument. Every program of this account can read it. */
+  readonly given?: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
   /** In milliseconds. */
   readonly patience: number;
@@ -54,7 +56,7 @@ export async function inChild<Result extends Json>(call: ChildCall<Result>): Pro
 }
 
 function listen(call: ChildCall<Json>, heard: Heard<Json>): Promise<End> {
-  const child = spawn(process.execPath, [...sourceMaps, fileURLToPath(call.module), call.folder], {
+  const child = spawn(process.execPath, [...sourceMaps, fileURLToPath(call.module), call.folder, call.given ?? ""], {
     env: { ...call.environment },
     stdio: ["ignore", "ignore", "ignore", "pipe"],
   });
