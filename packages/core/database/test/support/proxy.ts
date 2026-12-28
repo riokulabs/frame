@@ -12,6 +12,16 @@ interface Plan {
    * and all that this client says after it: as if its computer stood still right before it.
    */
   readonly does: "cut" | "hold" | "delay";
+  /** For `cut`: the client still hears the answer up to the end of this. */
+  readonly after?: string;
+}
+
+function cutAfter(client: Socket, answer: Buffer, after: string | undefined): void {
+  if (after === undefined) {
+    client.destroy();
+  } else {
+    client.end(answer.subarray(0, answer.indexOf(after) + after.length));
+  }
 }
 
 /**
@@ -30,7 +40,7 @@ export async function proxyTo(t: TestContext, options: DatabaseOptions) {
     const line = [client, real] as const;
     lines.add(line);
     /** Settled when the statement passes: a test can take its plan back before the server has answered. */
-    let due: { does: Plan["does"]; answersLeft: number } | undefined;
+    let due: (Omit<Plan, "at"> & { answersLeft: number }) | undefined;
     let isHeld = false;
     let isDelayed = false;
     client.on("data", (data) => {
@@ -42,11 +52,11 @@ export async function proxyTo(t: TestContext, options: DatabaseOptions) {
         return;
       }
       if (plan !== undefined && isMeant) {
-        due = { does: plan.does, answersLeft: answersBefore };
+        due = { ...plan, answersLeft: answersBefore };
       }
       real.write(data);
     });
-    real.on("data", (data) => {
+    real.on("data", (data: Buffer) => {
       if (isHeld) {
         held.push(() => client.write(data));
       } else if (due === undefined) {
@@ -55,7 +65,7 @@ export async function proxyTo(t: TestContext, options: DatabaseOptions) {
         due.answersLeft -= 1;
         client.write(data);
       } else if (due.does === "cut") {
-        client.destroy();
+        cutAfter(client, data, due.after);
       } else {
         isHeld = true;
         held.push(() => client.write(data));

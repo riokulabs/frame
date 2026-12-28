@@ -13,6 +13,7 @@ const connectionWith = (openedAs: number | undefined, now: unknown): Connection 
     return { rows: [{ number: now }], columns: ["number"], types: [undefined], count: 1 };
   },
   openedAs: async () => openedAs,
+  finish: async () => true,
   isAsFound: async () => true,
   ...{ works: () => true, breakOff: () => {}, clean: async () => {}, end: async () => {} },
 });
