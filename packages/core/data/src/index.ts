@@ -60,6 +60,7 @@ export {
   type PartAccess,
   RaisedDataError,
   type RecordStore,
+  RefusedWriteError,
   type RequestKey,
   type Save,
   secretCounts,

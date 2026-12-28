@@ -2,6 +2,7 @@
 import type { Json } from "@unpublished/contracts";
 import { type Session, stored } from "@unpublished/database";
 import { RaisedDataError } from "../error.ts";
+import { atOnce, type Put } from "../held-writes.ts";
 import { take } from "./made.ts";
 import type { JobInTry, NewJob } from "./save.ts";
 
@@ -15,6 +16,7 @@ export async function writeJobs(
   newId: () => string,
   jobs: readonly NewJob[],
   clock?: () => Date,
+  put: Put = atOnce(session),
 ): Promise<void> {
   if (jobs.length === 0) {
     return;
@@ -40,7 +42,8 @@ export async function writeJobs(
   });
   let [from, text] = [0, 0];
   const write = async (to: number) => {
-    await session.run(session.build.insertInto("sys_job").values(rows.slice(from, to)));
+    const query = session.build.insertInto("sys_job").values(rows.slice(from, to));
+    await put({ into: "sys_job", query, values: jobs.slice(from, to).map(({ input }) => input) });
     [from, text] = [to, 0];
   };
   for (const [index, { input }] of jobs.entries()) {

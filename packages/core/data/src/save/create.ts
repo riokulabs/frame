@@ -3,6 +3,7 @@ import type { Principal } from "@unpublished/access";
 import type { RecordValues } from "@unpublished/contracts";
 import { type Collection, pointsToSeveral } from "@unpublished/schema";
 import { DataError } from "../error.ts";
+import type { Put } from "../held-writes.ts";
 
 import { contentOf } from "./content.ts";
 import { counted } from "./counter.ts";
@@ -27,6 +28,7 @@ export interface Creation extends Omit<Place, "catalog"> {
   readonly collection: Collection;
   readonly finals: Finals;
   readonly lookedUp: LookedUp;
+  readonly put: Put;
 }
 
 /** What the same caller has made before with the same content, as it is now (rule 28). */
@@ -66,7 +68,7 @@ export async function create(creation: Creation, given: RecordValues): Promise<C
     checkCount(value as readonly string[], undefined);
   }
   const record = { ...checked, filled: await counted(session, collection, filled) };
-  await writeNew(session, tables, record, chosen !== undefined);
+  await writeNew(session, tables, record, { isGiven: chosen !== undefined, put: creation.put });
   for (const one of several) {
     await writeLinks(session, tables, record, one, { gone: [], come: one.value as readonly string[] });
   }

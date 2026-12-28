@@ -39,6 +39,13 @@ const files = {
     ],
     takes: [{ id: "tak_ln_chair", thing: "pool", during: "period", of: "size", amount: "chairs" }],
   },
+  "schema/part.json": {
+    ...{ format: 1, id: "col_part", name: "part", plural: "parts", scope: "workspace" },
+    fields: [
+      { id: "fld_pt_code", name: "code", type: "string", max: 5, required: true, unique: true, ...usual },
+      { id: "fld_pt_pool", name: "pool", type: "relation", target: "pool", ...usual },
+    ],
+  },
   "schema/booking.json": {
     ...{ format: 1, id: "col_booking", name: "booking", plural: "bookings", scope: "workspace" },
     fields: [
@@ -64,7 +71,7 @@ const files = {
     const booking = ["create", "read", "update", "delete", "restore", "cancel", "reopen"].map((verb) => allow("booking." + verb));
     const orders = ["booking.order", "booking.promise", "desk.note.quick"].map((name) => allow(name));
     export const lead = defineRole("lead", { grants: [allow(["tent.create", "tent.read", "tent.update", "pool.create", "pool.read"]), allow("core.token.create"),
-      allow(["loan.create", "loan.read", "loan.update"]), ...booking, ...orders] });
+      allow(["loan.create", "loan.read", "loan.update"]), allow(["part.create", "part.read", "part.update", "part.twice", "pool.delete"]), ...booking, ...orders] });
     export const clerk = defineRole("clerk", { grants: [...booking, ...orders, allow("tent.read", {
       where: ({ record, principal }) => record.createdBy.eq(principal.member) })] });
     export const reader = defineRole("reader", { grants: [allow(["tent.read", "booking.read"])] });`,
@@ -79,6 +86,13 @@ const files = {
         else await data.booking!.create({ tent, period: { start, end } });
         // Its job is written after all is given out, and right before the end.
         if (how === "also") later(promised, { tent, start: "2098-01-01T08:00:00Z", end: "2098-01-01T09:00:00Z" });
+        return {};
+      } });`,
+  "features/parts.ts": `import { defineAction, string } from "@unpublished/sdk";
+    export const twice = defineAction("part.twice", { summary: "Adds", input: { code: string({ required: true }) }, output: {},
+      risk: "low", writes: ["part"],
+      async run({ data }, { code }) {
+        await data.part!.create({ code }).catch((error) => console.error("the code heard " + error.code + " of " + error.fields));
         return {};
       } });`,
   "node_modules/desk/package.json": { type: "module" },
@@ -178,6 +192,50 @@ test("(S) taken is said with the fields that were sent, over each way that an ap
   assert.deepEqual(await ask("POST", `/api/v1/bookings/${other.id}/restore`), taken);
 });
 
+test("S-055.1 whoever sends what the database refuses hears which field it was, and nothing of it is saved", async (t) => {
+  const { ask, holdAt, database, workspace, output } = await desk(t);
+  const pool = async () => String((await ask("POST", "/api/v1/pools", { size: 1 })).id);
+  await ask("POST", "/api/v1/parts", { code: "one" });
+  const { id } = await ask("POST", "/api/v1/parts", { code: "two", pool: await pool() });
+  const change = (body: object, seen = 1) =>
+    ask("PATCH", `/api/v1/parts/${id}`, body, ana, { "If-Match": `"${seen}"` });
+  const make = (body: object) => ask("POST", "/api/v1/parts", body);
+  /** Somebody deletes the pool after it was looked up, and right before the part is written. */
+  const withPoolGone = async (send: typeof make, code: string) => {
+    const gone = await pool();
+    const held = holdAt(code);
+    const answer = send({ code, pool: gone });
+    const letGo = await held;
+    await ask("DELETE", `/api/v1/pools/${gone}`);
+    letGo();
+    return answer;
+  };
+  const takenCode = [409, "data.conflict", ["code"]];
+  const goneTarget = [404, "data.not_found", ["pool"]];
+  const tooLong = [422, "input.invalid", ["code"]];
+  const cases: Readonly<Record<string, readonly [answer: () => Promise<unknown>, wanted: readonly unknown[]]>> = {
+    "a new record with a value that is taken": [() => make({ code: "one" }), takenCode],
+    "a change to a value that is taken": [() => change({ code: "one" }), takenCode],
+    "a new record whose target has just gone": [() => withPoolGone(make, "new-1"), goneTarget],
+    "a change whose target has just gone": [() => withPoolGone(change, "new-2"), goneTarget],
+    "a new record with a value that is too long": [() => make({ code: "longer" }), tooLong],
+    "a change to a value that is too long": [() => change({ code: "longer" }), tooLong],
+    "a change of an old version": [() => change({ code: "three" }, 7), [412, "data.version_conflict", undefined]],
+    "code that goes on after it was refused": [() => ask("POST", "/api/v1/parts/twice", { code: "one" }), takenCode],
+  };
+  for (const [name, [answer, wanted]] of Object.entries(cases)) {
+    assert.deepEqual(await answer(), wanted, name);
+  }
+  // It hears it where it asked, and not only after its end.
+  assert.match(output.stderr, /the code heard data\.conflict of code/);
+  const codes = await database.read(workspace, ({ build, rows }) =>
+    rows(build.selectFrom("part").select("code").where("workspace_id", "=", workspace).orderBy("code"), {
+      code: "text",
+    }),
+  );
+  assert.deepEqual(codes, [{ code: "one" }, { code: "two" }]);
+});
+
 test("(S) a tent that is hidden, of another company or not there gives one answer, taken or free", async (t) => {
   const { ask, tent, book, count, database, workspace } = await desk(t);
   const [free, busy, foreign, foreignBusy] = [await tent(), await tent(), randomUUIDv7(), randomUUIDv7()];
@@ -260,12 +318,12 @@ test("S-056.1 while many book one tent without a pause, whoever only looks at th
  */
 const messages = {
   postgres: {
-    token: { nothing: 1, list: 5, change: 12, booking: 14 },
-    cookie: { nothing: 4, list: 5, change: 15, booking: 17 },
+    token: { nothing: 1, list: 5, change: 7, booking: 10 },
+    cookie: { nothing: 4, list: 5, change: 10, booking: 13 },
   },
   mariadb: {
-    token: { nothing: 3, list: 16, change: 30, booking: 34 },
-    cookie: { nothing: 14, list: 16, change: 41, booking: 45 },
+    token: { nothing: 3, list: 16, change: 20, booking: 26 },
+    cookie: { nothing: 14, list: 16, change: 31, booking: 37 },
   },
 }[engine];
 type Counted = keyof typeof messages.token;
