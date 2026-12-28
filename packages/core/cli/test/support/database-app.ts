@@ -60,7 +60,7 @@ export async function appAfter(t: TestContext, ...steps: readonly Step[]) {
     const read = await readModel(app);
     assert.ok(read.ok && (await planMigration(app, read.value.model, read.value.packages)).ok);
     const finished = await finishMigration(app, { slug: "first" });
-    assert.ok(finished.ok);
+    assert.ok(finished.ok && finished.file !== undefined);
     file = finished.file;
   }
   if (steps.includes("expand")) {

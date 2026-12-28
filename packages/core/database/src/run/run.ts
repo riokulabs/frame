@@ -36,6 +36,7 @@ import { removeIfEmpty } from "./remove-months.ts";
 import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 import { expandControlForms, expandForms } from "./run-forms.ts";
 
+export { describeCode } from "./by-code/by-code.ts";
 export { clockOf, type DatabaseClock, newIdAt } from "./clock.ts";
 export { whileCommandRuns, whileCounted } from "./command-process.ts";
 export type { ConnectionsFound } from "./connections.ts";
@@ -118,6 +119,19 @@ export const contract = (options: RunOptions): Promise<Outcome<RunResult>> => co
 export const contractWithin = (options: RunOptions, waits: Waits, known = ourForms): Promise<Outcome<RunResult>> =>
   runWith(options, waits, contractWith, known);
 
+/** Code is refused until the run can carry it out, or the new field would stay empty and nobody would hear of it. */
+function refusedAtOnce(app: AppAccount | undefined, { finished }: History): MigrationProblem | undefined {
+  const withCode = finished.find(({ migration }) => migration.code !== undefined);
+  return withCode === undefined
+    ? wrongAccount(app)
+    : {
+        code: "migration.unsupported_change",
+        message: "This version of the framework cannot run the code of a migration yet.",
+        where: [{ file: `migrations/${withCode.name}.ts` }],
+        fix: "Take the code out and plan again, and fill the field with an action of the app.",
+      };
+}
+
 async function runWith(
   { database, app, controlName, history, historyDays, work, agreed, signal, onWarning }: RunOptions,
   waits: Waits,
@@ -129,7 +143,7 @@ async function runWith(
   if (!given.ok) {
     return given;
   }
-  const wrong = wrongAccount(app);
+  const wrong = refusedAtOnce(app, given.history);
   if (wrong !== undefined) {
     return { ok: false, problems: [wrong] };
   }

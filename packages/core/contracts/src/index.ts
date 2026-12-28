@@ -100,6 +100,7 @@ export {
 } from "./call.ts";
 export { type Can, type CanOfCode, canOfCode, untilCanEnds } from "./can.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
+export { changeRecords, type RecordChange, readRecordChange } from "./change-records.ts";
 export { closestName } from "./closest-name.ts";
 export {
   type AskedMoment,

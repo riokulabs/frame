@@ -10,14 +10,15 @@ Show what changes since the last migration, and write it to migrations/next.json
 npx fw-dev migrate plan [options]
 ```
 
-It also writes the names of the collections for TypeScript, to .types. It runs no code of the app or a plugin, reads nothing from outside, and connects to nothing.
+It also writes the names of the collections for TypeScript, to .types. It reads nothing from outside and connects to nothing. Only if the migration has code of its own, it runs code: that of the migration in a process that can open no file and no connection, and that of the app and its plugins, to look who may read the new fields. So use it with code only in an app that you trust.
 
-| Option              | Needed | What it does                                                         |
-| ------------------- | ------ | -------------------------------------------------------------------- |
-| `--answers <value>` | no     | A JSON file with a yes for each loss, and fill values                |
-| `--app <value>`     | no     | The folder of the app, in place of the nearest one from here upwards |
-| `--help`            | no     | Show this text                                                       |
-| `--json`            | no     | Give the answer as one JSON object                                   |
+| Option              | Needed | What it does                                                                      |
+| ------------------- | ------ | --------------------------------------------------------------------------------- |
+| `--answers <value>` | no     | A JSON file with a yes for each loss, and fill values                             |
+| `--code <value>`    | no     | Begin code in migrations/next.ts that works out the new fields of this collection |
+| `--app <value>`     | no     | The folder of the app, in place of the nearest one from here upwards              |
+| `--help`            | no     | Show this text                                                                    |
+| `--json`            | no     | Give the answer as one JSON object                                                |
 
 ```text
 Planned in migrations/next.json:
@@ -34,14 +35,15 @@ Close the planned migration, so that it can be brought to a database.
 npx fw-dev migrate finish [options]
 ```
 
-It runs no code of the app or a plugin, reads nothing from outside, and connects to nothing.
+It also writes down the code of a finished migration anew that somebody has corrected. It reads nothing from outside and connects to nothing. Only if the migration has code of its own, it runs code: that of the migration in a process that can open no file and no connection, and that of the app and its plugins, to look who may read the new fields. So use it with code only in an app that you trust.
 
-| Option           | Needed | What it does                                                         |
-| ---------------- | ------ | -------------------------------------------------------------------- |
-| `--name <value>` | yes    | A short name, such as add-priority                                   |
-| `--app <value>`  | no     | The folder of the app, in place of the nearest one from here upwards |
-| `--help`         | no     | Show this text                                                       |
-| `--json`         | no     | Give the answer as one JSON object                                   |
+| Option              | Needed | What it does                                                              |
+| ------------------- | ------ | ------------------------------------------------------------------------- |
+| `--name <value>`    | no     | A short name, such as add-priority. Not needed if only code was corrected |
+| `--answers <value>` | no     | A JSON file with a yes for what the code takes from personal fields       |
+| `--app <value>`     | no     | The folder of the app, in place of the nearest one from here upwards      |
+| `--help`            | no     | Show this text                                                            |
+| `--json`            | no     | Give the answer as one JSON object                                        |
 
 ## migrate expand
 
