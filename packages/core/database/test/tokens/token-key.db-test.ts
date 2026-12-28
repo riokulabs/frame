@@ -237,7 +237,8 @@ async function rowsRead(options: DatabaseOptions, table: string): Promise<number
 // MariaDB plans each statement when it runs.
 for (const isShared of [false, true]) {
   const connection = isShared ? "a connection that others share" : "a connection of its own";
-  onceOf(test)(`postgres: S-055.1 on ${connection}, a record and who asks stay quick after a table grew fast`, async (t) => {
+  const title = `postgres: S-055.1 on ${connection}, a record and who asks stay quick after a table grew fast`;
+  onceOf(test)(title, async (t) => {
     let database: Database | undefined;
     t.after(() => database?.close());
     const options = await emptyDatabase(t, "postgres");
