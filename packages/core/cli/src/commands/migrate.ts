@@ -81,31 +81,6 @@ async function askedFor(migration: Migration, agrees: (question: string) => Prom
 const frameworkInWords = ({ form, version, change, cost, part }: FormChange) =>
   `  form ${form} (version ${version}): ${change}: ${costs[cost]}${part === "contract" ? ", with contract, and there is no way back" : ""}`;
 
-/** Plans once more with each yes that the person gives. The plan has kept the other answers. */
-async function planAsking(
-  plan: (answers: Answers) => ReturnType<typeof planMigration>,
-  answers: Answers,
-  agrees: (question: string) => Promise<boolean>,
-) {
-  const first = await plan(answers);
-  if (!first.ok || first.migration === undefined) {
-    return first;
-  }
-  const said = await askedFor(first.migration, agrees);
-  return [...(said.confirm ?? []), ...(said.adopt ?? [])].length > 0 ? plan(said) : first;
-}
-
-/** `null` for the file if nothing changed. */
-function shownPlan(migration: Migration | undefined): Pick<Planned, "file" | "changes" | "needed"> {
-  return migration === undefined
-    ? { file: null, changes: [], needed: { confirm: [], adopt: [] } }
-    : {
-        file: "migrations/next.json",
-        changes: migration.changes.map((change) => changeInWords(migration, change)),
-        needed: neededIn(migration),
-      };
-}
-
 export const migratePlan: Command<Planned> = {
   name: "migrate plan",
   about: [
@@ -132,11 +107,13 @@ export const migratePlan: Command<Planned> = {
       return failed(late);
     }
     const unwritten = await writeNames(folder);
-    const planned = await planAsking(
-      (answers) => planMigration(folder, model, packages, answers),
-      given.answers,
-      agrees,
-    );
+    let planned = await planMigration(folder, model, packages, given.answers);
+    if (planned.ok && planned.migration !== undefined) {
+      const said = await askedFor(planned.migration, agrees);
+      if ([...(said.confirm ?? []), ...(said.adopt ?? [])].length > 0) {
+        planned = await planMigration(folder, model, packages, said); // The plan has kept the other answers.
+      }
+    }
     if (!planned.ok) {
       return failed(planned.problems);
     }
@@ -148,8 +125,10 @@ export const migratePlan: Command<Planned> = {
     const ofCode = "workedOut" in looked ? await showCode(folder, looked.workedOut) : { workedOut: [], warnings: [] };
     const framework = changesOfForms();
     const result: Planned = {
-      ...shownPlan(migration),
+      file: migration === undefined ? null : "migrations/next.json",
+      changes: migration?.changes.map((change) => changeInWords(migration, change)) ?? [],
       ...(framework.length > 0 && { framework: [...framework] }),
+      needed: migration === undefined ? { confirm: [], adopt: [] } : neededIn(migration),
       warnings: [
         ...[...warnings.map(asProblem), ...(migration === undefined ? [] : withoutFill(migration))].map(shown),
         ...unwritten,
