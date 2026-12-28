@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
-import type { DatabaseOptions, Engine } from "../../src/connect/connect.ts";
+import { type DatabaseOptions, type Engine, openPool } from "../../src/connect/connect.ts";
 import { usualWaits } from "../../src/run/carry-out.ts";
 import type { KnownForms } from "../../src/run/forms.ts";
 import { contractWithin, expandWithin } from "../../src/run/run.ts";
@@ -112,16 +112,54 @@ export const numbersOf = async (database: DatabaseOptions) =>
   Object.values((await askServer(database, "SELECT begun, expanded, oldest, filled FROM sys_form"))[0] ?? {}).map(
     Number,
   );
-/** A process waits to write its row, because `contract` lets none start at this moment. */
-export const startsToWait = async (database: DatabaseOptions): Promise<boolean> =>
+const isWaitingWith = async (database: DatabaseOptions, statement: string): Promise<boolean> =>
   (
     await askServer(
       database,
       database.engine === "postgres"
-        ? "SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'INSERT INTO sys_process%'"
-        : "SELECT 1 FROM information_schema.processlist WHERE info LIKE 'INSERT INTO sys_process%'",
+        ? `SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '${statement}%'`
+        : `SELECT 1 FROM information_schema.processlist WHERE info LIKE '${statement}%'`,
     )
   ).length > 0;
+/** A process waits to write its row, because `contract` lets none start at this moment. */
+export const startsToWait = (database: DatabaseOptions) => isWaitingWith(database, "INSERT INTO sys_process");
+
+/** For each connection that begins meanwhile, on the whole server. No other file with a database runs on it at the same time. */
+export async function withoutSnapshotIsolation<T>(database: DatabaseOptions, work: () => Promise<T>): Promise<T> {
+  if (database.engine === "postgres") {
+    return work();
+  }
+  try {
+    await askServer(database, "SET GLOBAL innodb_snapshot_isolation = 0");
+    const [begins] = await askServer(database, "SELECT @@SESSION.innodb_snapshot_isolation AS value");
+    assert.equal(Number(begins?.["value"]), 0, "A new connection still has it.");
+    return await work();
+  } finally {
+    await askServer(database, "SET GLOBAL innodb_snapshot_isolation = 1");
+  }
+}
+
+const closes = { postgres: "LOCK TABLE sys_process", mariadb: "SELECT count(*) FROM sys_process FORCE INDEX" };
+/** Another server has written its row and saves it only when `contract` waits for that. Gives what `contract` answers. */
+export async function savedWhileContractWaits(
+  database: DatabaseOptions,
+  contract: () => ReturnType<typeof contractWithin>,
+  insert: string,
+) {
+  const pool = await openPool({ ...database, max: 1 });
+  try {
+    return await pool.use(async ({ query }) => {
+      await query("BEGIN", []);
+      await query(insert, []);
+      const running = contract();
+      await until(() => isWaitingWith(database, closes[database.engine]), "It did not wait for the row.");
+      await query("COMMIT", []);
+      return await running;
+    });
+  } finally {
+    await pool.close();
+  }
+}
 export async function until(isTrue: () => Promise<boolean>, what: string): Promise<void> {
   const end = performance.now() + 15_000;
   while (!(await isTrue())) {

@@ -11,7 +11,15 @@ import { proxyTo } from "../support/proxy.ts";
 import { recordsOf } from "../support/records.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
 import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
-import { numbersOf, startsToWait, twoForms, until, watchedContract } from "../support/two-forms.ts";
+import {
+  numbersOf,
+  savedWhileContractWaits,
+  startsToWait,
+  twoForms,
+  until,
+  watchedContract,
+  withoutSnapshotIsolation,
+} from "../support/two-forms.ts";
 
 const loose = { required: false, unique: false } as const;
 const link = (id: string, name: string, target: Ref): Field => ({
@@ -135,9 +143,17 @@ for (const engine of engines) {
 
     const unasked = await withoutYes();
     assert.equal(unasked.ok ? "ok" : unasked.problems[0]?.code, "migration.confirm_loss");
+    assert.equal(await fresh.says("stop"), "stopped");
+    // The row of an old one is saved while contract waits for the list. Whoever runs the server can have turned off what makes MariaDB
+    // say that something came in between.
+    const older = `INSERT INTO sys_process (id, migration, seen_at) VALUES ('${idOf(99)}', 'x', ${{ postgres: "clock_timestamp()", mariadb: "UTC_TIMESTAMP(3)" }[engine]})`;
+    const met = await withoutSnapshotIsolation(database, () => savedWhileContractWaits(database, contract, older));
+    assert.equal(met.ok ? "ok" : met.problems[0]?.code, "migration.still_in_use");
+    assert.deepEqual(await numbersOf(database), [2, 2, 1, 1]);
+    await askServer(database, "DELETE FROM sys_process");
+
     // An old one starts right behind the last look at the processes, and before older versions are shut out. No other server gives a sign
     // meanwhile, so the one that waits is this one.
-    assert.equal(await fresh.says("stop"), "stopped");
     const proxy = await proxyTo(t, database);
     proxy.plan({ at: /UPDATE sys_form SET oldest/, does: "delay" });
     const running = contract(proxy.options);
