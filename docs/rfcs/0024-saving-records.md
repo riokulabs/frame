@@ -45,7 +45,7 @@ async run(ctx, input) {
 
 1. Step 9 of RFC 23 locks each record that the input names, if the catalog says that the action changes or deletes that collection or a field of it. An action that it calls counts too, and so on. The others are only read again.
 2. Locks are taken by collection, by its whole name with `<`, and in each by ID (RFC 16 rule 33). A later call of `ctx.data` locks what it changes at that moment, if it is not locked yet.
-3. What was read before a lock is never used. If one record is locked, the statement that locks it gives its own columns too, as they are after the wait (RFC 16 rule 33). Everything else is read by a statement that begins after the lock: links of a field with several, related records, and what a condition asks for. PostgreSQL reads only the locked row anew after a wait. What the same statement takes from other tables would be from before it.
+3. What was read before a lock is never used. If one record is locked, the statement that locks it gives its own columns too, as they are after the wait (RFC 16 rule 33). Everything else is read by a statement that begins after the lock: links of a field with several, related records, and what a condition asks for. PostgreSQL reads only the locked row anew after a wait. What the same statement takes from other tables would be from before it. RFC 81 rules 19 to 23 say when this statement also looks who asks and whether they may see the record.
 4. A record that is not there after locking gives `data.not_found`.
 
 ### Rights
