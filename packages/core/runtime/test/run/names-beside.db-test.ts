@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { stored } from "@unpublished/database";
+import { readModel } from "@unpublished/runtime";
+import { appWith } from "../support/example-app.ts";
 import { engine } from "../support/watched-server.ts";
 import { twoCompanies } from "./support/two-companies.ts";
 
@@ -9,7 +11,7 @@ const texts = "fwWho fwPart fwProof fwOpen fwRows0 part value0 value1 value2 gra
 const field = (name: string, more: object = {}) => ({ id: `fld_${name.toLowerCase()}`, name, type: "string", personal: false, ...more });
 const collection = (name: string, plural: string, fields: object[]) => JSON.stringify({ format: 1, id: `col_${name}`, name, plural, scope: "workspace", fields });
 const files = {
-  "schema/w0.json": collection("w0", "links", [...texts.map((name) => field(name)), field("value0size", { type: "text" }), field("total", { type: "integer" }), field("parent", { type: "relation", target: "who" }), field("target", { type: "relation", target: "who", many: true, onDelete: "unlink" })]),
+  "schema/w0.json": collection("w0", "links", [...texts.map((name) => field(name)), field("value0size", { type: "text" }), field("total", { type: "integer" }), field("parent", { type: "relation", target: "who" }), field("target", { type: "relation", target: "who", many: true, onDelete: "unlink", inverse: "grants" })]),
   "schema/who.json": collection("who", "numbereds", [field("name", { id: "fld_whoname" }), field("value0", { id: "fld_whovalue" })]),
   "access/names.ts": `import { allow, defineRole } from "@unpublished/sdk";
     const all = ["read", "create", "update", "delete", "restore"]; const both = ["who.read", "who.create"];
@@ -22,6 +24,8 @@ const files = {
 };
 
 test("names that our statements use", { timeout: 150_000 }, async (t) => {
+  const model = await readModel(await appWith({ "app.config.json": { app: "helpdesk", plugins: [] }, "schema/w0.json": files["schema/w0.json"], "schema/who.json": files["schema/who.json"] }));
+  assert.ok(model.ok, `\nTRIAL schema: ${JSON.stringify(model.ok ? "" : model.problems).slice(0, 3000)}`);
   const { ask, tokenFor, signIn, change } = await twoCompanies(t, {}, files);
   const lines: string[] = [];
   const [token, cookie] = [await tokenFor("acme"), await signIn("ana")];
