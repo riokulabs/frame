@@ -15,8 +15,8 @@ export interface LockedRow {
   readonly row: OwnRow;
 }
 
-/** It stands beside the columns of the record. Theirs begin with a small letter, as each name of a field does. */
-const who = "_who";
+/** It stands beside the columns of the record. Theirs end with a letter or a digit, as each name of a field does. */
+const who = "who_";
 
 /**
  * Nothing if it does not go this way, or if no row came: it is hidden, not there, has another version, or somebody holds it. Nobody
