@@ -24,6 +24,7 @@ import type { Work } from "./repeat.ts";
 import { type Row, rowsOf, type Shape, type Whole, wholeOf } from "./rows.ts";
 import { type Ask, sharing } from "./sharing.ts";
 import { treeOf } from "./tied.ts";
+import { countsOf, writesTogether } from "./together.ts";
 import { type TokenKeyRow, tokenKeyStatements, tokenKeysFrom } from "./token-keys.ts";
 
 export interface Session {
@@ -42,11 +43,21 @@ export interface Session {
   /** Gives the number of rows that the condition found. */
   run(query: Compilable<unknown>): Promise<number>;
   /**
+   * Inserts and changes rows in several tables with one message, and gives the number of rows of each, as `run` does. Each writes given
+   * values, into a table of its own, and finds its rows by their IDs. They go in this order, so a record stands before what points to it.
+   */
+  runAll(writes: readonly Compilable<unknown>[]): Promise<readonly number[]>;
+  /**
    * Locks the rows with these IDs in one table of the workspace, in the order of their IDs, and gives those that exist.
    * Call it before you add a record that points to one of them (rule 35). With `version`, there is one ID. The
    * answer has it only if its row has this version and nobody else holds it: this does not wait.
    */
   lock(table: string, ids: readonly string[], version?: number): Promise<readonly string[]>;
+  /**
+   * Locks one row, and gives it as it is after the wait, like `whole`. Nothing if it is not there, or with `version` if it has another one or
+   * somebody else holds it. Only its own columns: what other tables hold has to be read behind it.
+   */
+  lockRow<const S extends Shape>(table: string, id: string, shape: S, version?: number): Promise<Whole<S> | undefined>;
   /**
    * Inserts one row whose key only one can have, and waits up to 2 seconds for another transaction that is saving the same
    * one. After "there" and "busy" the transaction can only end, and nothing of it is saved (rule 70).
@@ -121,14 +132,30 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
         ({ count }) => count,
         aboutOf(() => treeOf(statement)),
       ),
+    runAll: (writes) => {
+      const [first] = writes;
+      return first === undefined
+        ? Promise.resolve([])
+        : send(
+            writesTogether(engine, check, writes, workspaceId),
+            (answer) => countsOf(answer, writes),
+            aboutOf(() => treeOf(first)),
+          );
+    },
     lock: (table, ids, version) =>
       ids.length === 0
         ? Promise.resolve([])
         : send(
-            lockStatement(own, engine, table, ids, check, version),
+            lockStatement(own, engine, table, ids, check, { version }),
             (answer) => rowsOf(answer, { id: "id" }).map(({ id }) => String(id)),
             aboutTable("SelectQueryNode", table),
           ),
+    lockRow: (table, id, shape, version) =>
+      send(
+        lockStatement(own, engine, table, [id], check, { version, isWhole: true }),
+        (answer) => wholeOf(answer, shape)[0],
+        aboutTable("SelectQueryNode", table),
+      ),
     claim: (table, row) => {
       const statement = checked(own.build.insertInto(table).values(row));
       const about = aboutTable("InsertQueryNode", table);

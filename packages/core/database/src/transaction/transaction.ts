@@ -45,6 +45,7 @@ export type { Row, Shape, Whole } from "./rows.ts";
 export type { Session } from "./session.ts";
 export { checkedStatement } from "./tied.ts";
 export { TooManyValues } from "./to-sql.ts";
+export { isTogether, partOfBlock, questionOfPart } from "./together.ts";
 export { type TokenKeyRow, tokenKeyStatements, tokenKeysFrom } from "./token-keys.ts";
 export { type ColumnType, fromDriver, fromOther, stored } from "./values.ts";
 

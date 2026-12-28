@@ -18,6 +18,8 @@ export interface ServerCause {
   /** Of PostgreSQL a text, of MariaDB a number. */
   readonly code: string | number;
   readonly constraint?: string;
+  /** Where `constraint` stands. */
+  readonly table?: string;
   /** With placeholders. */
   readonly statement?: string;
 }
@@ -129,7 +131,11 @@ export function refused(
     return new DatabaseError("database.failed", "The database refused a statement.");
   }
   const { code, constraint, table } = refusal;
-  const cause: ServerCause = { code, ...(constraint === undefined ? {} : { constraint }), statement };
+  const cause: ServerCause = {
+    ...{ code, statement },
+    ...(constraint !== undefined && { constraint }),
+    ...(table !== undefined && { table }),
+  };
   if (away.has(code)) {
     return unavailable(cause);
   }
