@@ -28,6 +28,7 @@ export {
   DatabaseError,
   faultIn,
   isAway,
+  isForbidden,
   isFull,
   leavePool,
   markNamed,
