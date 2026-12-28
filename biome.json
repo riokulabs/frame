@@ -29,6 +29,10 @@
         "comparisons/payload/with-payload/payload.config.ts"
       ],
       "linter": { "rules": { "style": { "noDefaultExport": "off" } } }
+    },
+    {
+      "includes": ["comparisons/fastify-and-nestjs/with-packages/nestjs/**"],
+      "javascript": { "parser": { "unsafeParameterDecoratorsEnabled": true } }
     }
   ]
 }
