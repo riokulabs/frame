@@ -7,13 +7,16 @@ import { type Database, type DatabaseOptions, type Engine, openDatabase, poolOf 
 import { expand } from "../../src/run/run.ts";
 import { findTokens } from "../../src/tokens/look-up.ts";
 import { tokenKeysOf } from "../../src/tokens/tokens.ts";
+import { asKept } from "../../src/transaction/kept.ts";
 import { staysOf } from "../../src/transaction/settings.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines, onceOf } from "../support/empty-database.ts";
 import { historyOf, namesOf, outcomeOf } from "../support/history.ts";
+import { proxyTo } from "../support/proxy.ts";
 import { idOf } from "../support/tables.ts";
 import { askServer } from "../support/tables-on-server.ts";
+import { until } from "../support/two-forms.ts";
 
 const history = (t: TestContext) => historyOf(t, [[realCollection(app("col_ticket"), "ticket", [])], {}]);
 
@@ -218,6 +221,66 @@ for (const [engine, way] of engines.flatMap((one) =>
     const counts = () => waysToAsk[way](opened, workspace, secret);
     await assert.rejects(counts(), { code: "database.unavailable" });
     assert.equal(await counts(), false); // Both connections are closed.
+  });
+}
+
+/** How many rows of a table were read without a key. The server says it once every connection of the app has gone. */
+async function readWithoutKey(options: DatabaseOptions, table: string): Promise<number> {
+  const others = "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()";
+  await until(async () => (await askServer(options, others)).length === 0, "A connection of the app is still there.");
+  const read = `SELECT seq_tup_read AS count FROM pg_stat_user_tables WHERE relname = '${table}'`;
+  return Number((await askServer(options, read))[0]?.["count"]);
+}
+// MariaDB plans each statement when it runs.
+for (const isShared of [false, true]) {
+  const connection = isShared ? "a connection that others share" : "a connection of its own";
+  onceOf(test)(`postgres: S-055.1 on ${connection}, a record and who asks stay quick after a table grew fast`, async (t) => {
+    let database: Database | undefined;
+    t.after(() => database?.close());
+    const options = await emptyDatabase(t, "postgres");
+    assert.ok((await expand({ database: options, history: await history(t) })).ok);
+    const [workspace, member, token] = [idOf(1), idOf(2), idOf(3)];
+    const tables = ["ticket", "sys_token_secret"];
+    const add = (from: number, to: number) => {
+      const id = `('019b0000-0000-7000-8000-' || lpad(n::text, 12, '0'))::uuid FROM generate_series(${from}, ${to}) AS n`;
+      return [
+        `INSERT INTO ticket (workspace_id, version, edit_version, created_at, updated_at, id) SELECT '${workspace}', 1, 1, now(), now(), ${id}`,
+        `INSERT INTO sys_token_secret (workspace_id, token_id, hash, first, made_at, id) SELECT '${workspace}', '${token}', 'hash', 'fwt_', now(), ${id}`,
+      ];
+    };
+    await askServer(
+      options,
+      ...withToken({ workspace, member, token }),
+      // Otherwise it would look at them at some moment of the test by itself.
+      ...tables.map((table) => `ALTER TABLE ${table} SET (autovacuum_enabled = false)`),
+      ...add(10, 14),
+      ...tables.map((table) => `ANALYZE ${table}`),
+    );
+    const { options: through } = await proxyTo(t, options, isShared);
+    const opened = await openDatabase({ ...through, max: 1 });
+    database = opened;
+    const askBoth = async () => {
+      const record = await opened.read(
+        workspace,
+        ({ build, rows }) => {
+          const query = build.selectFrom("ticket").select("id");
+          return rows(asKept(query.where("workspace_id", "=", workspace).where("id", "=", idOf(12))), { id: "id" });
+        },
+        { alone: "record" },
+      );
+      const secrets = await findTokens(opened, workspace, [idOf(12)]);
+      assert.deepEqual([record, secrets.get(idOf(12))?.counts], [[{ id: idOf(12) }], true]);
+    };
+    // After some of them, the server may keep one plan for all that come later.
+    for (let count = 0; count < 10; count += 1) {
+      await askBoth();
+    }
+    await askServer(options, ...add(1000, 20_999));
+    await askBoth();
+    await opened.close();
+    for (const table of tables) {
+      assert.ok((await readWithoutKey(options, table)) < 1000, `All rows of ${table} were read to find one.`);
+    }
   });
 }
 
