@@ -32,20 +32,26 @@ const ids = async ({ build, rows }: Session) => {
 
 for (const engine of engines) {
   test(`${engine}: RFC 16 rules 20 and 21: a connection that breaks before saving, and while saving`, async (t) => {
-    const cases = [
+    const cases: readonly { at: RegExp; after?: string; code: string; left: readonly number[] }[] = [
       { at: /insert into/, code: "database.unavailable", left: [] },
       // The server had saved it. Doing it again would do it twice.
       { at: /COMMIT(?!T)/, code: "database.outcome_unknown", left: [1] },
+      // It said so, and the connection broke while it was cleaned. MariaDB cleans with a message of its own.
+      ...(engine === "postgres" ? [{ at: /COMMIT(?!T)/, after: "COMMIT\0", code: "saved", left: [1] }] : []),
     ];
-    for (const { at, code, left } of cases) {
+    for (const { at, after, code, left } of cases) {
       await using db = await desk(t, engine);
-      db.proxy.plan({ at, does: "cut" });
+      db.proxy.plan({ at, does: "cut", ...(after !== undefined && { after }) });
       let calls = 0;
       const run = (session: Session) => {
         calls += 1;
         return add(session, 1);
       };
-      await assert.rejects(db.transaction(acme, run), { name: "DatabaseError", code }, String(at));
+      const ended = await db.transaction(acme, run).then(
+        () => "saved",
+        (error) => error.code,
+      );
+      assert.equal(ended, code, String(at));
       assert.equal(calls, 1, String(at));
       assert.deepEqual(await db.saved(), left, String(at));
     }
