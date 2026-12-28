@@ -97,10 +97,9 @@ const beginnings = {
     `BEGIN ISOLATION LEVEL ${levels[kind]} ${access[kind]}; ${settings.postgres(statementMs)}`,
   ],
   // All in one message too: with `autocommit = 0`, the next statement begins a transaction. The cleaning takes these settings away.
-  // Newer servers call the first two `transaction_…`, and know these names as well.
   mariadb: (kind: keyof Calls, statementMs: number) => [
-    `${settings.mariadb(statementMs)}, tx_isolation = '${levels[kind].replace(" ", "-")}', ` +
-      `tx_read_only = ${kind === "read" ? 1 : 0}, autocommit = 0`,
+    `${settings.mariadb(statementMs)}, transaction_isolation = '${levels[kind].replace(" ", "-")}', ` +
+      `transaction_read_only = ${kind === "read" ? 1 : 0}, autocommit = 0`,
   ],
 };
 
