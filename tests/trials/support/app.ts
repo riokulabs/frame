@@ -8,7 +8,8 @@ export const repository = join(import.meta.dirname, "../../..");
 /** Node.js in the version of .node-version. */
 export const nodeImage =
   "docker.io/library/node@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214";
-export const command = join(repository, "packages/core/cli/dist/command.js");
+export const commandIn = (root: string) => join(root, "packages/core/cli/dist/command.js");
+export const command = commandIn(repository);
 
 export interface Change {
   readonly file: string;

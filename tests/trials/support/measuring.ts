@@ -9,21 +9,39 @@ export const hello = `import { route } from "@unpublished/sdk";
 export const hello = route("GET /hello", { from: "anyone", limit: "100000000 per minute", handle: () => ({ hello: "you" }) });
 `;
 
-/** A core has one or two processors. The app gets half of the cores, and the database and the callers a quarter each. */
-export function processorsFor() {
+function coresOfComputer() {
   const siblings = globSync("/sys/devices/system/cpu/cpu[0-9]*/topology/thread_siblings_list");
   const cores = [...new Set(siblings.map((file) => readFileSync(file, "utf8").trim()))].sort(
     (a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10),
   );
-  const [half, quarter] = [Math.floor(cores.length / 2), Math.floor(cores.length / 4)];
-  if (quarter === 0) {
-    throw new Error("This measurement needs a computer with 4 cores at least, and one with 16 for all rows.");
-  }
   const bound = (from: number, to: number) => {
     const boundTo = cores.slice(from, to).join(",");
     return { boundTo, processors: (cpus().length / cores.length) * (to - from), cores: to - from };
   };
+  return { cores, bound };
+}
+
+/** A core has one or two processors. The app gets half of the cores, and the database and the callers a quarter each. */
+export function processorsFor() {
+  const { cores, bound } = coresOfComputer();
+  const [half, quarter] = [Math.floor(cores.length / 2), Math.floor(cores.length / 4)];
+  if (quarter === 0) {
+    throw new Error("This measurement needs a computer with 4 cores at least, and one with 16 for all rows.");
+  }
   return { app: bound(0, half), database: bound(half, half + quarter), callers: bound(half + quarter, cores.length) };
+}
+/**
+ * For a computer that has only 2 cores, such as one of GitHub. The app still has its own, and that is what gets measured. The database
+ * and the callers share the rest.
+ */
+export function processorsInHalves(): Processors {
+  const { cores, bound } = coresOfComputer();
+  const half = Math.floor(cores.length / 2);
+  if (half === 0) {
+    throw new Error("This measurement needs a computer with 2 cores at least.");
+  }
+  const others = bound(half, cores.length);
+  return { app: bound(0, half), database: others, callers: others };
 }
 export type Processors = ReturnType<typeof processorsFor>;
 export type Place = Omit<Processors["app"], "cores">;
