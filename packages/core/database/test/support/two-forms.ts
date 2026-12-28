@@ -112,7 +112,8 @@ export const numbersOf = async (database: DatabaseOptions) =>
   Object.values((await askServer(database, "SELECT begun, expanded, oldest, filled FROM sys_form"))[0] ?? {}).map(
     Number,
   );
-const isWaitingWith = async (database: DatabaseOptions, statement: string): Promise<boolean> =>
+/** Whether a statement that begins like this waits for a lock. MariaDB says only that it runs. */
+export const isWaitingWith = async (database: DatabaseOptions, statement: string): Promise<boolean> =>
   (
     await askServer(
       database,

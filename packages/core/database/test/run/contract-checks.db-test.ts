@@ -1,6 +1,7 @@
 // RFC 19 rules 42 to 46 and 50: contracting begins only when nobody needs any more what was there before.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 import type { DatabaseOptions } from "../../src/connect/connect.ts";
 import { usualWaits } from "../../src/run/carry-out.ts";
 import { announce, contract, contractWithin, withdraw } from "../../src/run/run.ts";
@@ -24,6 +25,7 @@ import { engines, onceOf } from "../support/empty-database.ts";
 import { fillingIn } from "../support/filling.ts";
 import { expected, journalOn, letLeaseEnd, namesOf, outcomeOf } from "../support/history.ts";
 import { mortal } from "../support/mortal.ts";
+import { proxyTo } from "../support/proxy.ts";
 import { secret } from "../support/stopped-runs.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
 import { askServer } from "../support/tables-on-server.ts";
@@ -139,13 +141,22 @@ for (const engine of engines) {
     await askServer(database, `UPDATE sys_process SET seen_at = ${ago[engine](120)}`);
     await age(database, day, namesOf(history)[1] ?? "");
     const rows = () => askServer(database, "SELECT id FROM sys_process");
-    const watching = (silentMs: number) => contractWithin({ database, history }, { ...usualWaits, silentMs });
+    const watching = (silentMs: number, over = database) =>
+      contractWithin({ database: over, history }, { ...usualWaits, silentMs });
 
-    const running = outcomeOf(watching(1500));
-    await new Promise((go) => setTimeout(go, 700));
+    // The run finds it silent, and hears so only when it has given a sign again.
+    const proxy = await proxyTo(t, database);
+    proxy.plan({ at: /SELECT id, migration FROM sys_process/, does: "hold" });
+    const running = outcomeOf(watching(100, proxy.options));
+    while (proxy.kept() === 0) {
+      await pause(20);
+    }
     assert.equal((await rows()).length, 1);
     await as(database, (one) => announce(one, release(history, 1), idOf(1)));
-    assert.deepEqual(await running, ["migration.still_in_use"]);
+    proxy.plan(undefined);
+    // It keeps back each later answer on this connection too.
+    const letting = setInterval(proxy.letGo, 20);
+    assert.deepEqual(await running.finally(() => clearInterval(letting)), ["migration.still_in_use"]);
 
     await askServer(database, `UPDATE sys_process SET seen_at = ${ago[engine](120)}`);
     const began = performance.now();
