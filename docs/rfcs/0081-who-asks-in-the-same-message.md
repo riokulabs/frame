@@ -27,9 +27,9 @@ Nothing changes for whoever writes this, and nothing for whoever asks. In NestJS
 
 | Messages, with a token          | PostgreSQL | MariaDB |
 | ------------------------------- | ---------- | ------- |
-| A list or a record through REST | 5 → 2      | 11 → 2  |
-| The first question of a route   | 5 → 4      | 11 → 6  |
-| A change of one record          | 7 → 6      | 13 → 7  |
+| A list or a record through REST | 5 → 2      | 10 → 2  |
+| The first question of a route   | 5 → 4      | 10 → 5  |
+| A change of one record          | 7 → 6      | 14 → 7  |
 
 Before the arrow stands what [RFC 16](./0016-connections-and-transactions.md) rules 99 to 113 and [RFC 24](./0024-saving-records.md) rules 62 to 68 leave.
 
