@@ -15,7 +15,8 @@ const [begin, commit] = [question("BEGIN READ WRITE"), question("COMMIT")];
 const reading = question("BEGIN READ ONLY");
 /** The driver of MariaDB: the text with "do it", and from then on only the number that the server gave it. */
 const first = Buffer.concat([packet(0x16, "COMMIT"), packet(0x17, 0xff, 0xff, 0xff, 0xff, 0)]);
-const [again, other] = [packet(0x17, 7, 0, 0, 0, 0), packet(0x17, 8, 0, 0, 0, 0)];
+const again = packet(0x17, 7, 0, 0, 0, 0);
+const starts = packet(0x03, "START TRANSACTION READ WRITE");
 
 /** What a server hears for each thing that it says, while the line has the order to cut the next one that saves. */
 async function heardBy(engine: Engine, answer: (data: Buffer) => Buffer, cases: readonly (readonly Buffer[])[]) {
@@ -72,12 +73,17 @@ test("S-055.1 on MariaDB, a COMMIT that is only a number is cut too, and no othe
   const done = packet(0, 0, 0, 2, 0, 0, 0);
   const answer = (data: Buffer) => (data[4] === 0x16 ? Buffer.concat([packet(0, 7, 0, 0, 0, 0, 0, 0, 0), done]) : done);
   const { heard, reached, cuts } = await heardBy("mariadb", answer, [
-    [other, first, again],
-    [first, again],
-    [first, again],
-    [first],
+    [starts, first, starts, again],
+    [starts, first, starts, again],
+    [starts, first, starts, again],
+    [starts, first],
   ]);
-  assert.deepEqual(heard, [["answer", "answer", "answer"], ["answer", "cut"], ["answer", "cut"], ["cut"]]);
+  assert.deepEqual(heard, [
+    ["answer", "answer", "answer", "answer"],
+    ["answer", "answer", "answer", "cut"],
+    ["answer", "answer", "answer", "cut"],
+    ["answer", "cut"],
+  ]);
   assert.deepEqual(cuts, ["unanswered", "unheard", "unanswered"]);
   assert.equal(reached.filter((one) => one.equals(again)).length, 2);
 });
