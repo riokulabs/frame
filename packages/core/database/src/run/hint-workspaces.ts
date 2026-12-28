@@ -9,14 +9,15 @@ export const workspaceHint = -0.01;
 
 /**
  * Of the schema of the app: each table, and each part of one, whose primary key begins with the workspace and that does not have the
- * hint. A table that is split has two: one for itself, and one for all of its parts together.
+ * hint. A table that is split has two: one for itself, and one for all of its parts together. One of another account, such as a table for
+ * reports, is not ours to change, and would stop every run.
  */
 const without = `SELECT c.relname AS name, c.relkind = 'p' AS split
   FROM pg_class c
   JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
   JOIN pg_index i ON i.indrelid = c.oid AND i.indisprimary
   JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = i.indkey[0] AND a.attname = 'workspace_id'
-  WHERE c.relkind IN ('r', 'p') AND NOT coalesce(a.attoptions, '{}') @> ARRAY['n_distinct=${workspaceHint}']
+  WHERE c.relkind IN ('r', 'p') AND pg_has_role(c.relowner, 'USAGE') AND NOT coalesce(a.attoptions, '{}') @> ARRAY['n_distinct=${workspaceHint}']
   ORDER BY c.relname`;
 
 export interface WithoutHint {
