@@ -265,7 +265,7 @@ packages/core/database/src/
 
 | Code                          | When                    | What the person can do                                                                         |
 | ----------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
-| `migration.too_large`         | Rule 28, RFC 18 rule 22 | Contract first. Or remove now, and add in a later migration                                    |
+| `migration.too_large`         | Rule 28, RFC 18 rule 22 | Contract first. If old columns are too wide: what rule 28 says                                 |
 | `migration.wrong_start`       | Rule 27, RFC 18 rule 8  | Take one of the two files away and plan again                                                  |
 | `migration.changed`           | Rule 27, RFC 18 rule 9  | Bring the file back from Git, or plan and finish again                                         |
 | `migration.not_allowed`       | Rules 15, 55 and 63     | Use an account that may change tables                                                          |

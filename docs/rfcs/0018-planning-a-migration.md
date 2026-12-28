@@ -162,7 +162,7 @@ packages/core/database/src/
 | Code                           | When                    | What the person can do                                                                |
 | ------------------------------ | ----------------------- | ------------------------------------------------------------------------------------- |
 | `migration.unsupported_change` | Rules 12 and 21         | Take the change back, or add a new field                                              |
-| `migration.too_large`          | Rule 22, RFC 19 rule 28 | Contract first. Or remove now, and add in a later migration                           |
+| `migration.too_large`          | Rule 22, RFC 19 rule 28 | Contract first. If old columns are too wide: what rule 22 says                        |
 | `migration.name_in_use`        | Rule 14                 | Choose another name. It says who had it                                               |
 | `migration.confirm_loss`       | Rule 23                 | Say yes to this change, or take it back                                               |
 | `migration.unknown_change`     | Rule 25                 | Say yes to one of the changes that it lists                                           |
