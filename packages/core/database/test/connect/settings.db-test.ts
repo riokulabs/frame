@@ -207,7 +207,7 @@ test("postgres: (S) what a transaction sets ends with it, so the next one on the
   try {
     await pool.use(async (connection) => {
       const seen = async () => ({ ...(await connection.query(allSettings, [])).rows[0] });
-      // The same connection all the time, and nobody cleans it in between: DISCARD ALL would hide a setting that stays.
+      // The same connection all the time, from a pool that keeps no settings.
       const { read, transaction } = callsOf("postgres", { ...pool, use: (run) => run(connection) });
       const before = await seen();
       const inside = {

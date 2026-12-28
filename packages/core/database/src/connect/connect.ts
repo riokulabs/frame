@@ -5,6 +5,7 @@ import type { Secret } from "@unpublished/contracts";
 import type { Ref } from "@unpublished/schema";
 import { beginStatement } from "../trace/trace.ts";
 import {
+  asNumber,
   type Calls,
   type ColumnType,
   callsOf,
@@ -13,13 +14,16 @@ import {
   isTogether,
   type Keeping,
   markNamed,
+  numberOf,
+  proofOfSettings,
   refused,
+  settingsThatStay,
   unavailable,
 } from "../transaction/transaction.ts";
 import { type AppPool, appPoolOver, type PoolWatch, type PoolWithSpare } from "./app-pool.ts";
 import type { Place } from "./fair-queue.ts";
 import { openMariadb, refusalInMariadb } from "./mariadb.ts";
-import { type Names, namesFor, namesOnLine } from "./names.ts";
+import { type Names, namesFor, namesOnLine, tooManyPrepared } from "./names.ts";
 import { timeOfNow } from "./place.ts";
 import { poolOver } from "./pool.ts";
 import { openPostgres, refusalInPostgres } from "./postgres.ts";
@@ -89,13 +93,20 @@ export interface Line {
   named?(name: string, text: string, values: readonly unknown[]): Promise<Answer>;
   /** The part of this text that the server has refused with this error, if it is one of several that went together. */
   failedPart?(error: unknown, text: string): Promise<string | undefined>;
-  /** Takes away what a caller left: settings, temporary tables, locks. Fails when a transaction is open, or undoes it. */
-  clean(): Promise<void>;
   /**
-   * Ends a transaction and cleans, in one message. `onAnswer` hears the answer to each statement at once: whatever fails after the
+   * Takes away what a caller left: settings, temporary tables, locks. Fails when a transaction is open, or undoes it. `behind` gives
+   * the settings that stay on this connection.
+   */
+  clean(behind?: string): Promise<void>;
+  /**
+   * Ends a transaction, and cleans in the same message if it has to. `onAnswer` hears the answer to each statement at once: whatever fails after the
    * first one, it has ended as that says. Absent where one message is one statement.
    */
-  finish?(how: EndOfTransaction, onAnswer: (answer: string) => void): Promise<void>;
+  finish?(
+    how: EndOfTransaction,
+    onAnswer: (answer: string) => void,
+    behind: { readonly cleans: boolean; readonly settings: string | undefined },
+  ): Promise<void>;
   /** What the server said with its last answer. Absent where nobody has to know it. */
   isInTransaction?(): boolean;
   end(): Promise<void>;
@@ -120,8 +131,9 @@ export interface Connection {
   /**
    * Ends a transaction, and cleans with it where that is one message. False if the server has ended it in the other way. It throws
    * only without an answer to that: when the cleaning fails, the connection is closed, and the transaction has ended all the same.
+   * `leavesNothing`: no statement in it can have left something. Then a connection that keeps its settings is not reset.
    */
-  finish(how: EndOfTransaction): Promise<boolean>;
+  finish(how: EndOfTransaction, leavesNothing?: boolean): Promise<boolean>;
   works(): boolean;
   /** Does not throw: when it cannot be cleaned within 5 seconds, like a statement, it is broken off. */
   clean(): Promise<void>;
@@ -130,6 +142,11 @@ export interface Connection {
    * follows. On MariaDB nobody can say it, so it is always true there, and the connection is cleaned all the same.
    */
   isAsFound(): Promise<boolean>;
+  /**
+   * What `proofOfSettings` says as long as the settings of this connection are as they were given. Undefined if none stay there: a
+   * program in between may share it with others (RFC 81 rule 1).
+   */
+  proof?(): string | undefined;
   breakOff(): void;
   end(): Promise<void>;
   /** As `openedAs` of its line. */
@@ -158,6 +175,7 @@ export interface Pool {
 const firstMs = 5000;
 const openMs = 20_000;
 const cleanMs = 5000;
+const mostUses = 1000;
 const endMs = 1000;
 const drivers = {
   postgres: { name: "pg", open: openPostgres, refusalOf: refusalInPostgres },
@@ -194,6 +212,8 @@ type Opening = DatabaseOptions & {
   readonly names: Names;
   /** Hears what each server says of itself, such as `16.4 (Debian 16.4-1)` or `11.8.3-MariaDB-ubu2404`. */
   readonly hearsVersion?: ((version: string, isInCluster: boolean) => void) | undefined;
+  /** For a running app. A migration has limits of its own. */
+  readonly keepsSettings?: boolean;
 };
 
 /** Gives the connection at once and says in `ready` when it can be used, so that it can be broken off before that. */
@@ -221,7 +241,8 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
       socket.destroy();
       return found;
     }
-    if (name !== undefined && options.names.refused(found.cause?.code, text)) {
+    const code = found.cause?.code;
+    if ((name !== undefined || code === tooManyPrepared) && options.names.refused(code, text)) {
       markNamed(found);
     }
     return socket.destroyed ? unavailable() : found;
@@ -253,8 +274,14 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
   };
   const running = new Set<Promise<unknown>>();
   let isClean = false;
+  let hasLeftNothing = false;
+  /** Since the last reset, which takes away what nobody thought of. */
+  let uses = 0;
+  let proof: string | undefined;
+  const behind = () => (proof === undefined ? undefined : settingsThatStay[options.engine]);
   const timed = <T>(text: string, ask: () => Promise<T>): Promise<T> => {
     isClean = false;
+    hasLeftNothing = false;
     const hasAnswered = timeOfNow()?.begin("database");
     const endPart = beginStatement(options.engine, text);
     const answer = ask();
@@ -271,19 +298,26 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
     return answer;
   };
   const query: Connection["query"] = (text, values, isKept) => timed(text, () => send(text, values, isKept));
-  const finish: Connection["finish"] = async (how) => {
+  /** But not for ever: a reset now and then takes away what nobody thought of. */
+  const mayStay = () => proof !== undefined && uses < mostUses;
+  const finish: Connection["finish"] = async (how, leavesNothing = false) => {
     const opened = await line;
     if (opened.finish === undefined) {
       await query(how, []);
+      hasLeftNothing = leavesNothing;
       return true;
     }
+    const cleans = !(leavesNothing && mayStay());
+    uses = cleans ? 0 : uses + 1;
     const answers: string[] = [];
     await timed(how, async () => {
       try {
         if (socket.destroyed) {
           throw unavailable();
         }
-        await unlessBroken(opened.finish?.(how, (answer) => answers.push(answer)) ?? Promise.resolve());
+        await unlessBroken(
+          opened.finish?.(how, (answer) => answers.push(answer), { cleans, settings: behind() }) ?? Promise.resolve(),
+        );
         isClean = true;
       } catch (error) {
         const found = error instanceof DatabaseError ? error : failure(error, how, undefined);
@@ -304,16 +338,30 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
     openedAs: async () => (await line).openedAs,
     async isAsFound() {
       const { isInTransaction } = await line;
-      isClean = isInTransaction?.() === false;
+      // With a proof, the statement itself has asked MariaDB whether a transaction is open.
+      isClean = isInTransaction === undefined ? proof !== undefined : !isInTransaction();
       return isClean || isInTransaction === undefined;
     },
+    proof: () => proof,
+
     async clean() {
       if (isClean) {
         return;
       }
       const limit = setTimeout(breakOff, cleanMs);
       // The MariaDB driver sends a statement in two steps, and would clean between them.
-      const cleaned = Promise.allSettled(running).then(async () => (await line).clean());
+      const cleaned = Promise.allSettled(running).then(async () => {
+        const opened = await line;
+        const settings = behind();
+        uses += 1;
+        // On MariaDB the reset would throw away what was prepared, and then each statement is prepared again.
+        if (settings !== undefined && hasLeftNothing && mayStay() && options.names.areKept()) {
+          await opened.query(settings, []);
+          return;
+        }
+        uses = 0;
+        await opened.clean(settings);
+      });
       await unlessBroken(cleaned).catch(breakOff);
       clearTimeout(limit);
     },
@@ -323,6 +371,17 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
       clearTimeout(limit);
       breakOff();
     },
+  };
+  /** Gives the settings that stay, if this is a connection to the server itself, and says what proves them from now on. */
+  const settle = async (): Promise<string | undefined> => {
+    const { openedAs } = await line;
+    const [called] = (await query(`SELECT ${numberOf[options.engine]} AS number`, [])).rows;
+    if (openedAs === undefined || asNumber(called?.["number"]) !== asNumber(openedAs)) {
+      return undefined;
+    }
+    await query(settingsThatStay[options.engine], []);
+    const [given] = (await query(`SELECT ${proofOfSettings[options.engine]} AS proof`, [])).rows;
+    return String(given?.["proof"]);
   };
   const greet = async () => {
     await unlessBroken(line);
@@ -334,6 +393,9 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
     }
     const [cluster] = options.engine === "mariadb" ? (await query(membersQuestion, [])).rows : [];
     options.hearsVersion?.(String(shown), Number(cluster?.["members"] ?? 0) > 0);
+    if (options.keepsSettings) {
+      proof = await settle();
+    }
   };
   return { connection, ready: greet() };
 }
@@ -371,7 +433,7 @@ async function connect(options: Opening, ms: number, signal: AbortSignal | undef
  * has rules of its own for a server that is away.
  */
 export async function openPool(
-  options: DatabaseOptions & Pick<Opening, "hearsVersion"> & { readonly triesAgain?: boolean },
+  options: DatabaseOptions & Pick<Opening, "hearsVersion" | "keepsSettings"> & { readonly triesAgain?: boolean },
 ): Promise<PoolWithSpare> {
   const opening: Opening = { ...options, names: namesFor(options.onNamesOff) };
   const first = await connect(opening, firstMs, options.signal);
@@ -395,7 +457,7 @@ export async function openDatabase(options: DatabaseOptions): Promise<Database> 
     version ||= said;
     isInCluster ||= isMember;
   };
-  const pool = appPoolOver(await openPool({ ...options, hearsVersion }), options.max, {
+  const pool = appPoolOver(await openPool({ ...options, hearsVersion, keepsSettings: true }), options.max, {
     watch: options.watch,
     ownSchema: schemas[options.engine](options.name),
   });

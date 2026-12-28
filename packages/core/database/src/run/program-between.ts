@@ -2,15 +2,7 @@
 // (RFC 19 rule 14).
 import type { Connection, Engine, Pool } from "../connect/connect.ts";
 import type { MigrationProblem } from "../plan/plan.ts";
-import { DatabaseError } from "../transaction/transaction.ts";
-
-/** What the server calls this connection now. */
-export const numberOf: Readonly<Record<Engine, string>> = {
-  postgres: "pg_catalog.pg_backend_pid()",
-  mariadb: "CONNECTION_ID()",
-};
-/** When a connection opens, there are 4 bytes for the number, and that of MariaDB can become larger. */
-export const asNumber = (value: unknown): number => Number(BigInt.asUintN(32, BigInt(String(value))));
+import { asNumber, DatabaseError, numberOf } from "../transaction/transaction.ts";
 
 const why =
   "Its settings, such as how long it waits for a table, can get lost there, and stay on a connection that others get.";
