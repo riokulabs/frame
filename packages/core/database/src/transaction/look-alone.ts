@@ -88,7 +88,11 @@ export function lookOnce(engine: Engine, pool: AppPool, { kind, statement, value
       const answer = await connection.query(proving(engine, text), values[engine], hasNames);
       return { rows: answer.rows.filter((row) => row[key] !== null), found: await provedBy(connection, answer) };
     }
-    const asks = () => connection.query(engine === "mariadb" ? limits + text : text, values[engine], hasNames);
+    // Nobody has said here how PostgreSQL plans. With a name, it would keep the plan from when the tables were small.
+    const asks = () =>
+      engine === "mariadb"
+        ? connection.query(limits + text, values.mariadb, hasNames)
+        : connection.query(text, values.postgres, false);
     const { rows } = await all.run(kind, connection, asks);
     return { rows, found: (await connection.isAsFound()) ? "as given" : "open" };
   };

@@ -128,3 +128,41 @@ export function typesOf(model: Model): string {
     "",
   ].join("\n");
 }
+
+/**
+ * The text of the file with types beside the code of a migration: the fields of each collection before it and after it. A later schema
+ * changes nothing in it, so that the code still compiles then.
+ */
+export function typesOfMigration(before: readonly Collection[], after: readonly Collection[]): string {
+  const shared = (some: readonly Collection[], others: readonly Collection[]) =>
+    some.filter(({ owner, id }) => others.some((one) => one.owner === owner && one.id === id));
+  const side = (name: string, collections: readonly Collection[], part: Part) => [
+    `export interface ${name} {`,
+    ...collections
+      .toSorted((one, other) => (one.name < other.name ? -1 : 1))
+      .flatMap((one) => [
+        `  readonly ${literal(one.name)}: {`,
+        ...one.fields.map((field) => {
+          const mayBeNull = part === "record" || canBeNull(field) ? " | null" : "";
+          return `    readonly ${literal(field.name)}: ${typeOf(field, part)}${mayBeNull};`;
+        }),
+        "  };",
+      ]),
+    "}",
+  ];
+  const sides = [
+    ...side("Before", shared(before, after), "record"),
+    "",
+    ...side("After", shared(after, before), "create"),
+    "",
+  ].join("\n");
+  const used = ["Decimal", "Kinds", "Money", "Unavailable"].filter((name) =>
+    new RegExp(`\\b${name}\\b`, "u").test(sides),
+  );
+  return [
+    "// Written by `migrate plan` from the schema before and after this migration. Do not edit it.",
+    ...(used.length === 0 ? [] : [`import type { ${used.join(", ")} } from "@unpublished/sdk";`]),
+    "",
+    sides,
+  ].join("\n");
+}

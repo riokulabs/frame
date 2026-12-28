@@ -7,8 +7,9 @@ import { differenceSince, nothingStored } from "./difference.ts";
 import { isFromPlugin, type LeftBehind, leftBehindIn } from "./hidden-fields.ts";
 import { readHistory } from "./history.ts";
 import { type Answers, giveAnswers } from "./losses.ts";
-import type { Adopted, Migration, Outcome } from "./migration.ts";
+import type { Adopted, Migration, MigrationProblem, Outcome } from "./migration.ts";
 import { namesInUse, storedNames } from "./names.ts";
+import { type DescribeCode, recordCode, type WorkedOutBy } from "./record-code.ts";
 import { tooLargeAlone, tooLargeTogether } from "./sizes.ts";
 import { removeUnfinished, unfinishedName, writeMigration } from "./write.ts";
 
@@ -22,15 +23,24 @@ export {
   type UnsupportedChange,
 } from "./compare.ts";
 export type { Cost } from "./cost.ts";
-export { checkHistory, finishMigration } from "./finish.ts";
+export { checkHistory, type FinishOptions, finishMigration, type MigrationFinished } from "./finish.ts";
 export { entriesAnew, entriesGone, type TakeEntry } from "./given-out.ts";
 export { isFromPlugin, type LeftBehind, storedCollections } from "./hidden-fields.ts";
 export { checkGiven, readHistory } from "./history.ts";
 export { lateUniqueIn, lateUniqueSince } from "./late-unique.ts";
 export { type Answers, findOpen } from "./losses.ts";
-export type { Adopted, History, Migration, MigrationCode, MigrationProblem, Outcome } from "./migration.ts";
+export type {
+  Adopted,
+  History,
+  Migration,
+  MigrationCode,
+  MigrationProblem,
+  Outcome,
+} from "./migration.ts";
 export { type NameInUse, namesInUse, type Past, storedNames } from "./names.ts";
+export type { DescribeCode, WorkedOutBy } from "./record-code.ts";
 export { type TooLarge, tooLargeTogether, tooLargeWith } from "./sizes.ts";
+export { beginCode, writeUnfinishedTypes } from "./write.ts";
 
 /**
  * Writes what changes since the last finished migration into `next.json`, or removes that file if nothing does.
@@ -83,6 +93,43 @@ export async function planMigration(
   const migration = await writeMigration(folder, unfinishedName, answered.migration);
   const leftBehind = leftBehindIn(gettingAdded(migration.changes), migration.hiddenFields ?? []);
   return { ok: true, migration, ...(leftBehind.length === 0 ? {} : { leftBehind }) };
+}
+
+/**
+ * What the code beside the plan works out, or what is wrong with it. Without a file, nothing. What only needs a yes stands in `open`,
+ * because `finishMigration` is the one that takes it.
+ */
+export async function describePlannedCode(
+  folder: string,
+  describe: DescribeCode,
+): Promise<Outcome<{ readonly workedOut: readonly WorkedOutBy[]; readonly open: readonly MigrationProblem[] }>> {
+  const read = await readHistory(folder);
+  if (!read.ok) {
+    return read;
+  }
+  const { finished, next, nextCode: text } = read.history;
+  if (text === undefined) {
+    return { ok: true, workedOut: [], open: [] };
+  }
+  const file = `migrations/${unfinishedName}.ts`;
+  if (next === undefined) {
+    const message = "Nothing changed in the schema, so this code has no field to work out.";
+    const fix = "add the field to the schema and plan again, or remove the code.";
+    return { ok: false, problems: [{ code: "migration.invalid_code", message, where: [{ file }], fix }] };
+  }
+  const described = await describe({ file, text });
+  if (!described.ok) {
+    return described;
+  }
+  const given = { file, text, changes: described.changes };
+  const before = finished.at(-1)?.migration;
+  const first = recordCode(next, before, given);
+  if (first.ok) {
+    return { ok: true, workedOut: first.workedOut, open: [] };
+  }
+  const open = first.problems.filter(({ change }) => change !== undefined);
+  const second = recordCode(next, before, given, { confirm: open.flatMap(({ change }) => change ?? []) });
+  return second.ok ? { ok: true, workedOut: second.workedOut, open } : second;
 }
 
 /** The collections that get a new field from a plugin. */

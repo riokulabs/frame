@@ -17,3 +17,4 @@ export {
   withoutMember,
 } from "./rule-of.ts";
 export type { Uses, Wholly } from "./uses.ts";
+export type { WorkedOutField } from "./worked-out.ts";

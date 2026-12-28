@@ -40,6 +40,8 @@ export interface Settings {
   secondsToWarn: number;
   /** How long the list of times says that a file takes. A file that needs far more is named at the end too. */
   secondsListed: (file: string) => number;
+  /** Such a file has the servers for itself. Of the others, two run at once. */
+  runsAlone: (file: string) => boolean;
   /** For a server to answer. */
   secondsToStart: number;
   cases: DatabaseCase[];
@@ -241,11 +243,17 @@ async function runAll(settings: Settings, started: Started[]): Promise<string[]>
     }
   }
   const slow: string[] = [];
-  for (const file of files) {
-    if (!(await runTests(settings, servers, file, slow))) {
-      failed.push(file);
+  const alone = files.filter(settings.runsAlone);
+  const others = files.filter((file) => !alone.includes(file));
+  const runEach = async (left: string[]) => {
+    for (let file = left.shift(); file !== undefined; file = left.shift()) {
+      if (!(await runTests(settings, servers, file, slow))) {
+        failed.push(file);
+      }
     }
-  }
+  };
+  await Promise.all([runEach(others), runEach(others)]);
+  await runEach(alone);
   if (slow.length > 0) {
     slow.forEach(report);
     report("       Split such a file, or let its tests share what they set up. Nothing fails by it.");
@@ -253,7 +261,7 @@ async function runAll(settings: Settings, started: Started[]): Promise<string[]>
   return failed;
 }
 
-/** One file after the other, on both servers at once. The last line says how it ended. */
+/** Two files at once, each on both servers, and then those that run alone. The last line says how it ended. */
 export async function testOnDatabases(settings: Settings): Promise<boolean> {
   const { program, files, report } = settings;
   // The proxy is for the tests that put one in front of an app: they have no time to fetch it themselves.

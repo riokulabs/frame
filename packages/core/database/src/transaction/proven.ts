@@ -47,7 +47,7 @@ export async function withoutBeginning<T>(connection: Connection, send: () => Pr
   }
 }
 
-/** `record`: one by its whole ID. Its plan is the same for each workspace, so PostgreSQL may keep it. */
+/** `record`: one by its whole ID. */
 export type Alone = "list" | "record";
 
 /**
@@ -93,7 +93,8 @@ export function aloneOn<T>(
         throw tryAgain();
       }
       const proving = `select ${proofColumns[engine]}, ${text.slice("select ".length)}`;
-      // With a name, PostgreSQL would after some time take one plan for a small and for a huge workspace.
+      // The settings that stay forbid PostgreSQL to keep a plan. For a list, one for a small and a huge workspace would be the worst, so
+      // it has no name either.
       const mayHaveName = isKept && hasNames && (engine === "mariadb" || kind === "record");
       const answer = await withoutBeginning(connection, () => connection.query(proving, values, mayHaveName));
       if (answer.rows.length > 0) {

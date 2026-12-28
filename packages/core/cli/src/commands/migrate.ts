@@ -1,9 +1,11 @@
-// `migrate plan` and `migrate finish` (RFC 26 rules 1, 8, 49 and 50, RFC 18), which read nothing from outside and ask no
-// database, and `migrate expand` (rules 28 and 48, RFC 19). None of them runs code of the app. `migrate contract` has its own file.
+// `migrate plan` and `migrate finish`, which read nothing from outside and ask no database, and `migrate expand`. Only for a migration with
+// code, the first two run code of the app. `migrate contract` has its own file.
 import type { Settings } from "@unpublished/contracts";
 import {
   type Answers,
+  type ChangeRef,
   changesOfForms,
+  describeCode,
   type FormChange,
   findOpen,
   finishMigration,
@@ -21,8 +23,13 @@ import { finishedOf, type ProgramBetween, runAt, warningTo } from "../migrations
 import { writeNames } from "../names-for-typescript.ts";
 import type { Command } from "../options.ts";
 import { targetOfApp } from "../target.ts";
+import { lookAtPlannedCode, showCode } from "./migration-code.ts";
 
-const safe = "It runs no code of the app or a plugin, reads nothing from outside, and connects to nothing.";
+const safe = [
+  "It reads nothing from outside and connects to nothing. Only if the migration has code of its own, it runs code: that of the",
+  "migration in a process that can open no file and no connection, and that of the app and its plugins, to look who may read",
+  "the new fields. So use it with code only in an app that you trust.",
+];
 
 /** What is missing, in the form of a file for `--answers`. */
 type Needed = {
@@ -37,17 +44,22 @@ type Planned = {
   /** What this version of the framework does with its own tables in a database that is older. No file has it. */
   framework?: FormChange[];
   needed: Needed;
+  /** What the code of the migration works out, such as "customer.fullName from first, last". Only with code. */
+  workedOut?: string[];
+  /** Only if `--code` has written the beginning of it. */
+  code?: string;
   warnings: Shown[];
 };
 
+const yesFor = ({ change, collection, field, part }: ChangeRef) => ({
+  change,
+  collection: { owner: collection.owner, id: collection.id },
+  ...(field !== undefined && { field: { owner: field.owner, id: field.id } }),
+  ...(part !== undefined && { part }),
+});
+
 const neededIn = ({ changes, adopted }: Migration): Needed => ({
-  confirm: changes
-    .filter(({ loss, confirmed }) => loss && confirmed !== true)
-    .map(({ change, collection, field, part }) => ({
-      ...{ change, collection },
-      ...(field === undefined ? {} : { field }),
-      ...(part === undefined ? {} : { part }),
-    })),
+  confirm: changes.filter(({ loss, confirmed }) => loss && confirmed !== true).map(yesFor),
   adopt: adopted.filter(({ confirmed }) => confirmed !== true).map(({ key, to }) => ({ key, to })),
 });
 
@@ -74,10 +86,13 @@ export const migratePlan: Command<Planned> = {
   about: [
     "Show what changes since the last migration, and write it to migrations/next.json",
     "It also writes the names of the collections for TypeScript, to .types.",
-    safe,
+    ...safe,
   ],
-  options: { answers: { type: "string", help: "A JSON file with a yes for each loss, and fill values" } },
-  async run({ folder, options: { answers: path }, agrees }) {
+  options: {
+    answers: { type: "string", help: "A JSON file with a yes for each loss, and fill values" },
+    code: { type: "string", help: "Begin code in migrations/next.ts that works out the new fields of this collection" },
+  },
+  async run({ folder, options: { answers: path, code }, agrees }) {
     const given = typeof path === "string" ? await readAnswers(path) : { ok: true as const, answers: {} };
     if (!given.ok) {
       return failed([given.problem]);
@@ -103,6 +118,11 @@ export const migratePlan: Command<Planned> = {
       return failed(planned.problems);
     }
     const { migration } = planned;
+    const looked = await lookAtPlannedCode(folder, migration, typeof code === "string" ? code : undefined);
+    if ("problems" in looked) {
+      return failed(looked.problems);
+    }
+    const ofCode = "workedOut" in looked ? await showCode(folder, looked.workedOut) : { workedOut: [], warnings: [] };
     const framework = changesOfForms();
     const result: Planned = {
       file: migration === undefined ? null : "migrations/next.json",
@@ -112,16 +132,22 @@ export const migratePlan: Command<Planned> = {
       warnings: [
         ...[...warnings.map(asProblem), ...(migration === undefined ? [] : withoutFill(migration))].map(shown),
         ...unwritten,
+        ...("open" in looked ? looked.open.map(asProblem).map(shown) : []),
+        ...ofCode.warnings,
       ],
+      ...(ofCode.workedOut.length > 0 && { workedOut: ofCode.workedOut }),
+      ...("begun" in looked && { code: looked.begun }),
     };
     const open = migration === undefined ? [] : findOpen(migration);
     return open.length > 0 ? failed(open, result) : { ok: true, result, problems: [] };
   },
-  inWords: ({ file, changes, framework = [], needed, warnings }) => [
+  inWords: ({ file, changes, framework = [], needed, workedOut = [], code, warnings }) => [
     ...(file === null ? ["Nothing changed, so there is no plan."] : [`Planned in ${file}:`]),
     ...changes.map((change) => `  ${change}`),
     ...(framework.length === 0 ? [] : ["The framework changes its own tables in a database of an older version:"]),
     ...framework.map(frameworkInWords),
+    ...(code === undefined ? [] : [`Begun in ${code}. Fill it in, and plan again.`]),
+    ...worksOut(workedOut),
     ...warnings.map((warning) => warningInWords(warning).trimEnd()),
     ...(needed.confirm.length + needed.adopt.length === 0
       ? []
@@ -129,23 +155,84 @@ export const migratePlan: Command<Planned> = {
   ],
 };
 
-export const migrateFinish: Command<{ file: string }> = {
+const worksOut = (workedOut: readonly string[]) =>
+  workedOut.length === 0 ? [] : ["The code of the migration works out:", ...workedOut.map((one) => `  ${one}`)];
+
+type Finished = {
+  /** Absent if there was no plan, and only code was corrected. */
+  file?: string;
+  corrected?: string[];
+  workedOut?: string[];
+  needed?: Pick<Needed, "confirm">;
+  warnings?: Shown[];
+};
+
+/** Asks one question for each yes, if nothing else is missing. */
+async function finishAsking(
+  finish: (confirm: readonly ChangeRef[]) => ReturnType<typeof finishMigration>,
+  confirm: readonly ChangeRef[],
+  agrees: (question: string) => Promise<boolean>,
+) {
+  const first = await finish(confirm);
+  if (first.ok || first.problems.some(({ change }) => change === undefined)) {
+    return first;
+  }
+  const agreed: ChangeRef[] = [];
+  for (const { message, change } of first.problems) {
+    if (change !== undefined && (await agrees(message))) {
+      agreed.push(change);
+    }
+  }
+  return agreed.length === 0 ? first : finish([...confirm, ...agreed]);
+}
+
+export const migrateFinish: Command<Finished> = {
   name: "migrate finish",
-  about: ["Close the planned migration, so that it can be brought to a database", safe],
-  options: { name: { type: "string", needed: true, help: "A short name, such as add-priority" } },
-  async run({ folder, options: { name } }) {
+  about: [
+    "Close the planned migration, so that it can be brought to a database",
+    "It also writes down the code of a finished migration anew that somebody has corrected.",
+    ...safe,
+  ],
+  options: {
+    name: { type: "string", help: "A short name, such as add-priority. Not needed if only code was corrected" },
+    answers: { type: "string", help: "A JSON file with a yes for what the code takes from personal fields" },
+  },
+  async run({ folder, options: { name, answers: path }, agrees }) {
+    const given = typeof path === "string" ? await readAnswers(path) : { ok: true as const, answers: {} };
+    if (!given.ok) {
+      return failed([given.problem]);
+    }
+    const finish = (confirm: readonly ChangeRef[]) =>
+      finishMigration(folder, { confirm, ...(typeof name === "string" && { slug: name }) }, describeCode);
     try {
-      const finished = await finishMigration(folder, { slug: String(name) });
-      return finished.ok ? { ok: true, result: { file: finished.file }, problems: [] } : failed(finished.problems);
+      const finished = await finishAsking(finish, given.answers.confirm ?? [], agrees);
+      if (!finished.ok) {
+        const needed = finished.problems.flatMap(({ change }) => (change === undefined ? [] : [yesFor(change)]));
+        return failed(finished.problems, needed.length === 0 ? undefined : { needed: { confirm: needed } });
+      }
+      const { file, corrected, workedOut = [] } = finished;
+      const result: Finished = {
+        ...(file !== undefined && { file }),
+        ...(corrected !== undefined && { corrected: [...corrected] }),
+        ...(workedOut.length > 0 && (await showCode(folder, workedOut))),
+      };
+      return { ok: true, result, problems: [] };
     } catch (error) {
       if (!(error instanceof RangeError)) {
         throw error;
       }
       const fix = 'write such a name, for example "--name=add-priority".';
-      return failed([{ code: "cli.invalid_value", where: ["command line: --name"], message: error.message, fix }]);
+      const code = name === undefined ? "cli.missing_value" : "cli.invalid_value";
+      return failed([{ code, where: ["command line: --name"], message: error.message, fix }]);
     }
   },
-  inWords: ({ file }) => [`Finished: ${file}. Commit it.`],
+  inWords: ({ file, corrected = [], workedOut = [], needed, warnings = [] }) => [
+    ...(corrected.length === 0 ? [] : [`Written anew for the corrected code: ${corrected.join(", ")}. Commit it.`]),
+    ...(file === undefined ? [] : [`Finished: ${file}. Commit it${workedOut.length > 0 ? ", and its code" : ""}.`]),
+    ...worksOut(workedOut),
+    ...warnings.map((warning) => warningInWords(warning).trimEnd()),
+    ...(needed === undefined ? [] : [`To say yes, the file for --answers holds: ${JSON.stringify(needed)}`]),
+  ],
 };
 
 type Expanded = {

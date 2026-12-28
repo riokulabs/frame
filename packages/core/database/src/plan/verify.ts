@@ -6,6 +6,7 @@ import type { Change } from "./compare.ts";
 import { differenceSince, ownersIn } from "./difference.ts";
 import { findOpen, nameOf } from "./losses.ts";
 import type { Adopted, Migration, MigrationProblem, Outcome } from "./migration.ts";
+import { isRecordedRight } from "./record-code.ts";
 
 /** Enough to see what is wrong. A prepared file could have thousands. */
 const mostShown = 10;
@@ -67,7 +68,11 @@ export function findForged(
   if (!isDeepStrictEqual(expected.adopted, adopted.map(withoutYes))) {
     return failed('"adopted" does not say which plugins come from another package now.');
   }
-  return findOtherChanges(expected.changes, changes).flatMap(failed).slice(0, mostShown);
+  const others = findOtherChanges(expected.changes, changes);
+  if (others.length === 0 && !isRecordedRight(migration, before)) {
+    return failed('"code" names fields that no code of this migration can work out.');
+  }
+  return others.flatMap(failed).slice(0, mostShown);
 }
 
 /** Rule 32, for a finished file. What is open in `next.json` is a question for `finishMigration`. */
