@@ -109,7 +109,10 @@ interface CallsOptions {
  * Makes the session of one workspace in a transaction that has begun. Inside this package only: whoever has it can write
  * for any workspace that they name.
  */
-export function sessionsOn(engine: Engine, { keeping, isInCluster = () => false, collectionOf, keysOf }: CallsOptions = {}) {
+export function sessionsOn(
+  engine: Engine,
+  { keeping, isInCluster = () => false, collectionOf, keysOf }: CallsOptions = {},
+) {
   const server = {
     engine,
     check: checkFor(engine, keeping, undefined, keysOf),

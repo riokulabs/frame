@@ -1,7 +1,7 @@
 // On PostgreSQL, the workspace stands as `(select $1)` where a table is asked by a whole key (RFC 16 rule 117). A value that the server
 // knows while it plans is looked up among the workspaces that it knows. One that came later counts as empty there, and then any
 // index that begins with the workspace looks as good as the key.
-import { CastNode, DataTypeNode, type OperationNode, SelectionNode, type SelectQueryNode } from "kysely";
+import { CastNode, DataTypeNode, type OperationNode } from "kysely";
 import type { Key } from "../tables/tables.ts";
 
 export interface Keyed {
@@ -16,7 +16,7 @@ const inside = (value: unknown, ...names: readonly string[]): unknown =>
   names.reduce<unknown>((one, name) => (isNode(one) ? one[name] : undefined), value);
 
 const workspace = "workspace_id";
-const usualKeys: ReturnType<Keyed["keysOf"]> = [{ kind: "pk", columns: [workspace, "id"] }];
+const usualKeys: NonNullable<ReturnType<Keyed["keysOf"]>> = [{ kind: "pk", columns: [workspace, "id"] }];
 const queries: ReadonlySet<unknown> = new Set(["SelectQueryNode", "UpdateQueryNode", "DeleteQueryNode"]);
 /** The places of the values are known by these nodes themselves, so they stay the same ones. */
 const withValues: ReadonlySet<unknown> = new Set(["ValueNode", "PrimitiveValueListNode"]);
@@ -46,9 +46,11 @@ interface Comparison {
 
 function withInner(query: Node, by: Keyed): Node {
   const joins = (query["joins"] ?? []) as readonly Node[];
-  const froms = [query["table"], ...((inside(query, "from", "froms") ?? []) as readonly unknown[])];
-  const tables = new Map([...froms, ...joins.map(({ table }) => table)].flatMap(tableIn));
-  const only = tables.size === 1 ? [...tables.keys()][0] : undefined;
+  const froms = (inside(query, "from", "froms") ?? []) as readonly unknown[];
+  const sources = [query["table"] ?? [], ...froms, ...joins.map(({ table }) => table)].flat();
+  const tables = new Map(sources.flatMap(tableIn));
+  // A column without the name of its table is that of the only source.
+  const only = sources.length === 1 ? [...tables.keys()][0] : undefined;
   const compared = [inside(query, "where", "where"), ...joins.map((join) => inside(join, "on", "on"))]
     .flatMap(partsOf)
     .flatMap((part) => comparisonsIn(part, only));
@@ -80,8 +82,14 @@ function withInner(query: Node, by: Keyed): Node {
       }
     }
   };
-  const where = query["where"];
-  return isNode(where) ? { ...query, where: { ...where, where: inner(where["where"]) } } : query;
+  const { where } = query;
+  return {
+    ...query,
+    ...(isNode(where) && { where: { ...where, where: inner(where["where"]) } }),
+    ...(joins.length > 0 && {
+      joins: joins.map((join) => (isNode(join["on"]) ? { ...join, on: { ...join["on"], on: inner(join["on"]["on"]) } } : join)),
+    }),
+  };
 }
 
 /** The name in the statement, and that of the table. Nothing for an inner query. */
@@ -134,7 +142,8 @@ function comparisonsIn(part: unknown, only: string | undefined): readonly Compar
       ];
 }
 
-const selected = (value: unknown): SelectQueryNode => ({
-  kind: "SelectQueryNode",
-  selections: [SelectionNode.create(CastNode.create(value as OperationNode, DataTypeNode.create("uuid")))],
-});
+/** Kysely has no name for a selection without a column. */
+const selected = (value: unknown): Node => {
+  const selection = CastNode.create(value as OperationNode, DataTypeNode.create("uuid"));
+  return { kind: "SelectQueryNode", selections: [{ kind: "SelectionNode", selection }] };
+};

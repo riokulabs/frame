@@ -13,6 +13,7 @@ import {
   faultIn,
   isTogether,
   type Keeping,
+  type Keyed,
   markNamed,
   numberOf,
   proofOfSettings,

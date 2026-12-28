@@ -272,9 +272,12 @@ for (const [world, [workspace, last]] of Object.entries({
       assert.deepEqual([...(await findTokens(open, own, [one])).keys()], [one]);
       const found = await open.transaction(own, async ({ build, rows, lock }) => {
         const by = (table: string, column: string, ids: readonly string[], shown = "id") =>
-          rows(build.selectFrom(table).select(`${shown} as id`).where("workspace_id", "=", own).where(column, "in", ids), {
-            id: "text",
-          });
+          rows(
+            build.selectFrom(table).select(`${shown} as id`).where("workspace_id", "=", own).where(column, "in", ids),
+            {
+              id: "text",
+            },
+          );
         return [
           await by("sys_member_role", "member_id", [one], "role"),
           await by("ticket", "id", [one, two]),
@@ -290,25 +293,30 @@ for (const [world, [workspace, last]] of Object.entries({
   );
 }
 
-once("postgres: S-055.1 each table with a workspace has the hint, also a month, and one of an older release gets it", async (t) => {
-  const database = await emptyDatabase(t, "postgres");
-  const history = await historyOf(t, [[team], {}]);
-  assert.ok((await expand({ database, history })).ok);
-  const without = async () =>
-    (
-      await askServer(
-        database,
-        `SELECT c.relname AS name FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid
+once(
+  "postgres: S-055.1 each table with a workspace has the hint, also a month, and one of an older release gets it",
+  async (t) => {
+    const database = await emptyDatabase(t, "postgres");
+    const history = await historyOf(t, [[team], {}]);
+    assert.ok((await expand({ database, history })).ok);
+    const without = async () =>
+      (
+        await askServer(
+          database,
+          `SELECT c.relname AS name FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid
          JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = i.indkey[0]
          WHERE i.indisprimary AND a.attname = 'workspace_id' AND a.attoptions IS NULL ORDER BY name`,
-      )
-    ).map(({ name }) => name);
-  assert.deepEqual(await without(), []);
-  await askServer(
-    database,
-    ...["team", "sys_commit_rest"].map((table) => `ALTER TABLE ${table} ALTER COLUMN workspace_id RESET (n_distinct)`),
-  );
-  assert.deepEqual(await without(), ["sys_commit_rest", "team"]);
-  assert.ok((await expand({ database, history })).ok);
-  assert.deepEqual(await without(), []);
-});
+        )
+      ).map(({ name }) => name);
+    assert.deepEqual(await without(), []);
+    await askServer(
+      database,
+      ...["team", "sys_commit_rest"].map(
+        (table) => `ALTER TABLE ${table} ALTER COLUMN workspace_id RESET (n_distinct)`,
+      ),
+    );
+    assert.deepEqual(await without(), ["sys_commit_rest", "team"]);
+    assert.ok((await expand({ database, history })).ok);
+    assert.deepEqual(await without(), []);
+  },
+);

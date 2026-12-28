@@ -4,8 +4,8 @@ import type { Compilable } from "kysely";
 import type { Engine } from "../connect/connect.ts";
 import { formOf } from "./form.ts";
 import { makeListsEven } from "./lists.ts";
-import { checkedStatement, checkedTree, treeOf } from "./tied.ts";
 import type { Keyed } from "./through-keys.ts";
+import { checkedStatement, checkedTree, treeOf } from "./tied.ts";
 import { type Slotted, slottedSql, toSql } from "./to-sql.ts";
 import { asParameter } from "./values.ts";
 
@@ -75,10 +75,7 @@ export function checkFor(
       return (query, workspaceId) => checkedStatement(query, engine, workspaceId, keysOf);
     default:
       return (query, workspaceId) =>
-        same(
-          kept(query, workspaceId),
-          toSql(readyTree(query, workspaceId).tree, engine, { workspaceId, keysOf }),
-        );
+        same(kept(query, workspaceId), toSql(readyTree(query, workspaceId).tree, engine, { workspaceId, keysOf }));
   }
 }
 
