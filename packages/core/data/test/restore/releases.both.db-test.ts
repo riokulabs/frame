@@ -274,7 +274,11 @@ test(`${engine}: S-088.1: what the run has noted of a value that code worked out
   const ofTicket = async () => {
     const [row] = await send("SELECT id, title, sys_by_code AS noted FROM ticket");
     const text = row?.["noted"];
-    return { id: String(row?.["id"]), title: row?.["title"], noted: typeof text === "string" ? JSON.parse(text) : text };
+    return {
+      id: String(row?.["id"]),
+      title: row?.["title"],
+      noted: typeof text === "string" ? JSON.parse(text) : text,
+    };
   };
   await send(`UPDATE ticket SET sys_by_code = '${JSON.stringify(noted)}'`);
   const { id } = await ofTicket();

@@ -156,7 +156,12 @@ export const migratePlan: Command<Planned> = {
 };
 
 const worksOut = (workedOut: readonly string[]) =>
-  workedOut.length === 0 ? [] : ["The code of the migration works out:", ...workedOut.map((one) => `  ${one}`)];
+  workedOut.length === 0
+    ? []
+    : [
+        "The code of the migration works through every record while expanding, and works out:",
+        ...workedOut.map((one) => `  ${one}`),
+      ];
 
 type Finished = {
   /** Absent if there was no plan, and only code was corrected. */

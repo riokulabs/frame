@@ -110,9 +110,7 @@ export function valuesIn({ byKey, table }: KnownFields, { values, columns }: Row
   }
   // That one is no value, and a migration that is over has taken the column away. Whoever writes the record back looks for it.
   const names = Object.keys(columns ?? {}).filter((column) => column !== byCodeColumn);
-  const ofColumns = Map.groupBy(names, (column) =>
-    [...byKey.values()].find((one) => one.columns.includes(column)),
-  );
+  const ofColumns = Map.groupBy(names, (column) => [...byKey.values()].find((one) => one.columns.includes(column)));
   for (const [known, names] of ofColumns) {
     const read = (column: string | undefined) => {
       const form = table.columns.find(({ name }) => name === column)?.form;

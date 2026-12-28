@@ -90,11 +90,7 @@ export function openIn(finished: Finished, lines: Run["lines"]): Finished {
  * Why this version cannot contract it, although nothing else stands in the way. What removes something is seen in the steps, and never
  * in what the file says about itself. Then no rule becomes binding either: nobody could go back, and nobody could end it.
  */
-export function unsupportedIn(
-  one: One,
-  steps: readonly Step[],
-  lines: Run["lines"],
-): MigrationProblem | undefined {
+export function unsupportedIn(one: One, steps: readonly Step[], lines: Run["lines"]): MigrationProblem | undefined {
   if (hasRunCode(lines, one)) {
     return codeUnsupported(one);
   }

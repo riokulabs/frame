@@ -162,7 +162,13 @@ function taskOf({ one, before, collection }: About, change: CodeChange): Task {
     });
   };
   const { model } = one.migration;
-  return { collection, before: old, model, from: refsIn(collections, change.from), to: refsIn(model.collections, change.to) };
+  return {
+    collection,
+    before: old,
+    model,
+    from: refsIn(collections, change.from),
+    to: refsIn(model.collections, change.to),
+  };
 }
 
 interface PageOf extends Pick<About, "work"> {

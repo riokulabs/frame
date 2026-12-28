@@ -154,7 +154,9 @@ class Running {
       work: async (change, workspaceId, records) => {
         if (this.#isWorking) {
           // Two workspaces would end each other's process, and all their records would seem to have no answer.
-          throw new TypeError("This process is at work already. Open the code once for each that runs at the same time.");
+          throw new TypeError(
+            "This process is at work already. Open the code once for each that runs at the same time.",
+          );
         }
         this.#isWorking = true;
         try {

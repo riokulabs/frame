@@ -4,6 +4,7 @@ import type { Engine } from "../connect/connect.ts";
 import { type Migration, type MigrationProblem, storedNames, tooLargeWith } from "../plan/plan.ts";
 import { quoted, type Table } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
+import { type CodeCount, type LeftRecords, leftProblem, workOutRecords } from "./by-code/by-code.ts";
 import {
   carryOut,
   type Finished,
@@ -19,7 +20,6 @@ import {
   type Walk,
   writeAs,
 } from "./carry-out.ts";
-import { type CodeCount, type LeftRecords, leftProblem, workOutRecords } from "./by-code/by-code.ts";
 import { fillRecords, type RecordWork } from "./fill.ts";
 import { addKey } from "./foreign-key.ts";
 import { hasKey, isInvalid, namesOnServer, type Query, readJournal } from "./journal.ts";
@@ -234,7 +234,11 @@ async function madeByOthers({ lease, engine, lines, names }: Run, one: Finished[
         made.push(`table ${about.table.name}`);
       }
       // Another migration that is not contracted can have added the one for the code. No app can have such a name.
-      if (about?.does === "add-column" && about.name !== byCodeColumn && (await hasKey(query, engine, "column", about.table.name, about.name))) {
+      if (
+        about?.does === "add-column" &&
+        about.name !== byCodeColumn &&
+        (await hasKey(query, engine, "column", about.table.name, about.name))
+      ) {
         made.push(name.replace("add-", ""));
       }
       if (about?.does === "add-index" && (await isInvalid(query, engine, about.table.name, about.key.name))) {

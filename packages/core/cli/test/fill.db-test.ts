@@ -3,7 +3,16 @@ import assert from "node:assert/strict";
 import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { openDatabase, type Shape, stored } from "@unpublished/database";
+import {
+  expand as expandDatabase,
+  finishMigration,
+  openDatabase,
+  planMigration,
+  readHistory,
+  type Shape,
+  stored,
+} from "@unpublished/database";
+import { readModel } from "@unpublished/runtime";
 import { addressOf, appAfter, engine, files, line, setup } from "./support/database-app.ts";
 import { runBeside } from "./support/program.ts";
 
@@ -115,7 +124,14 @@ test(`${engine}: a run that loses its connection in a batch leaves no half, and 
   assert.deepEqual(await customers(acme), { "Élan st_open 3 1": 600 });
 });
 
-const fullName = (required = false) => ({ id: "fld_full", name: "fullName", type: "string", max: 60, required, personal: true });
+const fullName = (required = false) => ({
+  id: "fld_full",
+  name: "fullName",
+  type: "string",
+  max: 60,
+  required,
+  personal: true,
+});
 const surname = { id: "fld_last", name: "last", type: "text", required: false, personal: true };
 const codeWith = (change: string) => `import { changeRecords } from "@unpublished/sdk";
 import type { After, Before } from "./next.types.ts";
@@ -145,16 +161,25 @@ async function customersWithCode(t: TestContext, change: string) {
     assert.equal(status, 0, stdout);
   };
   const withFields = (...fields: readonly object[]) =>
-    writeFileSync(join(app, "schema/customer.json"), JSON.stringify({ ...customer, fields: [...customer.fields, ...fields] }));
+    writeFileSync(
+      join(app, "schema/customer.json"),
+      JSON.stringify({ ...customer, fields: [...customer.fields, ...fields] }),
+    );
   const expand = (variables = addressOf(name)) => runBeside(app, ["migrate", "expand", "--json"], variables);
+  // In this process, because each program takes a second to start.
   withFields(surname);
   writeFileSync(join(app, "schema/pet.json"), pets());
-  await works("plan");
-  await works("finish", "--name=first");
-  assert.equal((await expand()).status, 0);
+  const read = await readModel(app);
+  assert.ok(read.ok && (await planMigration(app, read.value.model, read.value.packages)).ok);
+  assert.ok((await finishMigration(app, { slug: "first" })).ok);
+  const past = await readHistory(app);
+  assert.ok(past.ok && (await expandDatabase({ database: { ...setup, name }, history: past.history })).ok);
   const database = await openDatabase({ ...setup, name });
   t.after(() => database.close(AbortSignal.timeout(2000)));
-  const add = (workspace: string, records: readonly { readonly id: number; readonly name: string; readonly last: string | null }[]) =>
+  const add = (
+    workspace: string,
+    records: readonly { readonly id: number; readonly name: string; readonly last: string | null }[],
+  ) =>
     database.transaction(workspace, async ({ build, run }) => {
       const at = stored("datetime", "2026-12-01T00:00:00Z");
       const rows = records.map((one) => ({
@@ -167,13 +192,13 @@ async function customersWithCode(t: TestContext, change: string) {
     });
   withFields(surname, fullName());
   writeFileSync(join(app, "schema/pet.json"), pets(tag));
-  await works("plan", "--code=customer");
   writeFileSync(join(app, "migrations/next.ts"), codeWith(change));
   await works("plan");
   await works("finish", "--name=names");
   /** The code of the finished migration, corrected. */
   const correct = async (changed: string) => {
-    const file = readdirSync(join(app, "migrations")).find((one) => one.endsWith("-names.ts")) ?? assert.fail("no code");
+    const file =
+      readdirSync(join(app, "migrations")).find((one) => one.endsWith("-names.ts")) ?? assert.fail("no code");
     const types = `./${file.replace(/ts$/, "types.ts")}`;
     writeFileSync(join(app, "migrations", file), codeWith(changed).replace("./next.types.ts", types));
     await works("finish");
@@ -181,7 +206,10 @@ async function customersWithCode(t: TestContext, change: string) {
   const names = async (workspace: string) => {
     const shape = { id: "id", full_name: "text", version: "integer", edit_version: "integer" } as const;
     return database.read(workspace, ({ build, rows }) =>
-      rows(build.selectFrom("customer").select(Object.keys(shape)).where("workspace_id", "=", workspace).orderBy("id"), shape),
+      rows(
+        build.selectFrom("customer").select(Object.keys(shape)).where("workspace_id", "=", workspace).orderBy("id"),
+        shape,
+      ),
     );
   };
   return { name, expand, correct, database, add, names, send };
@@ -197,8 +225,20 @@ test(`S-088.1 ${engine}: code that is stopped among 2,000 records goes on, chang
   await database.transaction(birch, ({ build, run }) =>
     run(
       build.insertInto("sys_trash").values({
-        ...{ workspace_id: birch, record: id(4001), collection: "app.col_customer", deletion: id(9), at, form, version: 2 },
-        values: stored("json", { "app.fld_name": "Ana", "app.fld_last": "Lind", createdAt: "2026-12-01T00:00:00.000Z" }),
+        ...{
+          workspace_id: birch,
+          record: id(4001),
+          collection: "app.col_customer",
+          deletion: id(9),
+          at,
+          form,
+          version: 2,
+        },
+        values: stored("json", {
+          "app.fld_name": "Ana",
+          "app.fld_last": "Lind",
+          createdAt: "2026-12-01T00:00:00.000Z",
+        }),
       }),
     ),
   );

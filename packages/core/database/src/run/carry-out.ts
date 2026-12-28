@@ -5,7 +5,16 @@ import type { History, Migration } from "../plan/plan.ts";
 import { createIndex, createStatements, partForLater, type Table, tokenKeyTable } from "../tables/tables.ts";
 import { makeKeyBesideRecords } from "../tokens/tokens.ts";
 import { DatabaseError, isConflict } from "../transaction/transaction.ts";
-import { dropLine, finishLine, hasKey, type Line, namesOnServer, type Query, type readJournal, writeLines } from "./journal.ts";
+import {
+  dropLine,
+  finishLine,
+  hasKey,
+  type Line,
+  namesOnServer,
+  type Query,
+  type readJournal,
+  writeLines,
+} from "./journal.ts";
 import { type Lease, RunStopped } from "./lease.ts";
 import type { Give } from "./rights.ts";
 

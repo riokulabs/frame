@@ -14,7 +14,7 @@ import {
   stored,
   type Table,
 } from "@unpublished/database";
-import { checkValue, type Collection, type Field, plainForm, pointsToSeveral, type Ref } from "@unpublished/schema";
+import { type Collection, checkValue, type Field, plainForm, pointsToSeveral, type Ref } from "@unpublished/schema";
 import { columnsOf as columnsFor, valueFrom } from "../find/find.ts";
 import { type RecordChange, writeHistory } from "../history/history.ts";
 import { columnsOf } from "./columns.ts";
@@ -151,10 +151,16 @@ async function sizesOf(
     return new Map(found.map(({ record, size }) => [String(record), Number(size)]));
   }
   const several = from.filter(pointsToSeveral);
-  const columns = from.flatMap((field) => columnsFor(oldTable, field)).filter(({ form }) => form === "text" || form === "json");
+  const columns = from
+    .flatMap((field) => columnsFor(oldTable, field))
+    .filter(({ form }) => form === "text" || form === "json");
   const sizes = new Map(ids.map((id) => [id, 0]));
   const add = (id: unknown, size: unknown) => sizes.set(String(id), (sizes.get(String(id)) ?? 0) + Number(size ?? 0));
-  if (from.some(({ type }) => type === "text") || columns.some(({ form }) => form === "json") || columns.length > mostShort) {
+  if (
+    from.some(({ type }) => type === "text") ||
+    columns.some(({ form }) => form === "json") ||
+    columns.length > mostShort
+  ) {
     const query = build
       .selectFrom(oldTable.name)
       .select("id")
@@ -192,11 +198,7 @@ async function nowOf(
   return ids.flatMap((id) => found.get(id) ?? []);
 }
 
-async function inTable(
-  session: Session,
-  { table, old, oldTable, before, from, to }: Fields,
-  ids: readonly string[],
-) {
+async function inTable(session: Session, { table, old, oldTable, before, from, to }: Fields, ids: readonly string[]) {
   const { build, rows, workspaceId } = session;
   const links = new Map<Field, ReadonlyMap<string, readonly string[]>>();
   for (const field of from.filter(pointsToSeveral)) {
@@ -287,11 +289,7 @@ interface Next {
   readonly digests: Digests;
 }
 
-export async function saveWorkedOut(
-  place: CodePlace,
-  task: CodeTask,
-  records: readonly CodeRecord[],
-): Promise<Saved> {
+export async function saveWorkedOut(place: CodePlace, task: CodeTask, records: readonly CodeRecord[]): Promise<Saved> {
   const fields = fieldsOf(place, task);
   const refused: { readonly id: string; readonly field?: string }[] = [];
   const given = records.flatMap(({ id, seen, values }) => {

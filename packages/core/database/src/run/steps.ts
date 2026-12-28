@@ -206,7 +206,10 @@ const fill: Stage = (_engine, { collection, next, isFolded }, table, { changes }
 
 /** The name has the code in it, so that a corrected one begins anew. */
 const workOut: Stage = (_engine, { collection, isFolded, links, old }, table, { code }) =>
-  old === undefined || isFolded || links !== undefined || !code?.fields.some((one) => isSame(one.collection, collection))
+  old === undefined ||
+  isFolded ||
+  links !== undefined ||
+  !code?.fields.some((one) => isSame(one.collection, collection))
     ? []
     : [{ name: `work-out ${table.name} ${code.hash.slice(-12)}`, kind: "work-out", table: table.name, collection }];
 

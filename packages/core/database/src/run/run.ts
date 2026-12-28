@@ -6,6 +6,7 @@ import { checkGiven, type History, type MigrationProblem, type Outcome } from ".
 import { quoted, tokenKeyTable } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
 import { type ControlList, listOf, refuseNotMoved, refuseOther, refuseUnknown } from "./before-run.ts";
+import type { CodeCount } from "./by-code/by-code.ts";
 import { type Finished, hashOf, makeTable, takeTurn, usualWaits, type Waits } from "./carry-out.ts";
 import { expandLater, refuseOtherCode } from "./change-tables.ts";
 import { contractAll } from "./contract.ts";
@@ -26,7 +27,6 @@ import {
   type Query,
   readJournal,
 } from "./journal.ts";
-import type { CodeCount } from "./by-code/by-code.ts";
 import { type Lease, RunStopped, takeLease } from "./lease.ts";
 import { addingMonth, makeMonths } from "./months.ts";
 import { oldMonths } from "./months-there.ts";
