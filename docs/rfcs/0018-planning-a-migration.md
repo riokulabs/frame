@@ -59,7 +59,7 @@ await finishMigration("/srv/helpdesk", { slug: "due-dates" }); // migrations/202
 21. A new `number` field in a collection that exists gives `migration.unsupported_change`: nobody has said in which order the old records get their numbers.
     An entry of `takes` that is new or gone is a change too. One that names other fields than before gives `migration.unsupported_change` (RFC 40 rule 29).
 
-22. Until contracting, the old columns and indexes stand beside the new ones. If the two together pass the sizes of RFC 13 rules 51 and 52, or the 63 indexes or the weight or the declared length of RFC 17 rules 15 and 27, planning gives `migration.too_large`.
+22. Until contracting, the old columns and indexes stand beside the new ones. If the two together pass the sizes of RFC 13 rules 51 and 52, or the 63 indexes or the weight or the declared length of RFC 17 rules 15 and 27, planning gives `migration.too_large`. A `string` counts there with the width that its column has and not with that of today's `max` (RFC 17 rule 31), also in an index.
 
 ### Finishing and checking
 
