@@ -26,9 +26,10 @@ export async function askWho(session: Session, guess: Guess): Promise<void> {
   check(guess, row?.roles);
 }
 
-function check({ asker, principal }: Guess, roles: unknown): void {
+function check({ asker, principal, said }: Guess, roles: unknown): void {
   const found = principalFrom(asker, roles);
   if (found === undefined || !isSamePrincipal(found, principal)) {
     throw new WrongGuess("Somebody else asks than the one for whom this was written.");
   }
+  said?.();
 }

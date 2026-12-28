@@ -5,6 +5,7 @@ export {
   type BearersIn,
   type Finder,
   fixedWhere,
+  type GuessedBearers,
   makeFinder,
   readQuestion,
   sortPart,

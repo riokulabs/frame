@@ -16,6 +16,7 @@ import {
 import { leavePage, type Session } from "@unpublished/database";
 import { collectionIn, comparedIn, entriesOf, type Model, nameIn, placeIn } from "@unpublished/schema";
 import { RaisedDataError } from "../error.ts";
+import type { Guess } from "../who/who.ts";
 import { isTooManyRecords } from "./answer-size.ts";
 import { longIncludeOf } from "./include-in-code.ts";
 import { most } from "./limits.ts";
@@ -39,6 +40,8 @@ export interface InCode extends Place {
   readonly now: string;
   /** Hears of each record that the code gets, also of those that its relations bring along. */
   readonly saw?: ((id: string, version: number) => void) | undefined;
+  /** `bearers` have his roles of last time. Only for a question that begins with a list, whose answer says whether it is right. */
+  readonly guess?: Guess | undefined;
   /** Runs one question in the transaction of the code, or in one of its own. */
   readonly inSession: <T>(work: (session: Session) => Promise<T>) => Promise<T>;
 }
@@ -53,6 +56,7 @@ export function findingIn({
   markKeys = [],
   now,
   saw = () => {},
+  guess,
   inSession,
   ...place
 }: InCode): Finding {
@@ -74,7 +78,7 @@ export function findingIn({
       question: JSON.parse(JSON.stringify({ ...question, from })) as Readonly<Record<string, Json>>,
     };
     const keys = markKeys.length > 0 ? markKeys : await keysOfProcess();
-    const page = await markedPage(keys, about, (mark) => inSession((session) => list(session, mark)));
+    const page = await markedPage(keys, about, (mark) => inSession((session) => list(session, mark, undefined, guess)));
     return { ...page, records: page.records.map((record) => forCode(place.model, asked, record, saw)) };
   };
   const longInclude = (given: object) =>
@@ -84,7 +88,8 @@ export function findingIn({
   const first = async (values: RecordValues, { certain, strong }: Known, more: object = {}) => {
     const question = { where: whereOf(place.model, from, values), sort: ["id"], limit: 1, strong, ...more };
     const { asked, list } = prepared(question, certain, { several: "ids" });
-    return { record: (await inSession(list)).records[0], asked };
+    const found = await inSession((session) => list(session, undefined, undefined, guess));
+    return { record: found.records[0], asked };
   };
   const ask = async (question: object, options: unknown, check: (question: object) => void): Promise<Page> => {
     if (entriesOf(question) === undefined) {
@@ -165,7 +170,7 @@ async function largestThatFits(pageWith: (limit: number) => Promise<Page>, first
  * all of them. A key that is there with `undefined` throws.
  */
 export async function oneWith(
-  { from, bearers, now, saw = () => {}, ...place }: Omit<InCode, "asker" | "workspaceId" | "inSession">,
+  { from, bearers, now, saw = () => {}, guess, ...place }: Omit<InCode, "asker" | "workspaceId" | "inSession">,
   session: Session,
   id: string,
   asked: OneOptions,
@@ -185,7 +190,7 @@ export async function oneWith(
     isComplete: true,
     several: "ids",
   });
-  const [record] = (await list(session, undefined, [id])).records;
+  const [record] = (await list(session, undefined, [id], guess)).records;
   return record && forCode(place.model, read, record, saw, true);
 }
 

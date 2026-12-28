@@ -1,7 +1,7 @@
 // Which roles somebody with a token had last time (RFC 81 rules 8, 9 and 12). It decides only how a statement is written: the
 // records count if the database says in the same answer that it is so.
 import type { Asker, Principal } from "@unpublished/access";
-import type { Database } from "@unpublished/database";
+import type { Database, DatabaseError } from "@unpublished/database";
 import { LastUsed } from "../last-used.ts";
 import type { ByToken, MemberWithRoles } from "./principals.ts";
 
@@ -10,6 +10,8 @@ export interface Guess {
   readonly principal: MemberWithRoles;
   /** It was wrong, or something failed with it. */
   forget(): void;
+  /** Hears that the database has just said the same. */
+  readonly said?: () => void;
 }
 /** Of one opened database. */
 export interface Guesses {
@@ -50,3 +52,27 @@ function newGuesses(most: number): Guesses {
 /** The whole of it, so that something new in a principal is compared too. Both were made by the same code. */
 export const isSamePrincipal = (one: Principal, other: Principal): boolean =>
   JSON.stringify(one) === JSON.stringify(other);
+
+/**
+ * Whether an error of the database is the answer, though the question was written for the roles of a guess. By name, so that a new
+ * code goes the careful way. All of them say nothing about the question, and whoever asked once more would wait twice.
+ */
+const comesAtOnce: ReadonlySet<string> = new Set(["database.busy", "database.conflict", "database.unavailable"]);
+export async function isAnswer(
+  { code }: DatabaseError,
+  guess: Guess,
+  whoNow: () => Promise<readonly Principal[]>,
+): Promise<boolean> {
+  if (comesAtOnce.has(code)) {
+    // Somebody may have locked a table that only the old roles need, so the next question asks first who it is.
+    if (code !== "database.busy") {
+      guess.forget();
+    }
+    return true;
+  }
+  const [now, ...others] = await whoNow().catch((error: unknown) => {
+    guess.forget();
+    throw error;
+  });
+  return now !== undefined && others.length === 0 && isSamePrincipal(now, guess.principal);
+}
