@@ -271,6 +271,7 @@ Each message costs the app and the database time, whatever stands in it. These r
 109. **On MariaDB** it is a block, `BEGIN NOT ATOMIC … END`, which runs them in the order given. So a record comes before what points to it. The values stay apart from the text (rule 31), and the number of rows comes from `ROW_COUNT()` behind each.
 110. An error is that of the one that failed, with its table (rules 43 to 46), and ends the transaction as always (rule 16). On MariaDB, the block keeps the place of the statement at which it is, and after an error of a key `database` asks for it: the server calls each primary key `PRIMARY`, and the text of the block begins with no table.
 111. The time of rule 27 and the wait of rule 28 hold for all together.
+112. On PostgreSQL, the statement has a name (rule 85) only if each write in it has one row. With more rows there are too many different texts, and each name takes memory on the server (rule 87).
 
 **Cleaning is certain only on a direct connection.** A program that shares connections by transaction gives them on when the transaction ends. What is sent after that can reach another one. There, only the check of rules 52 to 68 makes sure that nothing is left behind: the statements that it allows cannot leave anything. That `pg_temp` stands last in the `search_path` (rule 42) protects against what somebody else left there.
 

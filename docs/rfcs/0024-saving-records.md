@@ -94,7 +94,7 @@ async run(ctx, input) {
 ### In how few messages
 
 62. A write is **held** if no code of an app or a plugin waits for its result: that is what an action of the model writes when the request itself named it. What code changes through `data` is written at once, as before.
-63. Held writes go to the server before the next statement of the transaction that reads or locks, and before code of an app or a plugin runs. So whoever reads sees what was changed before.
+63. Held writes go to the server before every other statement of the transaction, and before code of an app or a plugin runs. So whoever reads sees what was changed before, no later change of the same record overtakes a held one, and what points to a new record never comes before it.
 64. At the end, what is still held goes together with the history and the new jobs, after the tests of rule 8, in one message (RFC 16 rule 105). For most changes that is the record, the forms of its texts for searching ([RFC 28](./0028-text-without-case-and-accents.md)) and the three tables of the history.
 65. If RFC 16 does not let them go together, such as two records of one collection, they go in as few messages as it allows, in the order in which they came.
 66. A new record without a given ID has its row in `sys_record` in the same message. With a given ID, that row comes first and alone (rule 31).
