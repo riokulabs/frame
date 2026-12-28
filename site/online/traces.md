@@ -93,9 +93,9 @@ new NodeSDK({ instrumentations: [instrumentations] }).start();
 
 Your set-up decides then which traces are kept, and gives them numbers of its own. So look for the number of an answer as `fw.request`. A job has the same `fw.request` as the request that started it, in place of a link.
 
-## Not there yet
+## Commands
 
-- A command such as `migrate expand` has no trace.
+A command that uses the database has a trace too, such as `migrate expand`: how long it took, and the code if it ended with a problem. Only `state` has none, because a tool may call it every few seconds. A migration asks the database many things. A trace has the first 200 parts, also that of a request, and `fw.left_out` in the first one says how many more there were. So if that number is there, the slow part can be one that you do not see. Each one is kept. It needs the same address, so set it also where your release runs the command.
 
 ## Related
 

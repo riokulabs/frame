@@ -1,5 +1,5 @@
 // The settings of plugins and of the framework (RFC 10 and RFC 20): what the rest of the package may use from this folder.
-import type { PluginManifest, Settings } from "@unpublished/contracts";
+import type { PluginManifest, Settings, TelemetrySettings } from "@unpublished/contracts";
 import { type Mode, modeOf, type Place } from "../safety/safety.ts";
 import { shownSteps } from "../shown.ts";
 import type { Chosen, KnownPlugin } from "./check-given.ts";
@@ -66,6 +66,8 @@ export type CoreRead =
       /** Whether somebody has set it. Otherwise it has its usual value, or none. */
       isSet: (name: string) => boolean;
       follow: (names: readonly string[]) => Promise<CoreOutcome>;
+      /** Where the traces of a command go. Nothing if nobody has set an address, or a wrong one: the app says that at its start. */
+      telemetry?: TelemetrySettings;
     }
   | { ok: false; problems: SettingsProblem[] };
 
@@ -371,5 +373,9 @@ export async function readCore(
     return coreOf(some, await followReferences(referencesIn(some), variables, milliseconds), []);
   };
   const isSet = (name: string) => one.from.has(name);
-  return read.ok ? { ...read, mode: one.mode ?? { mode: "production" }, isSet, follow } : read;
+  if (!read.ok) {
+    return read;
+  }
+  const { settings: telemetry } = readTelemetry(variables.variables, read.core.get<boolean>("telemetry"));
+  return { ...read, mode: one.mode ?? { mode: "production" }, isSet, follow, ...(telemetry && { telemetry }) };
 }

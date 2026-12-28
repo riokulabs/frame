@@ -10,6 +10,7 @@ import { nearestApp } from "./nearest.ts";
 import { type Command, type Read, readCall, wantsJson } from "./options.ts";
 import { agrees, askFor, isThere, typed } from "./person.ts";
 import { program } from "./program.ts";
+import { runCommand } from "./traced.ts";
 
 type Answered = Promise<{ answer: CliAnswer; lines: readonly string[]; note?: string | undefined }>;
 
@@ -57,7 +58,7 @@ async function answerTo(args: readonly string[], known: readonly Command[]): Ans
       given[name] = asked.value;
     }
   }
-  const answer = await command.run({
+  const answer = await runCommand(command, {
     folder: app.folder,
     options: given,
     ...(read.word !== undefined && { word: read.word }),

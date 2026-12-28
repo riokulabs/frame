@@ -47,6 +47,7 @@ export {
   restingInWords,
   runApp,
   runningInWords,
+  runTraced,
   type UnfinishedJob,
 } from "./run/run.ts";
 export { type AskedProcess, askProcesses } from "./state/state.ts";

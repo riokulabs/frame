@@ -165,6 +165,7 @@ const expandAt = (core: Settings, history: History, warning: ReturnType<typeof w
 
 export const migrateExpand: Command<Expanded> = {
   name: "migrate expand",
+  usesDatabase: true,
   about: [
     "Bring the finished migrations to the database, and give the account of the app its rights",
     "It runs no code of the app or a plugin, but it sends the password of the database to the host that the app names. So",

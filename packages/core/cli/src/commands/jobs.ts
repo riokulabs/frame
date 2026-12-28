@@ -260,6 +260,7 @@ function schedulesInWords({ schedules, notShown }: Scheduled): string[] {
 
 export const jobs: Command<Listed | Scheduled> = {
   name: "jobs",
+  usesDatabase: true,
   about: [
     "List the jobs that have failed for good, the newest first, 100 at most",
     "It shows the ID, the name, the workspace, the code of the error and when that was. Of a job that gave up, it shows the",
@@ -295,6 +296,7 @@ export const jobs: Command<Listed | Scheduled> = {
 
 export const jobsRetry: Command<Started> = {
   name: "jobs retry",
+  usesDatabase: true,
   word: "id",
   about: [
     "Start a job again that has failed for good, or all of one name",
