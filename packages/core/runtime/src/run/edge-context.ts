@@ -161,7 +161,8 @@ function contextFor(
     asksData();
     await clock.ready();
     // A workspace has no setting for its zone yet.
-    const asking = { asker, bearers: reading.bearersOf(asker), now: clock.now().toISOString(), zone: "UTC", ...more };
+    const who = { asker, bearers: reading.bearersOf(asker), guess: reading.guessFor(workspaceId, asker) };
+    const asking = { ...who, now: clock.now().toISOString(), zone: "UTC", ...more };
     return finder.find(reading.database, workspaceId, question, asking);
   };
   return {

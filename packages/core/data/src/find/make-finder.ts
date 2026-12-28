@@ -4,15 +4,16 @@ import type { Json, Page, Ref } from "@unpublished/contracts";
 import { type Database, DatabaseError, type Session, type Table } from "@unpublished/database";
 import { collectionIn, entriesOf, type Model } from "@unpublished/schema";
 import { type DataError, RaisedDataError } from "../error.ts";
+import { type Guess, isSamePrincipal } from "../who/who.ts";
 import { isOfRecords, markTooMany } from "./answer-size.ts";
 import { certainOf } from "./certain.ts";
 import { countOf } from "./count.ts";
-import { listedOf, listOf } from "./include.ts";
+import { isOneStatement, listedOf, listOf } from "./include.ts";
 import { mostMs } from "./limits.ts";
 import { withLists } from "./lists.ts";
-import { type LastRecord, type MarkKey, markedPage } from "./mark.ts";
+import { type LastRecord, type MarkFor, type MarkKey, markedPage } from "./mark.ts";
 import { orderMark } from "./order.ts";
-import { type QuestionRead, readQuestion } from "./read-question.ts";
+import { type QuestionRead, type ReadQuestion, readQuestion } from "./read-question.ts";
 import { unreadableIn, unreadableOf } from "./readable.ts";
 import { checkStrong } from "./strong.ts";
 import { type Sum, summedIn, sumOf } from "./sum.ts";
@@ -24,6 +25,8 @@ export interface Asking {
   readonly asker: Asker;
   /** Each of them has to be allowed. */
   readonly bearers: readonly Principal[] | BearersIn;
+  /** For `bearers` that are looked up: who they were last time. The first statement then brings along who they are now. */
+  readonly guess?: Guess | undefined;
   /** One moment for the whole question. */
   readonly now: string;
   /** The one of the workspace. */
@@ -54,25 +57,65 @@ interface Options extends Place {
 
 export function makeFinder({ markKeys = [], questionMs = mostMs, ...place }: Options): Finder {
   const { model } = place;
+  /** Nothing if it does not count: then the question goes once more, and asks first who it is. */
+  const guessed = async (
+    database: Database,
+    guess: Guess,
+    question: unknown,
+    { about, ms, bearers, ...asking }: Guessing,
+  ): Promise<Page | undefined> => {
+    const { workspaceId } = about;
+    try {
+      const { asked, list, isOne } = prepare(place, question, { ...asking, bearers: [guess.principal], ms });
+      const alone = { alone: asking.several === "ids" ? "record" : "list" } as const;
+      const options = { statementMs: ms, ...(isOne(workspaceId) && alone) };
+      return await markedPage(markKeys, about.markFor(asked), (mark) =>
+        database.read(workspaceId, (session) => list(session, mark, undefined, guess), options),
+      );
+    } catch (error) {
+      const whoNow = () => inSession(database, { workspaceId, ms }, bearers);
+      if (error instanceof DatabaseError && (await isAnswer(error, guess, whoNow))) {
+        throw namedFor(error, ms);
+      }
+      guess.forget();
+      return undefined;
+    }
+  };
   const finder: Finder = {
-    async find(database, workspaceId, question, { asker, bearers, job = false, ...asking }) {
+    async find(database, workspaceId, question, { asker, bearers, guess, job = false, ...asking }) {
       const ms = job ? questionMs.job : questionMs.usual;
+      const markFor = (asked: ReadQuestion) => ({
+        ...{ workspaceId, asker, order: orderMark(model, asked), after: asked.after },
+        question: Object.fromEntries(entriesOf(question) ?? []) as { [name: string]: Json },
+      });
       if (typeof bearers === "function") {
+        const page =
+          guess &&
+          "read" in database &&
+          (await guessed(database, guess, question, { ...asking, about: { workspaceId, markFor }, ms, bearers }));
+        if (page) {
+          return page;
+        }
         return inSession(database, { workspaceId, ms }, async (session) =>
           finder.find(session, workspaceId, question, { ...asking, asker, job, bearers: await bearers(session) }),
         );
       }
       const { asked, list } = prepare(place, question, { ...asking, bearers, ms });
-      const about = {
-        ...{ workspaceId, asker, order: orderMark(model, asked), after: asked.after },
-        question: Object.fromEntries(entriesOf(question) ?? []) as { [name: string]: Json },
-      };
-      return markedPage(markKeys, about, (mark) =>
+      return markedPage(markKeys, markFor(asked), (mark) =>
         inSession(database, { workspaceId, ms }, (session) => list(session, mark)),
       );
     },
   };
   return finder;
+}
+
+interface Guessing extends Pick<Asking, "now" | "zone" | "isComplete" | "several"> {
+  readonly about: {
+    readonly workspaceId: string;
+    readonly markFor: (asked: ReadQuestion) => MarkFor & { readonly after: string | undefined };
+  };
+  readonly bearers: BearersIn;
+  readonly ms: number;
 }
 
 interface Prepared extends Pick<Asking, "now" | "zone"> {
@@ -130,10 +173,17 @@ export function prepare(
   };
   return {
     asked,
+    /** One statement gives the whole answer, so it needs no transaction. */
+    isOne: (workspaceId: string) => isOneStatement(place, { ...asked, several }, workspaceId),
     /** With `ids`, only what fits among these records. */
-    async list(whole: Session, mark?: LastRecord, ids?: readonly string[]) {
+    async list(whole: Session, mark?: LastRecord, ids?: readonly string[], guess?: Guess) {
       const session = within(whole);
-      const found = await listOf(session, place, { ...asked, several, loop, ...(mark && { mark }) }, ids);
+      const found = await listOf(
+        session,
+        place,
+        { ...asked, several, loop, ...(mark && { mark }), ...(guess && { guess }) },
+        ids,
+      );
       const count = asked.count && (await countOf(session, listedOf(place, asked), asked.count));
       const records = isComplete ? found.records.map((record) => withLists(asked, record)) : found.records;
       return { ...found, records, ...(count && { count }) };
@@ -183,6 +233,30 @@ function faultsOf({ code, faults }: Extract<QuestionRead, { ok: false }>): DataE
   return new RaisedDataError(code, message, [...new Set(faults.flatMap(({ field }) => field || []))]);
 }
 
+/**
+ * Whether an error of the database is the answer, though the question was written for the roles of a guess. By name, so that a new
+ * code goes the careful way. All of them say nothing about the question, and whoever asked once more would wait twice.
+ */
+const comesAtOnce: ReadonlySet<string> = new Set(["database.busy", "database.conflict", "database.unavailable"]);
+async function isAnswer(
+  { code }: DatabaseError,
+  guess: Guess,
+  whoNow: () => Promise<readonly Principal[]>,
+): Promise<boolean> {
+  if (comesAtOnce.has(code)) {
+    // Somebody may have locked a table that only the old roles need, so the next question asks first who it is.
+    if (code !== "database.busy") {
+      guess.forget();
+    }
+    return true;
+  }
+  const [now, ...others] = await whoNow().catch((error: unknown) => {
+    guess.forget();
+    throw error;
+  });
+  return now !== undefined && others.length === 0 && isSamePrincipal(now, guess.principal);
+}
+
 const failuresIn = (ms: number) =>
   ({
     "database.unavailable": ["workspace.unavailable", "The workspace cannot be reached. Try again later."],
@@ -205,12 +279,16 @@ async function inSession<T>(
   try {
     return await database.read(workspaceId, run, { statementMs: ms });
   } catch (error) {
-    const failures = failuresIn(ms);
-    const code = error instanceof DatabaseError ? error.code : "";
-    if (Object.hasOwn(failures, code)) {
-      const [known, message] = failures[code as keyof typeof failures];
-      throw new RaisedDataError(known, message);
-    }
-    throw error;
+    throw namedFor(error, ms);
   }
+}
+
+function namedFor(error: unknown, ms: number): unknown {
+  const failures = failuresIn(ms);
+  const code = error instanceof DatabaseError ? error.code : "";
+  if (!Object.hasOwn(failures, code)) {
+    return error;
+  }
+  const [known, message] = failures[code as keyof typeof failures];
+  return new RaisedDataError(known, message);
 }

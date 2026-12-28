@@ -54,7 +54,7 @@ export async function memberOf(session: Session, user: string): Promise<MemberWi
 export const membersOf = (session: Session, users: readonly string[]) => membersWhere(session, "user_id", users);
 
 type Members = ReadonlyMap<string, MemberWithRoles>;
-type ByToken = Extract<Asker, { readonly kind: "token" }>;
+export type ByToken = Extract<Asker, { readonly kind: "token" }>;
 /** A token is that of one member. If the two do not fit, nothing is allowed. */
 const keyOf = ({ token, member }: Pick<ByToken, "token" | "member">) => `${token} ${member}`;
 
@@ -73,30 +73,54 @@ async function membersWithTokens(session: Session, askers: readonly ByToken[]): 
   if (askers.length === 0) {
     return new Map();
   }
-  const query = activeWithRoles(session)
-    .innerJoin("sys_token as t", (join) =>
-      join
-        .onRef("t.member_id", "=", "m.id")
-        .on("t.workspace_id", "=", session.workspaceId)
-        .on("t.stopped_at", "is", null),
-    )
-    .select("t.id as token")
-    .where("t.id", "in", [...new Set(askers.map(({ token }) => token))]);
+  const query = withToken(session, activeWithRoles(session))
+    .select("token.id as token")
+    .where("token.id", "in", [...new Set(askers.map(({ token }) => token))]);
   return membersIn(await session.rows(query, { token: "id", member: "id", role: "text" }), ({ token, member }) =>
     keyOf({ token: String(token), member: String(member) }),
   );
 }
 
-const activeWithRoles = ({ build, workspaceId }: Session) =>
+type Selected = ReturnType<ReturnType<Session["build"]["selectFrom"]>["select"]>;
+/**
+ * Whether this member may ask with this token now, and their roles: one value for the columns of another statement, with the form `json`.
+ * It is empty for nobody, and a list with an empty entry for somebody without a role. The conditions are those of above.
+ */
+export const rolesWith = (session: Session, { token, member }: ByToken): Selected =>
+  withToken(session, active(session))
+    .select(session.listOf("r.role").as("roles"))
+    .where("token.id", "=", token)
+    .where("m.id", "=", member);
+
+/** What `rolesWith` gave, as the same code makes a principal from rows. */
+export function principalFrom({ member }: ByToken, roles: unknown): MemberWithRoles | undefined {
+  return Array.isArray(roles)
+    ? membersIn(
+        roles.map((role: string | null) => ({ member, role })),
+        () => member,
+      ).get(member)
+    : undefined;
+}
+
+type Active = ReturnType<typeof active>;
+const withToken = <Query extends Active>({ workspaceId }: Session, query: Query) =>
+  query.innerJoin("sys_token as token", (join) =>
+    join
+      .onRef("token.member_id", "=", "m.id")
+      .on("token.workspace_id", "=", workspaceId)
+      .on("token.stopped_at", "is", null),
+  );
+
+const activeWithRoles = (session: Session) =>
+  active(session).select(["m.id as member", "r.role as role"]).orderBy("r.role");
+const active = ({ build, workspaceId }: Session) =>
   build
     .selectFrom("sys_member as m")
     .leftJoin("sys_member_role as r", (join) =>
       join.onRef("r.member_id", "=", "m.id").on("r.workspace_id", "=", workspaceId),
     )
-    .select(["m.id as member", "r.role as role"])
     .where("m.workspace_id", "=", workspaceId)
-    .where("m.state", "=", "active")
-    .orderBy("r.role");
+    .where("m.state", "=", "active");
 
 interface Row {
   readonly member: string | null;

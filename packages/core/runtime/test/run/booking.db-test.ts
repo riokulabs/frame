@@ -11,6 +11,7 @@ import { untilQuiet } from "../support/until-quiet.ts";
 import { engine } from "../support/watched-server.ts";
 import { appOf } from "./support/people-app.ts";
 import { browserAt, ofAna, signedUp, signUpOn, started as startedFor, textOf } from "./support/signing-up.ts";
+import { twoCompanies } from "./support/two-companies.ts";
 
 const usual = { personal: false } as const;
 const files = {
@@ -318,11 +319,11 @@ test("S-056.1 while many book one tent without a pause, whoever only looks at th
  */
 const messages = {
   postgres: {
-    token: { nothing: 1, list: 5, change: 7, booking: 10 },
+    token: { nothing: 1, list: 2, change: 7, booking: 10 },
     cookie: { nothing: 4, list: 5, change: 10, booking: 13 },
   },
   mariadb: {
-    token: { nothing: 1, list: 6, change: 8, booking: 11 },
+    token: { nothing: 1, list: 2, change: 8, booking: 11 },
     cookie: { nothing: 5, list: 6, change: 12, booking: 15 },
   },
 }[engine];
@@ -412,4 +413,85 @@ test("a request sends exactly so many messages to the database, with a token and
     }
   }
   assert.deepEqual(counted, messages);
+});
+
+// Poor sees the projects below 3, and no amount.
+const poor = `import { allow, defineRole } from "@unpublished/sdk";
+  export const poor = defineRole("poor", { grants: [
+    allow("project.read", { fields: ["name"], where: ({ record }) => record.amount.lt(3) })] });`;
+const listed = "api/v1/projects?sort=createdAt&select=name,amount&limit=9";
+
+test("(S) with a token, each list goes by the roles of that moment, and is empty for whoever may not ask any more", async (t) => {
+  const { ask, tokenFor, change } = await twoCompanies(t, {}, { "access/poor.ts": poor });
+  // Of one person. Each is remembered by itself, so both questions meet the roles of last time.
+  const [first, second] = [await tokenFor("acme"), await tokenFor("acme")];
+  const asked = async (token: string, more = "") => {
+    const { status, json } = await ask(`/w/acme/${listed}${more}`, { token });
+    return status === 200 ? json.records.map((one: object) => Object.values(one).slice(2)) : [status, json.code];
+  };
+  /** All, and then only P5, which gives an empty list to some. */
+  const seen = async () => [await asked(first), await asked(second, "&filter[name]=P5")];
+  const [row] = await change("acme", ({ build, rows, workspaceId }) =>
+    rows(build.selectFrom("sys_token").select("member_id").where("workspace_id", "=", workspaceId), {
+      member_id: "id",
+    }),
+  );
+  const member = String(row?.member_id);
+  const give = (role: string) =>
+    change("acme", ({ build, run, workspaceId }) => {
+      const given = { workspace_id: workspaceId, member_id: member, role };
+      return run(
+        build
+          .insertInto("sys_member_role")
+          .values({ ...given, given_at: stored("datetime", "2026-12-28T10:00:00.000Z") }),
+      );
+    });
+  const take = (role: string) =>
+    change("acme", ({ build, run, workspaceId }) =>
+      run(
+        build
+          .deleteFrom("sys_member_role")
+          .where("workspace_id", "=", workspaceId)
+          .where("member_id", "=", member)
+          .where("role", "=", role),
+      ),
+    );
+  const suspend = () =>
+    change("acme", ({ build, run, workspaceId }) =>
+      run(build.updateTable("sys_member").set({ state: "suspended" }).where("workspace_id", "=", workspaceId)),
+    );
+  const all = [[1, 2, 3, 4, 5].map((amount) => [`P${amount}`, amount]), [["P5", 5]]];
+  const few = [
+    [
+      ["P1", ["amount"]],
+      ["P2", ["amount"]],
+    ],
+    [],
+  ];
+  const refused = (status: number, code: string) => Array(2).fill([status, code]);
+  const steps: readonly (readonly [string, () => Promise<unknown>, unknown])[] = [
+    ["at first", async () => {}, all],
+    ["another role in its place", async () => [await take("lead"), await give("poor")], few],
+    ["one more role", () => give("worker"), all],
+    ["one role less", () => take("worker"), few],
+    ["no role", () => take("poor"), refused(403, "access.denied")],
+    ["a role again", () => give("worker"), all],
+    ["suspended", suspend, refused(401, "auth.principal_inactive")],
+  ];
+  for (const [what, happens, wanted] of steps) {
+    await happens();
+    // The first one finds other roles than last time, and the second one the same.
+    assert.deepEqual([await seen(), await seen()], [wanted, wanted], what);
+  }
+});
+
+test("(S) two companies ask the same with the same role, one right after the other, and each gets its own", async (t) => {
+  const { ask, tokenFor } = await twoCompanies(t, { APP__CORE__DATABASE_CONNECTIONS: "1" });
+  const [acme, birch] = [await tokenFor("acme"), await tokenFor("birch")];
+  const amounts = async (company: string, token: string) =>
+    (await ask(`/w/${company}/${listed}`, { token })).json.records.map(({ amount }: { amount: number }) => amount);
+  for (const time of ["the first time", "with what is known by then"]) {
+    assert.deepEqual(await amounts("acme", acme), [1, 2, 3, 4, 5], time);
+    assert.deepEqual(await amounts("birch", birch), [10, 20, 30, 40, 50], time);
+  }
 });
