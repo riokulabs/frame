@@ -1,5 +1,5 @@
 // Finds records for whoever asks (RFC 27 rules 1, 11 to 14, 19, 20, 24, 26, 42 and 43).
-import type { Access, Asker, Principal } from "@unpublished/access";
+import type { Access, Asker, Principal, Rule } from "@unpublished/access";
 import type { Json, Page, Ref } from "@unpublished/contracts";
 import { type Database, DatabaseError, type Session, type Table } from "@unpublished/database";
 import { collectionIn, entriesOf, type Model } from "@unpublished/schema";
@@ -93,10 +93,11 @@ interface Prepared extends Pick<Asking, "now" | "zone"> {
 
 /** Reads the question and refuses what nobody may ask. Only `list` reaches the database. */
 export function prepare(
-  { model, tables, access }: Place,
+  { model, tables, access: rights }: Place,
   question: unknown,
   { bearers, now, zone, certain = false, several, loop, sum, isComplete = false, ms = mostMs.usual }: Prepared,
 ) {
+  const access = askedOnce(rights, bearers);
   const read = readQuestion(
     model,
     question,
@@ -148,6 +149,20 @@ export function prepare(
       return sumOf(within(whole), listedOf(place, asked), summed);
     },
   };
+}
+
+/** For one question: its parts ask for the same rules again and again, and those of these principals do not change meanwhile. */
+function askedOnce(access: Place["access"], bearers: readonly Principal[]): Place["access"] {
+  const known = new Map<string, Rule>();
+  const ruleOf: Access["ruleOf"] = (principals, right) => {
+    if (principals !== bearers) {
+      return access.ruleOf(principals, right);
+    }
+    const rule = known.get(right) ?? access.ruleOf(bearers, right);
+    known.set(right, rule);
+    return rule;
+  };
+  return { ...access, ruleOf };
 }
 
 /** Which records of another collection each of them may read. */
