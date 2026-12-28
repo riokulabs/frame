@@ -16,6 +16,7 @@ import type { RecordWork } from "./fill.ts";
 import { createAll, tablesFor } from "./first-run.ts";
 import { endForm, formProblem } from "./form.ts";
 import { type Form, type KnownForms, ourForms } from "./forms.ts";
+import { hintWorkspaces, tablesWithoutHint } from "./hint-workspaces.ts";
 import {
   isChanging,
   journalTables,
@@ -360,7 +361,8 @@ async function giveOwn({ lease, engine, give }: Means, finished: Finished): Prom
 
 /**
  * What an earlier run could not do: the account of the app can be named later (rule 62), and a database can be older than
- * the table of the key for tokens. And the months of the history, which every run makes anew as far as they are missing.
+ * the table of the key for tokens. And the months of the history, which every run makes anew as far as they are missing, and what
+ * PostgreSQL has to know of each table.
  */
 async function finish(means: Means, finished: Finished): Promise<void> {
   const { lease, engine, give } = means;
@@ -386,6 +388,9 @@ async function finish(means: Means, finished: Finished): Promise<void> {
     });
     for (const table of made.filter(({ splitBy }) => splitBy !== undefined)) {
       await takeTurn(means, { name: `make-months ${table.name}` }, (query) => makeMonths(query, engine, table));
+    }
+    for (const one of await lease.hold((query) => tablesWithoutHint(query, engine))) {
+      await takeTurn(means, { name: `hint-workspaces ${one.name}` }, (query) => hintWorkspaces(query, one));
     }
     const { historyDays } = means;
     const old = historyDays === undefined ? [] : await lease.hold((query) => oldMonths(query, engine, historyDays));

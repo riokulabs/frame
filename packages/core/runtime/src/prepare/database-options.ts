@@ -82,10 +82,14 @@ export function databaseOf(
   const own = tables.filter(({ name }) => !name.startsWith("sys_"));
   const keyOfRef = ({ owner, id }: Ref) => JSON.stringify([owner, id]);
   const called = new Map(model.collections.map((one) => [keyOfRef(one), one.name]));
+  const keys = new Map(tables.map(({ name, keys: all }) => [name, all]));
   const names = new Map(own.map(({ name, collection }) => [name, called.get(keyOfRef(collection))]));
   return {
     ok: true,
-    database: { ...address, statements, keyOf: keyOf(tables), collectionOf: (table) => names.get(table) },
+    database: {
+      ...{ ...address, statements, keyOf: keyOf(tables) },
+      ...{ collectionOf: (table: string) => names.get(table), keysOf: (table: string) => keys.get(table) },
+    },
   };
 }
 

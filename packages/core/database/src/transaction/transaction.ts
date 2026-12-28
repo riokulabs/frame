@@ -23,6 +23,7 @@ import { type Ending, isConflict, repeat, runOnce, type Transaction, type Work }
 import { makeSession, type Session } from "./session.ts";
 import { settingsFor } from "./settings.ts";
 import { type Ask, checkedMs, limitsOf, usualMs } from "./sharing.ts";
+import type { Keyed } from "./through-keys.ts";
 
 export { forbiddenPart } from "./allowed.ts";
 export {
@@ -49,6 +50,7 @@ export { isConflict, tryAgain, type Work } from "./repeat.ts";
 export type { Row, Shape, Whole } from "./rows.ts";
 export type { Session } from "./session.ts";
 export { asNumber, numberOf, proofOfSettings, settingsThatStay } from "./settings.ts";
+export type { Keyed } from "./through-keys.ts";
 export { checkedStatement } from "./tied.ts";
 export { TooManyValues } from "./to-sql.ts";
 export { isTogether, partOfBlock, questionOfPart } from "./together.ts";
@@ -100,16 +102,17 @@ interface CallsOptions {
   readonly keeping?: Keeping | undefined;
   readonly isInCluster?: () => boolean;
   readonly collectionOf?: ((table: string) => string | undefined) | undefined;
+  readonly keysOf?: Keyed["keysOf"] | undefined;
 }
 
 /**
  * Makes the session of one workspace in a transaction that has begun. Inside this package only: whoever has it can write
  * for any workspace that they name.
  */
-export function sessionsOn(engine: Engine, { keeping, isInCluster = () => false, collectionOf }: CallsOptions = {}) {
+export function sessionsOn(engine: Engine, { keeping, isInCluster = () => false, collectionOf, keysOf }: CallsOptions = {}) {
   const server = {
     engine,
-    check: checkFor(engine, keeping),
+    check: checkFor(engine, keeping, undefined, keysOf),
     isInCluster,
     collectionOf: collectionOf ?? (() => undefined),
   };
