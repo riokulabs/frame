@@ -33,8 +33,8 @@ const third: Form = {
   ...{ form: 3, version: "2.1.0" },
   expand: [{ kind: "column", table: "sys_member", name: "trial_shade", type: short, standard: both("'grey'") }],
   contract: [
-    { kind: "remove", table: "sys_job", column: { name: "trial_word" } },
-    { kind: "remove", table: "sys_trial_note", isOfList: true },
+    { kind: "remove", table: "sys_job", column: { name: "trial_word" }, loses: "nothing" },
+    { kind: "remove", table: "sys_trial_note", isOfList: true, loses: "nothing" },
   ],
 };
 export const laterForms: KnownForms = { own: 3, forms: [second, third], reaches: { form: 1, version: "1.4.0" } };

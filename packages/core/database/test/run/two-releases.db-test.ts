@@ -135,7 +135,9 @@ for (const engine of engines) {
 
     const unasked = await withoutYes();
     assert.equal(unasked.ok ? "ok" : unasked.problems[0]?.code, "migration.confirm_loss");
-    // An old one starts right behind the last look at the processes, and before older versions are shut out.
+    // An old one starts right behind the last look at the processes, and before older versions are shut out. No other server gives a sign
+    // meanwhile, so the one that waits is this one.
+    assert.equal(await fresh.says("stop"), "stopped");
     const proxy = await proxyTo(t, database);
     proxy.plan({ at: /UPDATE sys_form SET oldest/, does: "delay" });
     const running = contract(proxy.options);
@@ -152,17 +154,22 @@ for (const engine of engines) {
     }, "The old server got no answer.");
     await late;
     assert.equal(begins, "migration.release_too_old");
-    const outcome = await running;
-    assert.deepEqual(outcome.ok && outcome.framework?.map(({ form }) => form), [2]);
+    let outcome: Awaited<typeof running> | undefined;
+    void running.then((one) => {
+      outcome = one;
+    });
+    await until(async () => outcome !== undefined, "It waited for a server that is gone.");
+    assert.deepEqual(outcome?.ok && outcome.framework?.map(({ form }) => form), [2]);
     assert.equal((await server(1)).begins, "migration.release_too_old");
-    assert.deepEqual([await fresh.says("add d"), await fresh.says("read")], ["added", [...three, "d active"]]);
+    const next = await server(2);
+    assert.deepEqual([await next.says("add d"), await next.says("read")], ["added", [...three, "d active"]]);
     const left = await askServer(database, "SELECT * FROM sys_trial_member WHERE id = 'd'");
     assert.deepEqual(
       left.map((row) => ({ ...row })),
       [{ id: "d", new_state: "active" }],
     );
     // The company with a database of its own was not contracted, so the older version could still read what is written there.
-    assert.deepEqual([await fresh.says("add e isolated"), await fresh.says("read isolated")], ["added", ["e active"]]);
+    assert.deepEqual([await next.says("add e isolated"), await next.says("read isolated")], ["added", ["e active"]]);
     const there = await askServer(isolated, "SELECT * FROM sys_trial_member");
     assert.deepEqual(
       there.map((row) => ({ ...row })),

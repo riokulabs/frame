@@ -148,6 +148,7 @@ function problemOf(error: unknown): CliProblem {
 
 export const keyNew: Command<Made> = {
   name: "key new",
+  usesDatabase: true,
   word: "tokens",
   about: [
     "Make a new key for the seals of tokens, while the app runs",

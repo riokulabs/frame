@@ -308,6 +308,9 @@ const systemFields: Readonly<Record<SystemField, true>> = {
   ...{ id: true, version: true, createdAt: true, createdBy: true, updatedAt: true, updatedBy: true },
 };
 
+export const isSystemField = (name: unknown): name is SystemField =>
+  typeof name === "string" && Object.hasOwn(systemFields, name);
+
 /** Which fields a grant covers (rule 8). Without a list, those of the owner of the collection, and never one of a plugin. */
 function fieldsOf(
   given: unknown,
@@ -327,7 +330,7 @@ function fieldsOf(
       if (field !== undefined) {
         return keyOf(field);
       }
-      const isSystem = typeof name === "string" && Object.hasOwn(systemFields, name);
+      const isSystem = isSystemField(name);
       if (isSystem && (isExcept || !isReading)) {
         const message = isReading
           ? `Every grant for reading shows ${safeValue(name)}.`

@@ -2,7 +2,8 @@
 // It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { ana, joined, kim, started } from "../support/app-with-rest.ts";
+import { addMember } from "@unpublished/control-plane";
+import { ana, joined, kim, started, tom } from "../support/app-with-rest.ts";
 
 const files = {
   "services/tickets.ts": `import { service, singleton } from "@unpublished/sdk";
@@ -72,4 +73,54 @@ test("(S) an action with a role of its own has services of its own, and whoever 
   // Kim sees one ticket before and after, and the role of the called action three. What is made once is the same everywhere.
   assert.deepEqual(JSON.parse(json.seen), [[1], [3], [1, 1], 1]);
   assert.equal((await send("GET", "/number", { as: ana })).json, 1);
+});
+
+const shop = {
+  "schema/line.json": {
+    ...{ format: 1, id: "col_line", name: "line", plural: "lines", scope: "workspace" },
+    fields: [
+      { id: "fld_line_name", name: "name", type: "string", required: true, personal: false },
+      { id: "fld_line_price", name: "price", type: "integer", personal: false },
+    ],
+  },
+  "services/rights.ts": `import { service } from "@unpublished/sdk";
+    export const rights = service("rights", ({ can }) => ({ price: () => can("line.read", "price"), send: () => can("line.send") }));`,
+  "routes/lines.ts": `import { route } from "@unpublished/sdk"; import { rights } from "../services/rights.ts";
+    export const says = route("GET /says", { handle: async ({ can, use }) => [
+      await can("line.read", "price"), await use(rights).price(), await can("line.send"), await use(rights).send()] });
+    export const sum = route("GET /sum", { handle: async ({ data }) => ({ sum: await data.line!.sum("price") }) });
+    export const asRole = route("GET /as-role", { runsAs: "all", handle: ({ use }) => use(rights).price() });`,
+  "actions/line.ts": `import { defineAction, boolean, target } from "@unpublished/sdk";
+    export const send = defineAction("line.send", { summary: "Sends it", input: { line: target("line") }, risk: "low",
+      output: { price: boolean() }, run: async ({ can }) => ({ price: await can("line.read", "price") }) });`,
+  "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
+    const own = { where: ({ record, principal }) => record.createdBy.eq(principal.member) } as const;
+    export const all = defineRole("all", { grants: ["line.create", "line.read", "line.send"].map((right) => allow(right)) });
+    export const some = defineRole("some", { grants: [allow("line.read", { fields: ["name"] }),
+      allow("line.read", { ...own, fields: ["name", "price"] }), allow("line.send")] });
+    export const few = defineRole("few", { grants: [allow("line.read", { fields: ["name"] })] });`,
+};
+
+test("(S) can says of a field what a sum does, and of an action what happens, and throws for a role", async (t) => {
+  const { database, workspace, send } = await started(t, undefined, {}, shop);
+  for (const [user, role] of [
+    [ana, "all"],
+    [tom, "some"],
+    [kim, "few"],
+  ] as const) {
+    await addMember(database, workspace, { user, roles: [role], known: ["all", "some", "few"] });
+  }
+  const { json: line } = await send("POST", "/api/v1/lines", { as: ana, body: { name: "Chain", price: 4711 } });
+  const seen = [];
+  for (const as of [ana, tom, kim]) {
+    const [says, sum] = [await send("GET", "/says", { as }), await send("GET", "/sum", { as })];
+    const sent = await send("POST", `/api/v1/lines/${line.id}/send`, { as });
+    seen.push([says.json, sum.json.code ?? sum.json, sent.json.code ?? sent.json]);
+  }
+  assert.deepEqual(seen, [
+    [[true, true, true, true], { sum: "4711" }, { price: true }],
+    [[false, false, true, true], "access.field_not_readable", { price: false }],
+    [[false, false, false, false], "access.field_not_readable", "access.denied"],
+  ]);
+  assert.equal((await send("GET", "/as-role", { as: kim })).json.code, "system.unexpected");
 });

@@ -1,5 +1,6 @@
 // Access rules compiled into conditions and field sets.
 export type { Asker } from "./asker.ts";
+export type { HasRight, RightQuestion } from "./can.ts";
 export { type Decision, decide, type Question } from "./decide.ts";
 export type { Everywhere } from "./everywhere.ts";
 export type { MissingFor, MissingGrant } from "./holds.ts";

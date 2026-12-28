@@ -2,6 +2,7 @@
 // anything or throws: every mistake is reported at once when the app is prepared.
 import type { NoRounds, RoundingCode, Rounds } from "../amounts/amounts.ts";
 import type { Log, Measure } from "../app-log.ts";
+import type { Can } from "../can.ts";
 import type { Data } from "../data-access.ts";
 import { copyWith } from "../define-action.ts";
 import { noteDefinition } from "../noted.ts";
@@ -11,6 +12,8 @@ import type { SingletonDefinition } from "./define-singleton.ts";
 export interface ServiceInput<Names extends string = never> extends RoundingCode<Names> {
   /** With the rights of whoever calls, and inside the same transaction. In a route that only reads, it can only read. */
   readonly data: Data;
+  /** Whether whoever calls has a right: `if (await can("line.read", "price"))`. It throws where a role reads in place of a person. */
+  readonly can: Can;
   readonly use: UseService;
   /** Each entry has the number of the request by itself. */
   readonly log: Log;

@@ -167,6 +167,7 @@ export async function perform(
   const { ctx, collectionOf, end } = contextFor({
     action,
     data: part.data,
+    hasRight: async (...asked) => world.access.hasRight(bearers, { asked }),
     collections,
     stepsOf,
     services: (world.services ?? noServices).of(action.owner),
@@ -185,19 +186,17 @@ export async function perform(
       ? code?.(ctx, inputOf(action, values) as never)
       : ofModel(world, { action, values, seen }, part, collectionOf);
   // When the time is over, `end` closes `ctx`, so the code can change nothing more.
-  const { ran, first, running } = await within(signal, () => closing(work, end), end).finally(() => over.abort());
+  const { ran, first, running, forgotten } = await within(signal, () => closing(work, end), end).finally(() =>
+    over.abort(),
+  );
   if (first !== undefined) {
     throw failureOfContext(world, action, first);
   }
-  if ("error" in ran && ran.error instanceof RefusedByCode) {
-    throw new Ended(refused("action.refused", ran.error.message, { action: action.name }));
-  }
-  if ("error" in ran && isOutsideOfContext(action)) {
-    const { error } = ran;
-    throw error instanceof DataError ? new Ended(failureOfData(error, action)) : error;
+  if (forgotten !== undefined) {
+    throw new Ended(failed(world, action, forgotten)); // Also if the code refused: it decided that without the answer.
   }
   if ("error" in ran) {
-    throw new Ended(failed(world, action, ran.error));
+    throw failureOfCode(world, action, ran.error);
   }
   if (running.length > 0) {
     const text = `${action.name} ended while a call of ctx still ran: ${running.join(", ")}. Write await before each call.`;
@@ -290,6 +289,17 @@ export async function closing(
   } catch (error) {
     return { ...end(), ran: { error } };
   }
+}
+
+/** What ends the try after code that threw something which is no error of its `ctx`. */
+function failureOfCode(world: World, action: CatalogAction, error: unknown): unknown {
+  if (error instanceof RefusedByCode) {
+    return new Ended(refused("action.refused", error.message, { action: action.name }));
+  }
+  if (isOutsideOfContext(action)) {
+    return error instanceof DataError ? new Ended(failureOfData(error, action)) : error;
+  }
+  return new Ended(failed(world, action, error));
 }
 
 /** What ends the try. An error of the database goes to `data` as it is, because it may lead to another try. */

@@ -1,6 +1,7 @@
 // Loads the package that sends what the app measures, if somebody has set an address for it.
+import { readFile } from "node:fs/promises";
 import { findPackageJSON } from "node:module";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import type { LoadedApp, Telemetry, TelemetryStart } from "@unpublished/contracts";
 import { versionIn } from "@unpublished/kernel";
 import { versionOfFramework } from "./framework.ts";
@@ -24,18 +25,13 @@ const problem = (code: TelemetryProblem["code"], message: string, fix: string): 
 });
 
 export async function loadTelemetry(
-  { telemetry, config }: Pick<LoadedApp, "telemetry" | "config">,
-  {
-    release,
-    onTracesSent,
-    ...counted
-  }: Pick<TelemetryStart, "release"> &
-    Pick<NonNullable<TelemetryStart["numbers"]>, "kinds" | "onSent"> & {
-      readonly onTracesSent: NonNullable<TelemetryStart["traces"]>["onSent"];
-    },
+  { telemetry, config, core, folder }: Pick<LoadedApp, "telemetry" | "config" | "core" | "folder">,
+  { release, numbers, traces }: Pick<TelemetryStart, "release" | "numbers" | "traces">,
 ): Promise<OpenedTelemetry> {
-  const { numbers, traces } = telemetry ?? {};
-  if (numbers === undefined && traces === undefined) {
+  const [toNumbers, toTraces] = [telemetry?.numbers, telemetry?.traces];
+  const hasAddress = toNumbers !== undefined || toTraces !== undefined;
+  // Without an address, it can still go to an OpenTelemetry that the app has set up itself.
+  if (!hasAddress && (!core.get<boolean>("telemetry") || !(await isNamedBy(folder)))) {
     return { ok: true };
   }
   const manifest = whereSenderIs();
@@ -54,13 +50,34 @@ export async function loadTelemetry(
       `install the version ${own} of it, ${orOff}`,
     );
   }
-  const { openTelemetry: open } = await import("@unpublished/frame-telemetry");
-  const start: TelemetryStart = {
-    ...{ app: config.app, release },
-    ...(numbers && { numbers: { target: numbers, ...counted } }),
-    ...(traces && { traces: { target: traces, onSent: onTracesSent } }),
-  };
-  return { ok: true, telemetry: open(start) };
+  let opened: Telemetry;
+  try {
+    const { openTelemetry: open } = await import("@unpublished/frame-telemetry");
+    opened = open({
+      ...{ app: config.app, release },
+      numbers: { ...numbers, ...(toNumbers && { target: toNumbers }) },
+      traces: { ...traces, ...(toTraces && { target: toTraces }) },
+    });
+  } catch {
+    // Such as after an installation that was cut off. The text of the error could hold the address and its key.
+    return problem(
+      "telemetry.missing",
+      `The package ${sender} is there and cannot be loaded.`,
+      `install the packages of the app again, ${orOff}`,
+    );
+  }
+  const { wants } = opened;
+  return wants.numbers || wants.traces !== "none" ? { ok: true, telemetry: opened } : { ok: true };
+}
+
+/** Whether the `package.json` of the app names the package that sends. One that cannot be read names nothing. */
+async function isNamedBy(folder: string): Promise<boolean> {
+  try {
+    const { dependencies = {} } = JSON.parse(await readFile(join(folder, "package.json"), "utf8"));
+    return Object.hasOwn(dependencies, sender);
+  } catch {
+    return false;
+  }
 }
 
 /** It stands beside the framework, and only if somebody has installed it. */

@@ -75,6 +75,7 @@ async function createAt(target: Target, folder: string, name: string): Promise<C
 
 export const workspaceCreate: Command<Created> = {
   name: "workspace create",
+  usesDatabase: true,
   word: "name",
   about: [
     "Make a workspace, in an app that serves many",

@@ -9,7 +9,7 @@ import {
   jobInputChecker,
   type Runner,
 } from "@unpublished/actions";
-import { type AppServices, type Json, type Rounds, roundingBy } from "@unpublished/contracts";
+import { type AppServices, type Json, type Rounds, roundingBy, untilCanEnds } from "@unpublished/contracts";
 import { type BearersIn, DataError, secretCounts } from "@unpublished/data";
 import { type Due, dueIn, jobStoreOf, scheduleStoreOf, standIn, type TakenJob, withPlace } from "@unpublished/database";
 import { type LinkSettings, linksFor } from "@unpublished/http";
@@ -33,7 +33,7 @@ import type { AppNumbers } from "./numbers.ts";
 import { namingWrites } from "./only-reads.ts";
 import type { ServedDatabase } from "./open.ts";
 import { inRequest, type NotAwaited, nameCaller, nameRequest } from "./request-context.ts";
-import { type RequestRecords, readingAs, recordsOn } from "./routes.ts";
+import { type RequestRecords, readingAs, recordsOn, rightsOfBearers } from "./routes.ts";
 import { scheduleWork } from "./schedules.ts";
 import type { AppTraces } from "./traces.ts";
 
@@ -211,8 +211,8 @@ function runJobWith(
         runner,
         { taken: { ...taken, input: saved }, running, asker: by, before, begins },
         (ctx, input) => {
-          const { data, use, log, measure, run, emit, later, newId, settings, now, round, divide } = ctx;
-          const own = { data, use, log, measure, run, emit, later, newId, settings, now, round, divide };
+          const { data, can, use, log, measure, run, emit, later, newId, settings, now, round, divide } = ctx;
+          const own = { data, can, use, log, measure, run, emit, later, newId, settings, now, round, divide };
           return known.run(Object.freeze({ ...about, ...givenWith(input), ...own }) as never);
         },
       ),
@@ -300,9 +300,13 @@ function readingJobs(app: PreparedApp, services: AppServices) {
       // Nobody waits for an answer here, so the code and the row get the code of the database.
       const reading = readingAs(reader, records, (work) => work);
       const own = owner === "app" ? services : services.of(owner);
-      const { data, use, log, measure } = readingWith(reading, { collections, life, services: own });
+      const hasRight = rightsOfBearers(app, () => records.database.read(reader.workspaceId, reader.bearers));
+      const { ofCode, data, can, use, log, measure } = readingWith(reading, {
+        ...{ collections, life, hasRight, services: own },
+      });
       const all = {
         data: namingWrites(name, data),
+        can,
         use,
         log,
         measure,
@@ -310,7 +314,7 @@ function readingJobs(app: PreparedApp, services: AppServices) {
         settings: contextOf(owner).settings,
         ...given,
       };
-      return run(Object.freeze(all) as never);
+      return untilCanEnds(ofCode, () => run(Object.freeze(all) as never));
     };
 }
 

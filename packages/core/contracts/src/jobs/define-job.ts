@@ -3,8 +3,9 @@
 import type { ActionContext } from "../action-context.ts";
 import type { NoRounds, RoundingCode, Rounds } from "../amounts/amounts.ts";
 import type { Checked, Fixed, Log, Measure } from "../app-log.ts";
+import type { Can } from "../can.ts";
 import type { Data } from "../data-access.ts";
-import { copyWith, type Shapes, type Values } from "../define-action.ts";
+import { copyWith, type Shapes, type Values, type WithoutCanFor } from "../define-action.ts";
 import type { Duration } from "../duration.ts";
 import { noteDefinition } from "../noted.ts";
 import type { RouteData } from "../routes/routes.ts";
@@ -36,6 +37,8 @@ export interface JobInput<I extends Shapes = Shapes, R extends Rounds = NoRounds
   readonly input: Values<I>;
   /** What the person may see who caused the job, at this moment. With `runsAs`, and in a plugin: what that role may see. */
   readonly data: IfWrites<W, Data, RouteData>;
+  /** Whether that person has a right: `if (await can("line.read", "price"))`. Not with `runsAs`, and it throws in a plugin. */
+  readonly can: Can;
   /** With `writes`, as in the `ctx` of an action. */
   readonly run: IfWrites<W, ActionContext["run"]>;
   readonly emit: IfWrites<W, ActionContext["emit"]>;
@@ -62,7 +65,12 @@ export interface JobInput<I extends Shapes = Shapes, R extends Rounds = NoRounds
   readonly job: JobTry;
 }
 
-export interface JobCode<I extends Shapes, R extends Rounds = NoRounds, W extends JobWrites = undefined> {
+export interface JobCode<
+  I extends Shapes,
+  R extends Rounds = NoRounds,
+  W extends JobWrites = undefined,
+  As extends string | undefined = string | undefined,
+> {
   readonly input?: I;
   /**
    * The collections or fields that it changes. Then its changes and its own end are saved together or not at all, so they
@@ -75,7 +83,7 @@ export interface JobCode<I extends Shapes, R extends Rounds = NoRounds, W extend
   /** The events that it emits with `emit`, such as "invoice.sent". */
   readonly emits?: IfWrites<W, readonly string[], never>;
   /** A role of the app. Without it, the job runs for whoever caused it. */
-  readonly runsAs?: string;
+  readonly runsAs?: As;
   /** How often it is tried: 1 to 10, and 10 if nothing is said. */
   readonly tries?: number;
   /** In place of `tries`: for how long, 7 days at most. */
@@ -88,7 +96,7 @@ export interface JobCode<I extends Shapes, R extends Rounds = NoRounds, W extend
   /** How `round` and `divide` round, by a name for each rule. */
   readonly rounds?: R;
   /** What it returns is not used. */
-  run(given: JobInput<I, R, W>): unknown;
+  run(given: WithoutCanFor<As, JobInput<I, R, W>>): unknown;
 }
 
 /** What `job` returns, and what `later` takes. `never` lets a list hold different jobs. */
@@ -115,6 +123,7 @@ export function job<
   const I extends Shapes = Record<never, never>,
   const R extends Rounds = NoRounds,
   const W extends JobWrites = undefined,
->(name: string, code: JobCode<I, R, W>): JobDefinition<I> {
+  const As extends string | undefined = undefined,
+>(name: string, code: JobCode<I, R, W, As>): JobDefinition<I> {
   return noteDefinition("job", name, copyWith(code, { kind: "job", name }) as unknown as JobDefinition<I>);
 }

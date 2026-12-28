@@ -7,7 +7,7 @@ import type { EndedPart, EndedTrace } from "@unpublished/telemetry";
 type Span = Parameters<OTLPTraceExporter["export"]>[0][number];
 export type AboutApp = Pick<Span, "resource" | "instrumentationScope">;
 
-const contextOf = (traceId: string, spanId: string): SpanContext => ({
+export const contextOf = (traceId: string, spanId: string): SpanContext => ({
   traceId,
   spanId,
   traceFlags: TraceFlags.SAMPLED,
@@ -20,10 +20,16 @@ const kinds: Partial<Record<EndedPart["kind"], SpanKind>> = {
   statement: SpanKind.CLIENT,
 };
 
-function timeOf(ms: number): HrTime {
+export function timeOf(ms: number): HrTime {
   const seconds = Math.floor(ms / 1_000);
   return [seconds, Math.round((ms - seconds * 1_000) * 1_000_000)];
 }
+
+export const kindOf = ({ kind }: EndedPart): SpanKind => kinds[kind] ?? SpanKind.INTERNAL;
+export const attributesOf = ({ values, failed }: EndedPart) => ({
+  ...values,
+  ...(failed !== undefined && { "error.type": failed }),
+});
 
 /** `newId` gives 16 hexadecimal digits. */
 export function spansOf({ number, links, parts }: EndedTrace, about: AboutApp, newId: () => string): Span[] {
@@ -33,14 +39,14 @@ export function spansOf({ number, links, parts }: EndedTrace, about: AboutApp, n
     const parent = part.parent === undefined ? undefined : contexts[part.parent];
     return {
       name: part.name,
-      kind: kinds[part.kind] ?? SpanKind.INTERNAL,
+      kind: kindOf(part),
       spanContext: () => context,
       ...(parent && { parentSpanContext: parent }),
       startTime: timeOf(part.startedAt),
       endTime: timeOf(part.startedAt + part.ms),
       duration: timeOf(part.ms),
       status: { code: part.failed === undefined ? SpanStatusCode.UNSET : SpanStatusCode.ERROR },
-      attributes: { ...part.values, ...(part.failed !== undefined && { "error.type": part.failed }) },
+      attributes: attributesOf(part),
       links:
         place === 0 ? links.map((link) => ({ context: contextOf(link.trace, link.part ?? firstIn(link.trace)) })) : [],
       events: [],

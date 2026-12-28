@@ -37,7 +37,7 @@ import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount }
 import { expandControlForms, expandForms } from "./run-forms.ts";
 
 export { clockOf, type DatabaseClock, newIdAt } from "./clock.ts";
-export { whileCommandRuns } from "./command-process.ts";
+export { whileCommandRuns, whileCounted } from "./command-process.ts";
 export type { ConnectionsFound } from "./connections.ts";
 export type { AgreedLoss } from "./contract-forms.ts";
 export { type ContractLook, lookAtContract, type OpenForm, type OpenMigration } from "./contract-look.ts";

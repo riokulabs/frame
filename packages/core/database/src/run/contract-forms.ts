@@ -138,11 +138,15 @@ const shutOut = (run: Run, one: Form, list: Lease | undefined): Promise<void> =>
     await raiseOldest(query, one.form);
     await query("COMMIT", []);
   });
-/** MariaDB has no lock of a whole table inside a transaction. At this level, reading all of it by its key also locks each gap. */
+/**
+ * MariaDB has no lock of a whole table inside a transaction. At this level, reading all of it by its key also locks each gap, so that
+ * nobody adds a row. It is set for the session, which ends with this: for the next transaction alone, it would be used up by the
+ * question that the lease asks before each statement.
+ */
 const closing: Readonly<Record<Engine, readonly string[]>> = {
   postgres: ["BEGIN", "LOCK TABLE sys_process IN EXCLUSIVE MODE"],
   mariadb: [
-    "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+    "SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ",
     "START TRANSACTION",
     "SELECT count(*) FROM sys_process FORCE INDEX (PRIMARY) FOR UPDATE",
   ],
@@ -164,7 +168,7 @@ function beginningOf({ forms, reaches }: KnownForms, one: Form, agreed: AgreedLo
 
 /** What of the app or its people goes with this form, in words for a person. */
 export const lossesOf = ({ contract }: Form): readonly string[] =>
-  contract.flatMap((step) => (step.kind === "remove" && step.loses !== undefined ? [step.loses] : []));
+  contract.flatMap((step) => (step.kind === "remove" && step.loses !== "nothing" ? [step.loses.what] : []));
 
 function refuseLoss(one: Form, agreed: AgreedLoss | undefined): void {
   const losses = lossesOf(one);

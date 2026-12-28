@@ -40,6 +40,8 @@ export interface Command<Result extends Json = Json> {
   readonly goesOn?: true;
   /** It makes a new app: the word behind its name is the folder, which this describes, and no app is looked for. */
   readonly makesApp?: string;
+  /** It asks the database of the app, so it can take long, and gets a trace. */
+  readonly usesDatabase?: true;
   /** What a word behind its name stands for, if there can be one. */
   readonly word?: string;
   run(call: CommandCall): Promise<CliAnswer<Result>>;

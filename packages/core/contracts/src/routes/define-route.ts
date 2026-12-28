@@ -5,6 +5,7 @@ import type { Kinds } from "../action.ts";
 import type { ActionContext } from "../action-context.ts";
 import type { NoRounds, RoundingCode, Rounds } from "../amounts/amounts.ts";
 import type { Log, Measure } from "../app-log.ts";
+import type { Can } from "../can.ts";
 import type { Data, ListenData, ReadData } from "../data-access.ts";
 import type { Shapes, Values } from "../define-action.ts";
 import { noteDefinition } from "../noted.ts";
@@ -94,6 +95,11 @@ export interface RouteInput<Of extends RouteTypes> extends RoundingCode<keyof Of
   readonly body: RouteValues<Of["body"]>;
   /** What the caller may see, or with `runsAs` what that role may see. An open route without a role reads no records. */
   readonly data: MayRead<Of> extends true ? Changes<Of, Data, WhatItReads<Of>> : never;
+  /**
+   * Whether the caller has a right: `if (await can("line.read", "price"))`. It needs `await`: if you forget it, the request
+   * fails. A route with `runsAs` has none, because there `data` has the rights of the role.
+   */
+  readonly can: Of["runsAs"] extends string ? undefined : Can;
   /** With `writes`, as in the `ctx` of an action. */
   readonly run: Changes<Of, ActionContext["run"], undefined>;
   readonly later: Changes<Of, ActionContext["later"], undefined>;

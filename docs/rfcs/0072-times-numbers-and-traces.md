@@ -72,11 +72,11 @@ In NestJS, one installs the SDK of OpenTelemetry with its instrumentations, writ
 13. The core only measures, and hands over what it has as plain data. It knows no package of OpenTelemetry. Only `@riokulabs/frame-telemetry` does, also for rule 20.
 14. `@riokulabs/frame-telemetry` sends it, as OTLP over HTTP. It is no plugin, and the app writes no code for it.
 15. The core loads it if `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is set, or if the `package.json` of the app names it. Nothing is sent to an address that nobody set.
-16. If one of these is set and the package is not there, the app does not start: `telemetry.missing`, with the command that installs it, and with rule 37 as the other way out.
+16. If one of these is set and the package is not there, the app does not start: `telemetry.missing`, with the command that installs it, and with rule 37 as the other way out. So it is if the package is there and cannot be loaded, such as after an installation that was cut off. A command only warns, and runs.
 17. If its version is not that of `@riokulabs/frame`, the app does not start: `telemetry.wrong_version`.
 18. The first address turns on numbers and traces, each of the others only its own.
 19. Without the package, the core collects only what rule 7 needs.
-20. If the app has set up OpenTelemetry itself before it starts, everything goes to what it set up, and nothing is sent by us. It gets the same data as our own would, and nothing more. Its own setup then decides which traces are kept and which number they have, so rules 24 and 29 to 33 do not hold. If it watches `node:http` as well, each request is there twice. The guide says how to turn that off.
+20. If the app has set up OpenTelemetry itself before it starts, everything goes to what it set up, and nothing is sent by us. It gets the same data as our own would, and nothing more. Its own setup then decides which traces are kept and which number they have, so rules 24 and 29 to 33 do not hold. The number of the request is in the first part, as `fw.request`. A job has no link to its request there, because that request has another number. Traces and numbers count by themselves: what the app has not set up goes to the address, if there is one. What other packages report in the code of a request stands in traces of its own, because the request is handed over only after its end. If it watches `node:http` as well, each request is there twice, and what those packages report stands below theirs. The guide says how to turn that off, and what is lost by it.
 
 ### Numbers
 
@@ -93,7 +93,7 @@ In NestJS, one installs the SDK of OpenTelemetry with its instrumentations, writ
 
 ### Traces
 
-23. A request, a job and a command make one trace each. These are its parts:
+23. A request, a job and a command that uses the database make one trace each. Only `state` makes none, because a tool may call it every few seconds. These are its parts:
 
     | Part        | Its name              | It has                                                                                         |
     | ----------- | --------------------- | ---------------------------------------------------------------------------------------------- |
@@ -103,16 +103,16 @@ In NestJS, one installs the SDK of OpenTelemetry with its instrumentations, writ
     | Statement   | `read invoice`        | `db.system.name`, `db.collection.name`, `db.operation.name`: `read`, `count`, `sum` or `write` |
     | Waiting     | `wait for connection` | Nothing                                                                                        |
     | Job         | `letter.send`         | `fw.try`                                                                                       |
-    | Command     | `migrate expand`      | Nothing                                                                                        |
+    | Command     | `migrate expand`      | Nothing. Only those that use the database have a trace                                         |
     | `measure`   | `mail company`        | Nothing                                                                                        |
 
-    One that failed by our fault (RFC 30 rule 8) also has `error.type`: a code, or `error` for `measure` and for an error that has no code of ours. An action that was refused has `fw.result` alone. The questions of a request that only reads share one transaction, so they stand below that, and beside a `measure` that asks them. A statement that the framework needs for itself, such as for rights, the history or the end of a transaction, has `framework` in place of the collection.
+    One that failed by our fault (RFC 30 rule 8) also has `error.type`: a code, or `error` for `measure` and for an error that has no code of ours. An action that was refused has `fw.result` alone. A command that ends with a problem has the code of the first one. The questions of a request that only reads share one transaction, so they stand below that, and beside a `measure` that asks them. A statement that the framework needs for itself, such as for rights, the history or the end of a transaction, has `framework` in place of the collection.
 24. The number of the trace is that of the request, and for a job its own (RFC 30 rules 1 and 2). So the number in an answer finds the trace. Each try of a job is sent by itself, with the number that stands as `run` in the log. That is another one for each try, so two of them never look like one.
 25. The first part of a trace also has the number of the request as `fw.request`, and the ID of the workspace. For a job, `fw.request` is that of the request that promised it, as in the log, and `fw.run` its own. The first part of each trace has the last 16 digits of its number as its own number, so a job can point to it without having kept more.
 26. No part has the ID of a person, a value, a path, a query, a header, the address of the sender, the text of a statement or the text of an error.
 27. The trace of a job has a link to the request that promised it. One at a fixed time has none, because no request did.
 28. `traceparent` of a request becomes a link if its form is right, and is otherwise ignored. It is never the parent, also not from a proxy, because most proxies pass on what a stranger sent. `tracestate` and `baggage` are ignored.
-29. A trace is chosen if it failed by our fault (RFC 30 rule 8) or was slow by rule 7. Of all others, 1 of 10 is chosen, or the share in `OTEL_TRACES_SAMPLER_ARG`, from 0 to 1. A request that a limit or a rush has refused is one of the others, however long it waited before: `limit.exceeded` and `system.busy`. So is one that could not reach the database, `workspace.unavailable`. In both cases, thousands get the same answer at once, and would take the place of a mistake in the code. A job is never slow (rule 12). A share that is no such number ends the start with `settings.invalid_value`.
+29. A trace is chosen if it failed by our fault (RFC 30 rule 8) or was slow by rule 7. Of all others, 1 of 10 is chosen, or the share in `OTEL_TRACES_SAMPLER_ARG`, from 0 to 1. A request that a limit or a rush has refused is one of the others, however long it waited before: `limit.exceeded` and `system.busy`. So is one that could not reach the database, `workspace.unavailable`. In both cases, thousands get the same answer at once, and would take the place of a mistake in the code. A job is never slow (rule 12). A command is always chosen, because there are few. A share that is no such number ends the start with `settings.invalid_value`.
 30. Which of the others are chosen is worked out from the number of the request, for a job from that of the request that promised it. So both are chosen, or neither.
 31. A trace ends with the time of rule 4, or with its job or command. Rule 29 is decided then. A part that still runs ends there, and later ones are not in it.
 32. A trace has its first 200 parts. How many more there were stands in the first part, as `fw.left_out`.
@@ -146,7 +146,7 @@ export type Measure = <T>(name: string, run: () => T) => T; // the name as in `l
 
 // What the core hands over, at `@riokulabs/frame/telemetry`. Only for our own package, as `/app` is only for programs.
 export interface Telemetry {
-  readonly wants: { readonly numbers: boolean; readonly traces: boolean };
+  readonly wants: { readonly numbers: boolean; readonly traces: "none" | "chosen" | "all" }; // all: rule 20
   number(name: string, value: number, labels?: Readonly<Record<string, string>>): void;
   trace(ended: EndedTrace): void;
   close(ms: number): Promise<void>;

@@ -60,10 +60,34 @@ function everythingIn({ finished }: Past): Map<string, KnownCollection> {
 
 export function storedNames(history: Past): StoredNames {
   const known = everythingIn(history);
-  return (collection, field) => {
-    const found = known.get(refText(collection));
-    return (field === undefined ? found : found?.fields.get(refText(field)))?.first.name;
-  };
+  const firstTexts = firstTextsIn(history);
+  /** After the first `count` migrations. */
+  const namesAfter = (count: number): StoredNames =>
+    Object.assign(
+      (collection: Ref, field?: Ref) => {
+        const found = known.get(refText(collection));
+        return (field === undefined ? found : found?.fields.get(refText(field)))?.first.name;
+      },
+      {
+        hadText: (collection: Ref) => (firstTexts.get(refText(collection)) ?? count) < count,
+        // One that is not in the history is what stood there before the first one.
+        after: (one: object) => namesAfter(history.finished.findIndex(({ migration }) => migration === one) + 1),
+      },
+    );
+  return namesAfter(history.finished.length);
+}
+
+/** For each collection, the place of the migration that brought its first `string`. */
+function firstTextsIn({ finished }: Past): ReadonlyMap<string, number> {
+  const found = new Map<string, number>();
+  for (const [at, { migration }] of finished.entries()) {
+    for (const one of storedCollections(migration).filter(({ fields }) =>
+      fields.some(({ type }) => type === "string"),
+    )) {
+      found.set(refText(one), found.get(refText(one)) ?? at);
+    }
+  }
+  return found;
 }
 
 /** Each name, ID or column of the model that something else had in an earlier migration. */

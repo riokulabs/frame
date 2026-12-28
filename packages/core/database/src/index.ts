@@ -110,6 +110,7 @@ export {
   startSigns,
   type TakeTask,
   whileCommandRuns,
+  whileCounted,
   withdraw,
 } from "./run/run.ts";
 export {

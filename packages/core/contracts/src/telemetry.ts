@@ -74,22 +74,25 @@ export interface TelemetryStart {
   /** The name of the app and its release. Nothing else about the process goes along. */
   readonly app: string;
   readonly release: string;
-  readonly numbers?: {
-    readonly target: TelemetryTarget;
+  readonly numbers: {
+    /** Nothing if nobody has set an address for them. */
+    readonly target?: TelemetryTarget;
     readonly kinds: Readonly<Record<NumberName, HistogramKind | CounterKind> & Record<AskedName, AskedKind>>;
     /** Called after each sending. It gives no reason: that could hold the key. */
     readonly onSent: (isSent: boolean) => void;
   };
-  readonly traces?: {
-    readonly target: TelemetryTarget;
+  readonly traces: {
+    readonly target?: TelemetryTarget;
     /** Called every 5 seconds, if something was sent. `lost`: so many traces were dropped since the last call, also for want of room. */
     readonly onSent: (isSent: boolean, lost: number) => void;
   };
 }
 export interface Telemetry {
+  /** `all`: the app has set up OpenTelemetry itself, and that decides which traces are kept. */
+  readonly wants: { readonly numbers: boolean; readonly traces: "none" | "chosen" | "all" };
   /** Adds to a counter, and one more value to a histogram. It never throws, and nobody waits for it. */
   number(name: NumberName, value: number, labels?: NumberLabels): void;
-  /** Nothing happens if nobody has set an address for traces. */
+  /** Nothing happens if `wants` says so. */
   trace(ended: EndedTrace): void;
   /** Sends what is left, within so many milliseconds. It never rejects. */
   close(milliseconds: number): Promise<void>;

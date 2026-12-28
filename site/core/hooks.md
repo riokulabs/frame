@@ -119,15 +119,16 @@ The ID in front is `app`, a dot, and small letters, digits and hyphens: `"app.op
 
 `run(ctx, { input })`:
 
-| Name                      | What it is                                                  |
-| ------------------------- | ----------------------------------------------------------- |
-| `input`                   | The input of the action, checked. After other hooks: theirs |
-| `ctx.data`                | The records, to read only                                   |
-| `ctx.use`                 | Gives a [service](./services.md)                            |
-| `ctx.log`                 | Writes to the [log](../online/logs.md#your-own-lines)       |
-| `ctx.now`                 | When the action began, as an ISO text                       |
-| `ctx.round`, `ctx.divide` | Exact amounts, by a rule in `rounds`                        |
-| `ctx.settings`            | In a plugin, its settings                                   |
+| Name                      | What it is                                                                                                                  |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `input`                   | The input of the action, checked. After other hooks: theirs                                                                 |
+| `ctx.data`                | The records, to read only                                                                                                   |
+| `ctx.can`                 | Whether they have a right: [`await can("invoice.read", "email")`](../people/roles.md#ask-what-they-may-do). Not in a plugin |
+| `ctx.use`                 | Gives a [service](./services.md)                                                                                            |
+| `ctx.log`                 | Writes to the [log](../online/logs.md#your-own-lines)                                                                       |
+| `ctx.now`                 | When the action began, as an ISO text                                                                                       |
+| `ctx.round`, `ctx.divide` | Exact amounts, by a rule in `rounds`                                                                                        |
+| `ctx.settings`            | In a plugin, its settings                                                                                                   |
 
 It has 2 seconds.
 

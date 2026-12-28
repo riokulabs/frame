@@ -1,11 +1,12 @@
 // The routes of a running app: what each request for one of them reaches, and what the caller hears if it fails.
 
 import { isDeepStrictEqual } from "node:util";
-import type { Asker, Principal } from "@unpublished/access";
+import type { Access, Asker, Principal } from "@unpublished/access";
 import { CallFailed, missingFrom, namesIn, type Runner, readBy } from "@unpublished/actions";
 import {
   AmountError,
   type AppServices,
+  type Can,
   type EntryProblem,
   eachOf,
   type Failure,
@@ -131,6 +132,7 @@ export function findRouteIn(
             return open?.clock.now() ?? new Date();
           },
           ...options,
+          access: app,
           collections,
           rules: rulesOf.get(found.route) ?? [],
           keepingIgnored,
@@ -241,6 +243,7 @@ const missingTogether =
 
 interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgnored" | "counts"> {
   readonly ruleInLog: (rule: KnownRule) => string;
+  readonly access: Pick<Access, "hasRight">;
   readonly collections: readonly string[];
   readonly now: () => Promise<Date>;
   readonly nameInLog: string;
@@ -317,6 +320,10 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
         runWithRules(found, {
           request: sent,
           life,
+          hasRight: (whose, plugin) =>
+            whose === "caller"
+              ? rightsOfCaller(options.access, { member, records, plugin })
+              : rightsOfBearers(options.access, async () => (whose === "role" ? someRole : [])),
           collections,
           services,
           rules,
@@ -681,6 +688,33 @@ export function readingAs(
   return collectionOf as ReadAccess;
 }
 
+/** What `can` says in code that has the rights of these. */
+export const rightsOfBearers =
+  ({ hasRight }: Pick<Access, "hasRight">, bearers: () => Promise<readonly Principal[]>, mayOnlyRead = false): Can =>
+  async (...asked) =>
+    hasRight(await bearers(), { asked, mayOnlyRead });
+/** `can` has no answer for a role, whichever it is. */
+const someRole: readonly Principal[] = [{ kind: "system", roles: [] }];
+
+interface CallerIn {
+  readonly member: Pick<RouteMember<Asker>, "workspaceId" | "asker"> | undefined;
+  readonly records: Pick<RequestRecords, "lookUp"> | undefined;
+  readonly plugin?: string | undefined;
+}
+/** Those that `data` has too: asked in the same transaction, and with the plugin whose code it is. */
+export function rightsOfCaller(access: Pick<Access, "hasRight">, { member, records, plugin }: CallerIn): Can {
+  if (member === undefined || records === undefined) {
+    return rightsOfBearers(access, async () => []);
+  }
+  const { asker, workspaceId } = member;
+  const bearers = async () => {
+    const asking = await records.lookUp(asker, workspaceId);
+    return plugin === undefined ? asking : withPlugin(plugin, asking);
+  };
+  return rightsOfBearers(access, bearers, mayOnlyRead(asker));
+}
+const mayOnlyRead = (asker: Asker): boolean => asker.kind === "token" && asker.scope !== "everything";
+
 /** The rights of whoever asks, and those of the plugin too. */
 const heldBy =
   (plugin: string, asking: BearersIn): BearersIn =>
@@ -693,7 +727,7 @@ const withPlugin = (plugin: string, asking: readonly Principal[]): readonly Prin
 function callerOf({ workspaceId, asker }: RouteMember<Asker>, records: RequestRecords): Omit<RouteCaller, "changes"> {
   const bearers = records.bearersOf(asker);
   return {
-    mayOnlyRead: asker.kind === "token" && asker.scope !== "everything",
+    mayOnlyRead: mayOnlyRead(asker),
     // Agents and services cannot call a route yet, so nobody else has roles here.
     async roles() {
       const found = await records.lookUp(asker, workspaceId);

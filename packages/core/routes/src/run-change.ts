@@ -1,7 +1,7 @@
 // Runs a route with `writes` in the transaction of its action. What its code returns is made into the answer there, so what
 // cannot be sent is not saved. Whoever called gets the answer after that.
 import type { ActionAnswer, ActionFailure, RouteFunction } from "@unpublished/actions";
-import type { ReadAccess, ReadCollection } from "@unpublished/contracts";
+import type { Can, ReadAccess, ReadCollection } from "@unpublished/contracts";
 import { placeholdersOf } from "./address.ts";
 import {
   linkToWith,
@@ -50,7 +50,7 @@ export async function runChange(
   }: CheckedInputs & {
     readonly links: RouteLinks;
     /** Runs what the route loads, with the records of this try. */
-    readonly load?: (records: ReadAccess, params: unknown) => Promise<object>;
+    readonly load?: (records: ReadAccess, can: Can, params: unknown) => Promise<object>;
   },
 ): Promise<RouteAnswer> {
   let answer: RouteAnswer | undefined;
@@ -64,7 +64,7 @@ export async function runChange(
   const linkTo = linkToWith(links);
   const change: RouteFunction = async (ctx, values) => {
     [answer, unsendable] = [undefined, undefined];
-    const { data, use, log, measure, now, run, later, emit, newId, round, divide } = ctx;
+    const { data, can, use, log, measure, now, run, later, emit, newId, round, divide } = ctx;
     const given = {
       params: partOf(names.params, values),
       query: partOf(names.query, values),
@@ -72,11 +72,12 @@ export async function runChange(
       body: unchecked === undefined ? names.body && partOf(names.body, values) : JSON.parse(unchecked),
     };
     const records = data as unknown as Readonly<Record<string, ReadCollection>>;
-    const loaded = await load?.(((name: string) => records[name]) as ReadAccess, given.params);
+    const loaded = await load?.(((name: string) => records[name]) as ReadAccess, can, given.params);
     const value = await route.handle(
       Object.freeze({
         ...given,
         data,
+        can,
         use,
         log,
         measure,

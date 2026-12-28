@@ -76,6 +76,7 @@ function run(definition: RouteDefinition, address: string, notes: readonly strin
     changes: { refusalFor: async () => undefined, run: change, savedFor: none, isRepeatable: false, check: () => {} },
   };
   const given: Parameters<typeof runRoute>[1] = {
+    hasRight: () => none,
     request: {
       query: [],
       header: () => undefined,

@@ -4,6 +4,7 @@ const list = document.querySelector("ul");
 const invoices = new Map();
 let updates;
 let readsAgain = false;
+let isOver = false;
 let last = Promise.resolve();
 
 const line = (text) => Object.assign(document.createElement("li"), { textContent: text });
@@ -13,18 +14,29 @@ const show = () =>
       .sort((a, b) => a.due.localeCompare(b.due))
       .map(({ due, status, total }) => line(`${due}: ${total.amount} ${total.currency}, ${status}`)),
   );
-const askToSignIn = () => {
+/** Otherwise it would go on asking, and show an old list as if it were right. */
+const endWith = (text) => {
+  isOver = true;
   updates.close();
-  list.replaceChildren(line("Sign in again to see the invoices."));
+  list.replaceChildren(line(text));
 };
 
 /** One after the other, so an old answer never comes after a newer one. If one fails, the next ones go on. */
 const next = (work) => {
-  last = last.then(work).then(show).catch(failed);
+  last = last
+    .then(async () => {
+      if (!isOver) {
+        await work();
+        show();
+      }
+    })
+    .catch(failed);
 };
 const failed = ({ status }) => {
   if (status === 401) {
-    askToSignIn();
+    endWith("Sign in again to see the invoices.");
+  } else if (status === 403) {
+    endWith("You may not see these invoices any more.");
   } else if (!readsAgain) {
     readsAgain = true; // Nobody knows what is missing now, so all of it is read again.
     setTimeout(() => {
@@ -59,18 +71,18 @@ const readOne = async (id) => {
 };
 
 const listen = () => {
+  if (isOver) {
+    return;
+  }
   updates = new EventSource(`/projects/${project}/invoices/live`);
   updates.addEventListener("ready", () => next(readAll));
   updates.addEventListener("change", ({ data }) => next(() => readOne(JSON.parse(data).id)));
   updates.addEventListener("gone", ({ data }) => next(async () => invoices.delete(JSON.parse(data).id)));
-  // After an answer that is not 200, a browser does not come back by itself.
-  updates.addEventListener("error", async () => {
+  // After an answer that is not 200, a browser does not come back by itself. The list says whether it makes sense to try again.
+  updates.addEventListener("error", () => {
     if (updates.readyState === EventSource.CLOSED) {
-      const isSignedIn = await fetch("/.auth/me")
-        .then((answer) => answer.json())
-        .then(({ data }) => data.signedIn)
-        .catch(() => true); // Nobody can say it now, such as while the app starts anew.
-      isSignedIn ? setTimeout(listen, 5000) : askToSignIn();
+      next(readAll);
+      setTimeout(listen, 5000);
     }
   });
 };
