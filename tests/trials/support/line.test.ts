@@ -97,12 +97,13 @@ test("S-055.1 on MariaDB, a COMMIT that is only a number is cut too, and no othe
   assert.equal(reached.filter((one) => one.equals(again)).length, 2);
 });
 
-test("S-055.1 only what saves a new record is cut by the order for that, also if its text came long before", async () => {
+test("S-055.1 only what saves a new customer without a repeat key is cut by the order for that, also if its text came long before", async () => {
   const sent = (letter: string, text: string) =>
     Buffer.concat([Buffer.from(letter), Buffer.from([0, 0, 0, text.length + 4]), Buffer.from(text, "latin1")]);
   const create = sent("P", 's_1\0WITH w0 AS (insert into "customer" (id) values ($1)) SELECT 1\0');
   const byName = sent("B", "\0s_1\0");
   const change = sent("P", 's_2\0update "customer" set name = $1\0');
+  const key = sent("P", 's_3\0insert into "sys_request_key" (id) values ($1)\0');
   const inPostgres = await heardBy(
     "postgres",
     () => Buffer.from("C"),
@@ -110,6 +111,7 @@ test("S-055.1 only what saves a new record is cut by the order for that, also if
       [begin, commit],
       [begin, create, commit, begin, byName, commit],
       [begin, create, commit, begin, change, commit],
+      [begin, key, create, commit],
     ],
     "creating",
   );
@@ -118,11 +120,12 @@ test("S-055.1 only what saves a new record is cut by the order for that, also if
     ["answer", "answer"],
     [...five, "cut"],
     [...five, "answer"],
+    Array(4).fill("answer"),
   ]);
   assert.deepEqual(inPostgres.cuts, ["unanswered"]);
 
   const [several, saves] = [
-    packet(3, "BEGIN NOT ATOMIC insert into `project` (id) values (1); END"),
+    packet(3, "BEGIN NOT ATOMIC insert into `customer` (id) values (1); END"),
     packet(3, "COMMIT"),
   ];
   const done = packet(0, 0, 0, 2, 0, 0, 0);

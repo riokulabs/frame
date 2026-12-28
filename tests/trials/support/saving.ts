@@ -4,7 +4,10 @@ import type { Engine } from "./database.ts";
 export interface Question {
   /** Whether it saves what this transaction has written. The end of one that only reads has nothing to save. */
   readonly isSaving: boolean;
-  /** Whether it saves a customer or a project that was not there before. */
+  /**
+   * Whether it saves a new customer without a repeat key. With a key, the server looks up by itself what was saved, and nobody hears that an
+   * answer got lost.
+   */
   readonly isSavingNew: boolean;
   /** Whether it belongs to a transaction that can write, and is neither its beginning nor its end. */
   readonly isWriting: boolean;
@@ -27,24 +30,28 @@ const beginning = /^(?:BEGIN(?! NOT ATOMIC)|START TRANSACTION|SET .*autocommit =
 const kindOf = (text: string): Kind =>
   beginning.test(text) ? "begins" : /^(?:COMMIT|ROLLBACK)/u.test(text) ? "ends" : "asks";
 const onlyReads = (text: string) => /READ ONLY|transaction_read_only = 1/u.test(text);
-const makesNew = (text: string) => /insert into ["`]?(?:customer|project)["`]? /iu.test(text);
+const makesCustomer = (text: string) => /insert into ["`]?customer["`]? /iu.test(text);
+const claimsKey = (text: string) => /insert into ["`]?sys_request_key["`]? /iu.test(text);
 
 /** Follows the transactions of one connection. */
 function follower() {
   let canWrite = false;
   let hasNew = false;
+  let hasKey = false;
   return (text: string): Question => {
     const kind = kindOf(text);
     const isSaving = text.startsWith("COMMIT") && canWrite;
     const question = {
-      ...{ isSaving, isSavingNew: isSaving && hasNew, isWriting: canWrite && kind !== "ends" },
+      ...{ isSaving, isSavingNew: isSaving && hasNew && !hasKey, isWriting: canWrite && kind !== "ends" },
       words: /^\w+(?: \w+)?/u.exec(text)?.[0] ?? "",
     };
     if (kind === "asks") {
-      hasNew ||= makesNew(text);
+      hasNew ||= makesCustomer(text);
+      hasKey ||= claimsKey(text);
     } else {
       canWrite = kind === "begins" && !onlyReads(text);
       hasNew = false;
+      hasKey = false;
     }
     return question;
   };
