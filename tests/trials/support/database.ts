@@ -17,6 +17,7 @@ const kinds = {
     accounts: "database-accounts.sh",
     password: "POSTGRES_PASSWORD",
     command: ["postgres"],
+    losesLast: ["-c", "synchronous_commit=off"],
     client:
       'exec psql --host=127.0.0.1 --username=postgres --dbname="$1" --no-psqlrc --quiet --no-align --tuples-only -v ON_ERROR_STOP=1',
   },
@@ -27,6 +28,7 @@ const kinds = {
     password: "MARIADB_ROOT_PASSWORD",
     // It names whoever is connected by address.
     command: ["mariadbd", "--skip-name-resolve"],
+    losesLast: ["--innodb-flush-log-at-trx-commit=0"],
     client:
       'exec mariadb --host=127.0.0.1 --user=root --password="$MARIADB_ROOT_PASSWORD" --database="$1" --skip-ssl --batch --raw --skip-column-names',
   },
@@ -43,6 +45,8 @@ const ofTheTrial = `WHERE record IN (SELECT id FROM sys_record
 const questions = {
   postgres: {
     version: "SELECT json_build_object('version', current_setting('server_version'))",
+    saving: `SELECT json_build_object('name', name, 'value', setting) FROM pg_settings
+      WHERE name IN ('fsync', 'full_page_writes', 'synchronous_commit') ORDER BY name`,
     rows: (table: string, fields: readonly string[]) =>
       `SELECT json_build_object(${fields.map((field) => `'${field}', ${field}`).join(", ")}) FROM ${table}`,
     history: `SELECT json_build_object('record', record, 'version', version, 'at', (extract(epoch FROM at) * 1000)::bigint)
@@ -54,6 +58,8 @@ const questions = {
   },
   mariadb: {
     version: "SELECT JSON_OBJECT('version', VERSION())",
+    saving: `SELECT JSON_OBJECT('name', LOWER(variable_name), 'value', variable_value) FROM information_schema.global_variables
+      WHERE variable_name IN ('innodb_flush_log_at_trx_commit', 'innodb_doublewrite', 'sync_binlog') ORDER BY variable_name`,
     rows: (table: string, fields: readonly string[]) =>
       `SELECT JSON_OBJECT(${fields.map((field) => `'${field}', ${field}`).join(", ")}) FROM ${table}`,
     history: `SELECT JSON_OBJECT('record', record, 'version', version,
@@ -154,6 +160,12 @@ export class TrialDatabase {
     }
   }
 
+  /** The settings that say whether a confirmed change survives a crash, as the server has them now. */
+  async howItSaves(): Promise<string> {
+    const all = await this.#rows<{ name: string; value: string }>(questions[this.engine].saving);
+    return all.map(({ name: setting, value }) => `${setting}=${value}`).join(", ");
+  }
+
   async leftOf(address: string): Promise<WhatIsLeft> {
     const [left] = await this.#rows<Record<keyof WhatIsLeft, number | string>>(questions[this.engine].left(address));
     const { connections = 0, transactions = 0, locks = 0 } = left ?? {};
@@ -232,18 +244,23 @@ export class TrialDatabase {
 /** As a small company would have it. */
 const small = { processors: 2, memory: "1536m" };
 
+export interface DatabaseWanted extends Pick<ContainerWanted, "processors" | "boundTo" | "memory" | "isKept"> {
+  /** A planted fault: it says that a change is saved while it has it only in its own memory. */
+  readonly losesLast?: true;
+}
+
 /** Its files are on the disk. `app` is the folder of the app. */
 export async function startDatabase(
   containers: TrialContainers,
   engine: Engine,
   app: string,
-  size: Pick<ContainerWanted, "processors" | "boundTo" | "memory"> = small,
+  { losesLast, ...size }: Partial<DatabaseWanted> = {},
 ) {
-  const { image, accounts, password, command } = kinds[engine];
+  const { image, accounts, password, command, losesLast: careless } = kinds[engine];
   const passwords = { app: newPassword(), migrations: newPassword() };
   const container = containers.start({
-    ...{ name: "database", image, command },
-    ...size,
+    ...{ name: "database", image, command: [...command, ...(losesLast ? careless : [])] },
+    ...{ ...small, ...size },
     environment: {
       [password]: newPassword(),
       DATABASE_NAME: name,

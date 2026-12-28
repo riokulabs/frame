@@ -20,6 +20,8 @@ interface FaultRule {
 }
 
 const [busy, unknown, inProgress] = ["system.busy", "system.outcome_unknown", "request.in_progress"];
+/** The app says it when it has no connection, or lost it before it began to save. So nothing was saved. */
+const away = "workspace.unavailable";
 /** A server holds a job for 60 seconds and says so every 15, so it is free after 45 at the earliest. The rest is for a slow clock. */
 const jobIsFree = 40_000;
 
@@ -38,16 +40,18 @@ const rules: Readonly<Record<FaultKind, FaultRule>> = {
     savesLate: true,
     jobAgainMs: jobIsFree,
   },
-  "connection cut": { answers: [unknown, inProgress], tailMs: 5_000, jobAgainMs: 0 },
+  // Here the app knows that nothing was saved, and has to say so.
+  "connection cut": { answers: [busy, away], tailMs: 5_000, jobAgainMs: 0 },
+  "connection cut while saving": { answers: [unknown, inProgress], tailMs: 5_000, jobAgainMs: 0 },
   "database killed": {
-    answers: [busy, unknown],
+    answers: [busy, away, unknown, inProgress],
     tailMs: 30_000,
     longestWaitMs: longestInApp,
     stopsAll: true,
     jobAgainMs: 0,
   },
   "database away": {
-    answers: [busy, unknown, inProgress],
+    answers: [busy, away, unknown, inProgress],
     tailMs: 30_000,
     longestWaitMs: longestInApp,
     stopsAll: true,

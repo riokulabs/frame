@@ -95,6 +95,7 @@ export const faultKinds = [
   "replaced",
   "standing still",
   "connection cut",
+  "connection cut while saving",
   "database killed",
   "database away",
   "silent network",
@@ -110,6 +111,8 @@ export interface FaultEntry {
   readonly until: number;
   /** Those that it hits. What hits the database hits all of them. */
   readonly servers: readonly string[];
+  /** What was going on in that moment, for whoever looks for a reason. */
+  readonly about?: string;
 }
 
 interface StoredRecord {

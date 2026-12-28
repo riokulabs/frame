@@ -2,12 +2,12 @@
 // it on its input which server is where, and hears on its output what it has to know. Each line is JSON.
 import { createInterface } from "node:readline";
 import { setTimeout as pause } from "node:timers/promises";
-import { Distributor } from "../support/distributor.ts";
-import { ListFile } from "../support/list-file.ts";
-import { listFiles } from "../support/lists.ts";
-import { startReceiver } from "../support/receiver.ts";
-import { Sender } from "../support/sender.ts";
-import { Load, randomFrom } from "./load.ts";
+import { Distributor } from "./distributor.ts";
+import { ListFile } from "./list-file.ts";
+import { listFiles } from "./lists.ts";
+import { Load, randomFrom } from "./people.ts";
+import { startReceiver } from "./receiver.ts";
+import { Sender } from "./sender.ts";
 
 export type Order =
   | { readonly do: "move"; readonly server: string; readonly address: string }
@@ -15,7 +15,11 @@ export type Order =
   | { readonly do: "run"; readonly seconds: number }
   /** Soon this server is killed. */
   | { readonly do: "aim"; readonly server: string }
+  /** Soon the database is killed, so all servers get many changes. */
+  | { readonly do: "press" }
   | { readonly do: "gone" }
+  /** From now on nothing can be saved, or it can again. */
+  | { readonly do: "break" | "mend" }
   | { readonly do: "end" };
 export type Said =
   | { readonly said: "ready"; readonly at: number; readonly server: string }
@@ -100,6 +104,14 @@ function start(): void {
       say({ said: "aimed", server });
       await pressing;
     },
+    press: async () => {
+      const aim = { isGone: false };
+      aimedAt = aim;
+      const all = [...new Set(servers.values())];
+      await Promise.all(all.map((server) => load.press(server, changesAtOnce, () => aim.isGone)));
+    },
+    break: async () => sender.waitWhile(true),
+    mend: async () => sender.waitWhile(false),
     gone: async () => {
       aimedAt.isGone = true;
       isSlow = false;

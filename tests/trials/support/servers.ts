@@ -32,6 +32,7 @@ export class TrialServers {
   readonly #running = new Map<string, Container>();
   /** What each server wrote, one after the other. */
   readonly #output: string[] = [];
+  readonly #names = new Map<string, string>();
   #starts = 0;
 
   constructor(options: ServersOptions) {
@@ -43,6 +44,7 @@ export class TrialServers {
     const { containers, app, environment, volumes = [] } = this.#options;
     this.#starts += 1;
     const address = containers.nextAddress();
+    this.#names.set(address, server);
     tell(address);
     const container = containers.start(
       {
@@ -93,6 +95,11 @@ export class TrialServers {
     this.#options.list.add({ event: "killed", at: Date.now(), server });
     await this.#options.containers.kill(container);
     return container.address;
+  }
+
+  /** Which server has or had this address. */
+  nameAt(address: string): string {
+    return this.#names.get(address) ?? address;
   }
 
   async stopAll(): Promise<void> {

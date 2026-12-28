@@ -1,4 +1,5 @@
 // node tests/trials/run.ts killed-servers [--database=postgres] [--minutes=60] [--seed=4711] [--prove]
+// node tests/trials/run.ts database [--database=postgres] [--minutes=60] [--seed=4711] [--prove]
 // node tests/trials/run.ts processes [--database=postgres] [--rounds=3]
 // node tests/trials/run.ts beside [--rounds=3]
 // node tests/trials/run.ts earlier [--rounds=3] [--limit=10]
@@ -7,6 +8,8 @@ import { randomInt } from "node:crypto";
 import { loadavg } from "node:os";
 import { parseArgs } from "node:util";
 import { measureBeside } from "./beside/trial.ts";
+import { plantedFaults } from "./day/planted.ts";
+import { type DayResult, runDay } from "./day/trial.ts";
 import { measureEarlier } from "./earlier/trial.ts";
 import { faults } from "./killed-servers/faults.ts";
 import { runTrial, type TrialResult } from "./killed-servers/trial.ts";
@@ -20,6 +23,10 @@ const usage = `node tests/trials/run.ts killed-servers [options]
   --minutes=60          how long people use the app. In less than an hour, too little is hit to show anything
   --seed=4711           the same servers are killed at the same times as in the trial that printed this number
   --prove               four short trials with a planted fault each. Every one has to be found
+
+node tests/trials/run.ts database [options]
+
+  Connections are cut, and the database is killed or away. The same options. An hour has all of it, and less only a part
 
 node tests/trials/run.ts processes [options]
 
@@ -46,11 +53,22 @@ const onOpen = (how: () => Promise<void>) => {
 
 function printed({ count, database, kills }: TrialResult): void {
   console.log(`\n${database}, ${kills} kills`);
-  console.table(count.rows.map(({ row, checked, wrong }) => ({ row, checked, wrong })));
+  printedRows(count.rows);
   const { faults: met, ...hits } = count.hits;
   console.table({ ...hits, ...met });
   console.table(count.explained);
-  for (const { row, wrong, examples } of count.rows.filter((one) => one.wrong > 0)) {
+}
+
+interface PrintedRow {
+  readonly row: string;
+  readonly checked: number;
+  readonly wrong: number;
+  readonly examples: readonly string[];
+}
+
+function printedRows(rows: readonly PrintedRow[]): void {
+  console.table(rows.map(({ row, checked, wrong }) => ({ row, checked, wrong })));
+  for (const { row, wrong, examples } of rows.filter((one) => one.wrong > 0)) {
     console.log(`${row}: ${wrong} wrong, such as\n  ${examples.join("\n  ")}`);
   }
 }
@@ -78,19 +96,50 @@ async function killServers(chosen: readonly Engine[], minutes: number, seed: num
   return isPassed;
 }
 
+async function breakDatabases(chosen: readonly Engine[], minutes: number, seed: number): Promise<boolean> {
+  const results: string[] = [];
+  let isPassed = true;
+  for (const engine of chosen) {
+    const result = await runDay({ engine, minutes, seed, report, onOpen });
+    printedDay(result);
+    isPassed &&= result.count.result === "passed";
+    results.push(`${result.database}: ${result.count.result}`);
+  }
+  console.log(`\n${results.join(", ")}. ${minutes} minutes, seed ${seed}, commit ${commitNow()}`);
+  return isPassed;
+}
+
+function printedDay({ count, folder, database, savesWith, cuts, kills }: DayResult): void {
+  console.log(`\n${database}, which saves with ${savesWith}`);
+  printedRows(count.rows);
+  console.table(cuts);
+  console.table(kills);
+  console.log(JSON.stringify(count.hits, undefined, 2));
+  console.table(count.explained);
+  console.log(`The lists and the logs are in ${folder}`);
+}
+
 /** Long enough for two kills, and for a job of a killed server to begin again. */
 const minutesToProve = 5;
 
-async function prove(chosen: readonly Engine[], seed: number): Promise<boolean> {
+interface Proof {
+  readonly fault: { readonly name: string; readonly row: string };
+  readonly run: (
+    engine: Engine,
+  ) => Promise<{ readonly count: { rows: readonly PrintedRow[] }; readonly folder: string }>;
+}
+
+async function prove(chosen: readonly Engine[], proofs: readonly Proof[]): Promise<boolean> {
   let isProven = true;
   for (const engine of chosen) {
-    for (const fault of faults) {
+    for (const { fault, run } of proofs) {
       report(`planted: ${fault.name}`);
-      const { count, folder } = await runTrial({ engine, minutes: minutesToProve, seed, fault, report, onOpen });
-      const found = count.rows.filter(({ wrong }) => wrong > 0).map(({ row }) => row);
-      const isFound = found.includes(fault.row);
+      const { count, folder } = await run(engine);
+      const found = count.rows.filter(({ wrong }) => wrong > 0);
+      const isFound = found.some(({ row }) => row === fault.row);
       isProven &&= isFound;
-      report(`${isFound ? "ok    " : "FAILED"} ${engine}, ${fault.name}: ${found.join("; ") || "nothing was found"}`);
+      const what = found.map(({ row, wrong }) => `${row} (${wrong})`).join("; ") || "nothing was found";
+      report(`${isFound ? "ok    " : "FAILED"} ${engine}, ${fault.name}: ${what}`);
       console.log(`The lists and the logs are in ${folder}`);
     }
   }
@@ -118,8 +167,15 @@ const { positionals, values } = parseArgs({
 const chosen = engines.filter((engine) => values.database === undefined || values.database === engine);
 const [minutes, seed, rounds] = [values.minutes, values.seed, values.rounds].map(Number) as [number, number, number];
 const isCount = (value: number) => Number.isInteger(value) && value > 0;
+const proving = { minutes: minutesToProve, seed, report, onOpen };
+const killing = faults.map((fault) => ({ fault, run: (engine: Engine) => runTrial({ ...proving, engine, fault }) }));
+const breaking = plantedFaults.map((fault) => ({
+  fault,
+  run: (engine: Engine) => runDay({ ...proving, engine, fault }),
+}));
 const trials: Partial<Record<string, () => Promise<boolean>>> = {
-  "killed-servers": () => (values.prove ? prove(chosen, seed) : killServers(chosen, minutes, seed)),
+  "killed-servers": () => (values.prove ? prove(chosen, killing) : killServers(chosen, minutes, seed)),
+  database: () => (values.prove ? prove(chosen, breaking) : breakDatabases(chosen, minutes, seed)),
   async beside() {
     await measureBeside({ rounds, report, onOpen });
     console.log(`\ncommit ${commitNow()}`);

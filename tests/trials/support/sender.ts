@@ -43,6 +43,8 @@ export class Sender {
   readonly #options: SenderOptions;
   #requests = 0;
   #open = 0;
+  /** From then on a request has its time. Infinity while nothing can be saved. */
+  #timeFrom = 0;
 
   constructor(options: SenderOptions) {
     this.#options = options;
@@ -53,18 +55,23 @@ export class Sender {
     return this.#open;
   }
 
+  /** Whoever asks waits as long as nothing can be saved, and has the usual time again afterwards. */
+  waitWhile(isBroken: boolean): void {
+    this.#timeFrom = isBroken ? Number.POSITIVE_INFINITY : Date.now();
+  }
+
   /** Gives the last answer. */
   async send(wanted: Wanted): Promise<EndedEntry & { readonly request: string }> {
     const { distributor, forgetsKeys } = this.#options;
     this.#requests += 1;
     this.#open += 1;
     const id = `r${String(this.#requests).padStart(7, "0")}`;
-    const end = Date.now() + longestRequestMs;
+    const begun = Date.now();
     try {
       for (let attempt = 1; ; attempt += 1) {
         const server = (attempt === 1 ? wanted.to : undefined) ?? (await distributor.choose());
         const ended = await this.#attempt(wanted, { id, attempt, server, key: forgetsKeys ? `${id}-${attempt}` : id });
-        if (!isForAgain(ended) || Date.now() > end) {
+        if (!isForAgain(ended) || Date.now() > Math.max(begun, this.#timeFrom) + longestRequestMs) {
           return ended;
         }
         await pause(pauseMs);

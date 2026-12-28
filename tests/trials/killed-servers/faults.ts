@@ -28,7 +28,7 @@ export const faults: readonly Fault[] = [
 const saving = "packages/core/database/dist/transaction/transaction.js";
 
 /** Gives the volume that puts the changed file in the place of the real one. The answer goes out 200 ms before the change is saved. */
-export function answeringEarly(folder: string): string {
+export function answeringEarly(folder: string): readonly string[] {
   const [original, changed] = [join(repository, saving), join(folder, "transaction.js")];
   writeFileSync(changed, readFileSync(original, "utf8"));
   changeFile(
@@ -45,5 +45,5 @@ export function answeringEarly(folder: string): string {
             inWorkspace(engine, pool, kind, workspaceId, early, options).then(resolve, reject);
         });`,
   );
-  return `${changed}:${original}:ro`;
+  return [`${changed}:${original}:ro`];
 }

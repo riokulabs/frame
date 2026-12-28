@@ -1,5 +1,6 @@
 // Containers of a trial, on a network of their own. Each has the name of its trial in front, and nothing else is ever touched.
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 
 export interface Ended {
   readonly code: number | null;
@@ -25,6 +26,8 @@ export interface ContainerWanted {
   readonly volumes?: readonly string[];
   readonly folder?: string;
   readonly onLine?: (line: string) => void;
+  /** Stays with its files when it has ended, so that it can be started again. */
+  readonly isKept?: true;
 }
 
 /** Longer than any trial. Podman ends the containers then, if this program could not. */
@@ -51,6 +54,9 @@ async function succeed(args: readonly string[]): Promise<string> {
   }
   return output.trim();
 }
+
+/** 02 in front: given by a program and not by the maker of a card. */
+const newHardwareAddress = () => `02:${randomBytes(5).toString("hex").match(/../gu)?.join(":")}`;
 
 /** The network of one trial, and all containers on it. `close` removes them. */
 export class TrialContainers {
@@ -82,12 +88,14 @@ export class TrialContainers {
     const { image, command, processors, boundTo, memory, environment = {}, volumes = [], folder } = wanted;
     const bound = boundTo === undefined ? [] : ["-c", boundTo, "docker-entrypoint.sh"];
     const options = [
-      ...["run", "--rm", "--interactive", "--name", name, "--pull", "missing"],
+      ...["run", ...(wanted.isKept ? [] : ["--rm"]), "--interactive", "--name", name, "--pull", "missing"],
       ...["--timeout", String(longestLife), "--network", this.#trial, "--ip", address],
       ...["--cpus", String(processors), "--memory", memory, "--memory-swap", memory, "--pids-limit", "512"],
       ...["--http-proxy=false", "--security-opt", "no-new-privileges"],
       ...volumes.flatMap((volume) => ["--volume", volume]),
       ...(folder === undefined ? [] : ["--workdir", folder]),
+      // With another one after the restart, the others would go on sending to the old one for up to half a minute.
+      ...(wanted.isKept ? ["--mac-address", newHardwareAddress()] : []),
       ...(boundTo === undefined ? [] : ["--entrypoint", "taskset"]),
       // Without a value, Podman takes it from its own environment. So no secret stands in the list of processes.
       ...Object.keys(environment).flatMap((key) => ["--env", key]),
@@ -122,6 +130,17 @@ export class TrialContainers {
   async kill({ name, ended }: Container): Promise<void> {
     await succeed(["kill", "--signal", "KILL", name]);
     await ended;
+  }
+
+  /** One that is kept, with the address and the files that it had. */
+  async startAgain({ name }: Container): Promise<void> {
+    await succeed(["start", name]);
+  }
+
+  /** One that is kept. Gives the end only when nothing of it runs any more. */
+  async endKept({ name }: Container, how: "kill" | "stop"): Promise<void> {
+    await succeed(how === "kill" ? ["kill", "--signal", "KILL", name] : ["stop", "--time", "60", name]);
+    await succeed(["wait", name]);
   }
 
   /** How long its processors have worked since it began, in seconds. */
