@@ -4,12 +4,22 @@ import { createHash, randomBytes } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
-import { type Heard, type Kind, kinds, type Order, names as ofCallers } from "../processes/callers.ts";
-import { type Change, command, copyExample, nodeImage, removeApp, repository } from "../support/app.ts";
+import { type Heard, type Kind, kinds } from "../processes/callers.ts";
+import { command, nodeImage, removeApp, repository } from "../support/app.ts";
 import { type Container, TrialContainers } from "../support/containers.ts";
 import { startDatabase, type TrialDatabase } from "../support/database.ts";
-import { hello, Lines, middle, type Processors, placeOf, processorsFor, secret } from "../support/measuring.ts";
-import { folderOfTrials, inProduction, publicHost, serverPort } from "../support/servers.ts";
+import { measureKind, startLoad, startServer } from "../support/load.ts";
+import { middle, type Processors, placeOf, processorsFor, secret } from "../support/measuring.ts";
+import { folderOfTrials, publicHost, serverPort } from "../support/servers.ts";
+import {
+  copyFromBefore,
+  copyTentApp,
+  databasesOfTentApp,
+  environmentOfTentApp,
+  keepAsBefore,
+  prepareTentApp,
+  serverOfTentApp,
+} from "../support/tent-app.ts";
 import type { Report } from "./duties.ts";
 import { type Order as AskedFor, names, type Tokens, tentsOf } from "./world.ts";
 
@@ -17,9 +27,6 @@ const sides = ["ours", "fastify", "nestjs"] as const;
 type Side = (typeof sides)[number];
 const connections = 40;
 const people = 128;
-/** The first answers after a start are slower, because Node.js has not seen the code yet. By their number, so that no app gets more. */
-const answersBefore = 10_000;
-const secondsAtOnce = 2;
 const seconds = 8;
 const comparison = join(repository, "comparisons/fastify-and-nestjs");
 
@@ -36,22 +43,9 @@ interface Measured extends Heard {
   readonly work: { readonly app: number; readonly database: number; readonly callers: number };
 }
 
-const changes: readonly Change[] = [
-  {
-    file: "access/roles.ts",
-    from: 'allow("tent.create"),',
-    to: 'allow("tent.create"),\n    allow("tent.update"),\n    allow("core.token.create"),',
-  },
-  {
-    file: "access/roles.ts",
-    from: "/** Books for themselves",
-    to: 'export const visitor = defineRole("visitor", { grants: [allow("core.token.create")] });\n\n/** Books for themselves',
-  },
-];
-
 /** The databases of each app. Their state before the first request is kept under another name, and each start gets a copy of it. */
 const databasesOf: Readonly<Record<Side, readonly string[]>> = {
-  ours: ["trial", "trial_control"],
+  ours: databasesOfTentApp,
   fastify: ["fastify"],
   nestjs: ["nestjs"],
 };
@@ -77,9 +71,7 @@ export async function measureBeside(options: BesideOptions): Promise<void> {
   onOpen(close);
   try {
     await containers.open();
-    copyExample("tent-rental", app, changes);
-    mkdirSync(join(app, "routes"), { recursive: true });
-    writeFileSync(join(app, "routes/hello.ts"), hello);
+    copyTentApp(app);
     await install(containers, others);
     report("The packages of the others are installed");
     const processors = processorsFor();
@@ -89,18 +81,13 @@ export async function measureBeside(options: BesideOptions): Promise<void> {
     });
     report(`${version} is there`);
     const password = `${secret()} for this trial`;
-    const environment = {
-      ...{ ...database.settings, APP__CORE__APP_KEY: "env:APP_KEY", APP_KEY: secret() },
-      ...{ APP__CORE__WORKSPACES: "many", APP__CORE__CONTROL_DATABASE_NAME: "trial_control" },
-    };
+    const environment = environmentOfTentApp(database);
     const tokens: Record<Side, Tokens> = {
-      ours: await prepareOurs({ containers, database, app, environment, password }),
+      ours: await prepareTentApp({ containers, database, app, environment, password }),
       fastify: await prepareOther(database, "fastify"),
       nestjs: await prepareOther(database, "nestjs"),
     };
-    for (const name of Object.values(databasesOf).flat()) {
-      await database.run(`ALTER DATABASE ${name} RENAME TO ${name}_before`, "postgres");
-    }
+    await keepAsBefore(database, Object.values(databasesOf).flat());
     const measuring = new Measuring({
       ...{ containers, processors, database, container, report, tokens, password },
       ...{ app, others, environment },
@@ -147,34 +134,6 @@ async function install(containers: TrialContainers, folder: string): Promise<voi
   if (code !== 0) {
     throw new Error(`The packages could not be installed:\n${output}\n${errors}`);
   }
-}
-
-async function prepareOurs({
-  containers,
-  database,
-  app,
-  environment,
-  password,
-}: {
-  readonly containers: TrialContainers;
-  readonly database: TrialDatabase;
-  readonly app: string;
-  readonly environment: Readonly<Record<string, string>>;
-  readonly password: string;
-}): Promise<Tokens> {
-  await database.run("CREATE DATABASE trial_control OWNER migrations TEMPLATE template0 ENCODING 'UTF8'", "postgres");
-  const { ended } = containers.start({
-    ...{ name: "companies", image: nodeImage, processors: 4, memory: "2g", folder: app },
-    environment: { ...environment, [names.password]: password },
-    command: ["node", join(import.meta.dirname, "companies.ts"), command],
-    volumes: [`${repository}:${repository}:ro`, `${app}:${app}`],
-  });
-  const { code, output, errors } = await ended;
-  const tokens = /^tokens (.+)$/mu.exec(output)?.[1];
-  if (code !== 0 || tokens === undefined) {
-    throw new Error(`Our app could not be prepared:\n${output}\n${errors}`);
-  }
-  return JSON.parse(tokens);
 }
 
 /** The same companies, people and tents, with one entry of the history for each tent, as ours has them. */
@@ -287,56 +246,27 @@ class Measuring {
   async measure(side: Side): Promise<readonly Measured[]> {
     const { containers, processors, container, tokens, report } = this.#options;
     const app = await this.#start(side);
-    const lines = new Lines();
-    const callers = containers.start({
-      ...{ name: `callers-${this.#starts}`, image: nodeImage, memory: "4g", folder: repository },
-      ...placeOf(processors.callers),
-      command: ["node", join(import.meta.dirname, "../processes/callers.ts")],
-      volumes: [`${repository}:${repository}:ro`],
-      environment: {
-        ...{ [ofCallers.token]: tokens[side].clerk, [ofCallers.host]: publicHost },
-        ...{ [ofCallers.port]: String(serverPort), [ofCallers.people]: String(people) },
-      },
-      onLine: lines.add,
+    const load = await startLoad({
+      ...{ containers, name: `callers-${this.#starts}`, place: placeOf(processors.callers) },
+      ...{ app, token: tokens[side].clerk, people },
     });
-    const over = callers.ended.then(({ code, errors }) => {
-      throw new Error(`The callers ended with ${code}: ${errors}`);
-    });
-    over.catch(() => {}); // They are stopped after their turn.
-    const tell = async (order: Omit<Order, "address">): Promise<Heard> => {
-      callers.write(JSON.stringify({ ...order, address: app.address }));
-      return JSON.parse(await Promise.race([lines.next(), over]));
-    };
-    await tell({ seconds: 1 }); // Each person gets a tent of their own.
     const measured: Measured[] = [];
     for (const kind of kinds) {
       const historyBefore = await this.#historyOf(side);
-      let warm = 0;
-      while (warm < answersBefore) {
-        const { count, refused } = await tell({ kind, seconds: secondsAtOnce });
-        refuseIfAny(side, kind, refused);
-        warm += count;
-      }
-      const watched = [app, container, callers];
-      const workNow = () => Promise.all(watched.map((one) => containers.secondsOfWork(one)));
-      const [before, begun] = [await workNow(), performance.now()];
-      const heard = await tell({ kind, seconds });
-      const [after, took] = [await workNow(), (performance.now() - begun) / 1000];
-      const spent = after.map((one, index) => one - (before[index] ?? 0));
-      const [ofApp = 0, ofDatabase = 0, ofCallersNow = 0] = spent.map((one) => one / took);
+      const what = `${side}, ${kind}`;
+      const watched = [app, container, load.callers];
+      const { warm, work, ...heard } = await measureKind(containers, load, { kind, seconds, watched, what });
       const inHistory = (await this.#historyOf(side)) - historyBefore;
       const wanted = kind === "change" || kind === "booking" ? warm + heard.count : 0;
-      refuseIfAny(side, kind, heard.refused);
       if (inHistory !== wanted) {
-        throw new Error(`${side}, ${kind}: of ${wanted} saved ones, ${inHistory} are in the history.`);
+        throw new Error(`${what}: of ${wanted} saved ones, ${inHistory} are in the history.`);
       }
-      const processorTime = ((spent[0] ?? 0) * 1_000_000) / heard.count;
-      const work = { app: ofApp, database: ofDatabase, callers: ofCallersNow };
-      measured.push({ ...heard, side, kind, processorTime, work });
-      report(`${side}, ${kind}: ${Math.round(heard.answers)} in a second, ${Math.round(processorTime)} µs each`);
+      const [ofApp = 0, ofDatabase = 0, ofCallers = 0] = work;
+      measured.push({ ...heard, side, kind, work: { app: ofApp, database: ofDatabase, callers: ofCallers } });
+      report(`${what}: ${Math.round(heard.answers)} in a second, ${Math.round(heard.processorTime)} µs each`);
     }
     // Neither of the other two listens to a polite stop, and each would take a minute.
-    await containers.kill(callers);
+    await containers.kill(load.callers);
     await containers.kill(app);
     return measured;
   }
@@ -363,55 +293,24 @@ class Measuring {
 
   async #start(side: Side): Promise<Container> {
     const { containers, database, processors, app, others, environment } = this.#options;
-    for (const name of databasesOf[side]) {
-      const owner = side === "ours" ? "migrations" : "app";
-      await database.run(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`, "postgres");
-      await database.run(`CREATE DATABASE ${name} OWNER ${owner} TEMPLATE ${name}_before`, "postgres");
-      await database.run("ANALYZE", name);
-    }
-    await database.run("CHECKPOINT", "postgres");
+    await copyFromBefore(database, databasesOf[side], side === "ours" ? "migrations" : "app");
     this.#starts += 1;
-    const lines = new Lines();
     const { settings } = database;
     const url = `postgres://app:${settings["DATABASE_APP_PASSWORD"]}@${settings["APP__CORE__DATABASE_HOST"]}:5432/${side}`;
     const inOthers = join(others, "comparisons/fastify-and-nestjs/with-packages", side);
     const how =
       side === "ours"
-        ? {
-            command: ["node", command, "start"],
-            folder: app,
-            volumes: [`${repository}:${repository}:ro`],
-            environment: {
-              ...{ ...environment, ...inProduction, APP__CORE__PROCESSES: "1" },
-              APP__CORE__DATABASE_CONNECTIONS: String(connections),
-            },
-          }
+        ? serverOfTentApp(app, environment, connections)
         : {
             command: ["node", side === "fastify" ? "server.ts" : "dist/main.js"],
             folder: inOthers,
             volumes: [`${others}:${others}:ro`],
             environment: { DATABASE_URL: url, DATABASE_CONNECTIONS: String(connections), PORT: String(serverPort) },
           };
-    const container = containers.start({
-      ...{ name: `app-${this.#starts}`, image: nodeImage, memory: "8g", ...placeOf(processors.app) },
+    return startServer(containers, side, {
+      ...{ name: `app-${this.#starts}`, memory: "8g", ...placeOf(processors.app) },
       ...{ ...how, environment: { ...how.environment, NODE_ENV: "production" } },
-      onLine: lines.add,
     });
-    const ended = container.ended.then(({ code, output, errors }) => {
-      throw new Error(`${side} ended with ${code}:\n${output}\n${errors}`);
-    });
-    ended.catch(() => {}); // It is stopped after its turn.
-    while (!(await Promise.race([lines.next(), ended])).includes('"event":"app.running"')) {
-      // It says something else first.
-    }
-    return container;
-  }
-}
-
-/** A refusal is quicker than the work, so a round with one says nothing. */
-function refuseIfAny(side: Side, kind: Kind, refused: Heard["refused"]): void {
-  if (Object.keys(refused).length > 0) {
-    throw new Error(`${side}, ${kind}: this round does not count. Refused: ${JSON.stringify(refused)}.`);
   }
 }
 

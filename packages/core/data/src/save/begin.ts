@@ -89,7 +89,7 @@ interface Try extends Updating {
 
 /**
  * Begins each try with nothing in memory. `session` has to be that of a transaction. `others` come from outside, because
- * deleting, restoring and giving out need much of what stands in this folder.
+ * deleting, restoring and giving out need much of what stands in this folder. `access` can be that of one try.
  */
 export function savesOf(
   options: Options,
@@ -99,11 +99,11 @@ export function savesOf(
     readonly giveOut: GiveOut;
     readonly historyOf: ReadPast;
   },
-): (session: Session, head: CommitHead) => Save {
-  const { model, access } = options;
-  return (given, head) => {
+): (session: Session, head: CommitHead, access?: Options["access"]) => Save {
+  const { model } = options;
+  return (given, head, access = options.access) => {
     const session = holdingOver(given);
-    const place = { ...options, session };
+    const place = { ...options, access, session };
     const seen = sightings();
     const { checkMany, ...history } = counting(collect());
     const finals = finalsOf(place);

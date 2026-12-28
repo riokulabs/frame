@@ -1,4 +1,5 @@
 // Runs the functions of `actions` in the database, and never gives them the database itself (RFC 24 rule 51).
+import { onceEach } from "@unpublished/access";
 import type { Database, Session } from "@unpublished/database";
 import { remove } from "../delete/delete.ts";
 import { giveOut } from "../give-out/give-out.ts";
@@ -48,16 +49,20 @@ export function makeRecordStore(
   readonly read: ReturnType<typeof readFrom>;
 } {
   const begin = savesOf(options, { remove, restore, giveOut, historyOf });
-  const attemptOf = (session: HoldingSession): Attempt => ({
-    at: atOf(session),
-    begin: (head) => begin(session, head),
-    claimKey: (key, inputHash) => claimKey(session, key, inputHash),
-    saveAnswer: (key, answer) => saveAnswer(session, key, answer),
-    endJob: (job) => endJob(session, job),
-    missing: (named) => missingIn(session, options, named),
-    secretCounts: (token, secret) => secretCounts(session, token, secret),
-    startJobs: (jobs, newId) => writeJobs(session, newId, jobs, options.jobsNow),
-  });
+  const attemptOf = (session: HoldingSession): Attempt => {
+    // Ends with the try: the next one asks with the roles of its own moment.
+    const access = { ...options.access, ruleOf: onceEach(options.access.ruleOf) };
+    return {
+      at: atOf(session),
+      begin: (head) => begin(session, head, access),
+      claimKey: (key, inputHash) => claimKey(session, key, inputHash),
+      saveAnswer: (key, answer) => saveAnswer(session, key, answer),
+      endJob: (job) => endJob(session, job),
+      missing: (named) => missingIn(session, { ...options, access }, named),
+      secretCounts: (token, secret) => secretCounts(session, token, secret),
+      startJobs: (jobs, newId) => writeJobs(session, newId, jobs, options.jobsNow),
+    };
+  };
   return {
     answerOf: answersIn(database),
     missing: missingFrom(database, options),
