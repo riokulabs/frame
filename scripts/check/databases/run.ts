@@ -25,9 +25,10 @@ if (needed.length > 0 && needed.length < all.length) {
 const part = process.env["DATABASE_PART"];
 const isAlone = (file: string) => runsAlone(root, file);
 const listed = (file: string) => secondsOf[file] ?? usualSeconds;
-/** Two that run at once take about as long as one. */
-const lengths = Object.fromEntries(needed.map((file) => [file, isAlone(file) ? listed(file) : listed(file) / 2]));
-const files = filesOf(needed, part, lengths, secondsOfCases);
+/** Beside another one, a file takes a little longer: two at once took 0.57 of the time of one after the other. */
+const lengths = Object.fromEntries(needed.map((file) => [file, isAlone(file) ? listed(file) : listed(file) * 0.6]));
+// The longest first, so that none is left over at the end while nothing runs beside it.
+const files = filesOf(needed, part, lengths, secondsOfCases).sort((one, other) => listed(other) - listed(one));
 /** They show that a failure is noticed. Once in a whole run is enough. */
 const hasCases = part === undefined || part.startsWith("1/");
 if (files.length < needed.length) {

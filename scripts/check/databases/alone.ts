@@ -4,9 +4,14 @@ import { dirname, join } from "node:path";
 
 /** A neighbour makes everything slower, so a test of how long something takes would fail by chance. */
 const measuresTime = /performance\.now|Date\.now\(\) ?[-<>]|[-<>] ?Date\.now\(\)/u;
-/** Accounts, locks and connections belong to the whole server, and not to one database. */
-const looksAtServer =
-  /pg_(?:stat_|locks|blocking|terminate)|processlist|innodb_trx|\bGLOBAL|\bKILL |SYSTEM SET|(?:CREATE|DROP) (?:ROLE|USER)/u;
+/** Accounts, locks, connections and the list of databases belong to the whole server. */
+const looksAtServer = new RegExp(
+  [
+    String.raw`pg_(?:stat_|locks|blocking|terminate|database\b)|SCHEMATA|processlist|innodb_trx`,
+    String.raw`\bGLOBAL|\bKILL |SYSTEM SET|(?:CREATE|DROP) (?:ROLE|USER)`,
+  ].join("|"),
+  "u",
+);
 
 /** Looks at the file and at what it imports from beside it: such a question often stands in a helper. */
 export function runsAlone(root: string, file: string): boolean {

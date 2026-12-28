@@ -152,7 +152,7 @@ jobs:
       matrix:
         part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -180,7 +180,7 @@ jobs:
           ONLY_AFFECTED: ${{ github.event_name == 'pull_request' }}
           DATABASE_PART: ${{ matrix.part }}/10
         # Only for the trial in this draft.
-        run: 'failed=0; for time in 1 2 3 4; do echo "== time $time"; node --run test:db || failed=1; done; exit $failed'
+        run: 'failed=0; for time in 1 2 3 4 5 6 7 8 9 10; do echo "== time $time"; node --run test:db || failed=1; done; exit $failed'
 
   # Every part stands in "needs". Without "always()", this job would be skipped after a part that failed, and GitHub counts
   # a job that is skipped as passed. A part that failed, was stopped or was skipped does not say "success".
