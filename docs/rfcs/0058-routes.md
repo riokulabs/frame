@@ -157,9 +157,9 @@ export const GET = (request: Request) => app.fetch(request, { address: request.h
 | An open route that reads no records       | 0            | 0                 |
 | A route for members that reads no records | 1            | 4                 |
 | A list                                    | 1            | 5                 |
-| A change of one record                    | 2            | 15                |
+| A change of one record                    | 2            | 10                |
 
-The look is one message without a transaction ([RFC 16](./0016-connections-and-transactions.md) rule 93). Each further question of the handler is one more. The change counts a text that changed, whose copy for searching is written too. With many requests at once, a look can go in a transaction again (RFC 16 rule 96), which takes two more. With a token, a change has one transaction. On MariaDB, a statement with values takes two messages (RFC 16 rule 103). Hooks, a repeat key and conditions of a role that need other records add theirs.
+The look is one message without a transaction ([RFC 16](./0016-connections-and-transactions.md) rule 93). Each further question of the handler is one more. The change counts a text that changed, whose copy for searching is written too. It goes in the same message as the record and the history ([RFC 24](./0024-saving-records.md) rule 64). With many requests at once, a look can go in a transaction again (RFC 16 rule 96), which takes two more. With a token, a change has one transaction. On MariaDB, a statement with values takes two messages (RFC 16 rule 103). Hooks, a repeat key and conditions of a role that need other records add theirs.
 
 - **One transaction for a reading request,** opened at the first question. Steps 2 to 7 use it. The member and their roles are one statement, asked for once. All its questions see the database at one moment, so the isolation level is `REPEATABLE READ` ([RFC 16](./0016-connections-and-transactions.md) rule 15, changed with this). With `READ COMMITTED`, as today, somebody could get a record that was written after their right had ended.
 - **Two for a change.** The first checks the caller, before the body is read, so that nobody holds a connection by sending slowly. The second asks for the roles again, because they may have ended in between, then locks the record and reads it once.
