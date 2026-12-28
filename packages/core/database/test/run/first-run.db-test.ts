@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Field, Ref } from "@unpublished/schema";
+import { type Database, openDatabase } from "../../src/connect/connect.ts";
 import { formTables } from "../../src/run/journal.ts";
-import { announce, contract, expand, fits, listFits } from "../../src/run/run.ts";
+import { announce, contract, expand, fits, fitsWhole, listFits } from "../../src/run/run.ts";
 import { createStatements, quoted } from "../../src/tables/tables.ts";
 import { app, csat } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
@@ -140,6 +141,38 @@ for (const engine of engines) {
       assert.equal(wrote.length, expects[0] === "fits" ? 1 : 0, is);
       await askServer(database, "DELETE FROM sys_process");
     }
+  });
+
+  test(`${engine}: S-076.3 a restore that was cut behind the journal does not start, and names what is missing`, async (t) => {
+    let app: Database | undefined;
+    t.after(() => app?.close()); // Before the database is made, because nobody may be connected when it is dropped.
+    const database = await emptyDatabase(t, engine);
+    const history = await historyOf(t, ...plans.slice(0, 1));
+    assert.ok((await expand({ database, history })).ok);
+    app = await openDatabase(database);
+    assert.equal(await fitsWhole(app, history), undefined);
+    // MariaDB brings back one table after another. PostgreSQL brings back all records first, and then the keys, foreign keys last.
+    const { cut, places } = {
+      mariadb: {
+        cut: ["SET foreign_key_checks = 0", "DROP TABLE ticket", "DROP TABLE team"],
+        places: ["table team", "table ticket"],
+      },
+      postgres: {
+        cut: [
+          "ALTER TABLE ticket DROP CONSTRAINT sys_fk_ticket_8b8d0cd1b8",
+          "ALTER TABLE team DROP CONSTRAINT sys_uq_team_4ced5b9b37",
+        ],
+        places: ["key sys_uq_team_4ced5b9b37 of the table team", "key sys_fk_ticket_8b8d0cd1b8 of the table ticket"],
+      },
+    }[engine];
+    await askServer(database, ...cut);
+    const problem = await fitsWhole(app, history);
+    assert.equal(problem?.code, "migration.parts_missing");
+    assert.match(problem.message, /and 2 tables or keys that they made are missing\.$/u);
+    assert.deepEqual(
+      problem.where.map((one) => "place" in one && one.place),
+      places,
+    );
   });
 
   test(`${engine}: S-076.3 a first run that is killed is never taken for half a restore, and goes on`, async (t) => {

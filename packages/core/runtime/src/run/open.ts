@@ -10,7 +10,7 @@ import {
   type Database,
   type DatabaseClock,
   DatabaseError,
-  fits,
+  fitsWhole,
   type History,
   hasNoRights,
   type KeptDays,
@@ -168,7 +168,7 @@ export function attemptsToOpen(
           ...(other && { control: other }),
           ...(onManyConnections && { onManyConnections }),
         });
-        const problem = await fits(database, history);
+        const problem = await fitsWhole(database, history);
         if (problem !== undefined) {
           return { ok: false, problem };
         }
