@@ -68,7 +68,8 @@ export function checkFor(engine: Engine, keeping: Keeping = "compared", onBuilt:
     case "anew":
       return (query, workspaceId) => checkedStatement(query, engine, workspaceId);
     default:
-      return (query, workspaceId) => sameStatement(kept(query, workspaceId), toSql(readyTree(query, workspaceId).tree, engine));
+      return (query, workspaceId) =>
+        sameStatement(kept(query, workspaceId), toSql(readyTree(query, workspaceId).tree, engine));
   }
 }
 

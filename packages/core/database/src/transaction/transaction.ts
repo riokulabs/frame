@@ -46,8 +46,8 @@ export { countedOn, type FormInUse, formsOf, formTable, ownForm, trackForms } fr
 export type { Keeping } from "./kept.ts";
 export { evenCount } from "./lists.ts";
 export type { Look } from "./look-alone.ts";
-export { type Reading, readingOn } from "./reading.ts";
 export type { Question } from "./prepared.ts";
+export { type Reading, readingOn } from "./reading.ts";
 export { isConflict, tryAgain, type Work } from "./repeat.ts";
 export type { Row, Shape, Whole } from "./rows.ts";
 export type { PreparedRows, Session } from "./session.ts";
@@ -110,7 +110,10 @@ interface CallsOptions {
  * Makes the session of one workspace in a transaction that has begun. Inside this package only: whoever has it can write
  * for any workspace that they name.
  */
-export function sessionsOn(engine: Engine, { keeping = "compared", isInCluster = () => false, collectionOf }: CallsOptions = {}) {
+export function sessionsOn(
+  engine: Engine,
+  { keeping = "compared", isInCluster = () => false, collectionOf }: CallsOptions = {},
+) {
   const server = {
     engine,
     ...{ keeping, questions: new PreparedQuestions(), check: checkFor(engine, keeping) },

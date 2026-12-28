@@ -27,14 +27,7 @@ import type { LastRecord } from "./mark.ts";
 import { fieldsOf, keyOf, type SortPart } from "./names.ts";
 import { type Half, type Joined, orderOf } from "./order.ts";
 import { linkTableIn } from "./several-links.ts";
-import {
-  isZero,
-  type SlotsOfList,
-  slotsIn,
-  splitOf,
-  type TextOfList,
-  type ValuesOfList,
-} from "./values-apart.ts";
+import { isZero, type SlotsOfList, slotsIn, splitOf, type TextOfList, type ValuesOfList } from "./values-apart.ts";
 import { askWho, whoOf, withoutWho } from "./with-who.ts";
 
 export interface Listed {
@@ -95,9 +88,11 @@ export async function readRows(session: Session, listed: Listed) {
   const { limit, guess } = listed;
   const { form, given, textOf } = splitOf(listed);
   const rows: Values[] = [];
-  const { about, count, rows: rowsOfHalf } = named(listed, () =>
-    session.prepared({ form, given, make: (slotOf) => builtFrom(session, textOf(), slotOf) }),
-  );
+  const {
+    about,
+    count,
+    rows: rowsOfHalf,
+  } = named(listed, () => session.prepared({ form, given, make: (slotOf) => builtFrom(session, textOf(), slotOf) }));
   const { wanted, shape, places } = about;
   for (let half = 0; half < count && rows.length <= limit; half += 1) {
     const now = rows.length === 0 ? given : { ...given, limit: limit + 1 - rows.length };
@@ -120,10 +115,10 @@ function builtFrom(session: Session, text: TextOfList, slotOf: SlotOf<ValuesOfLi
   const { joined, halves, marked } = orderOf({ ...text, isFirst, ...(slots.mark && { mark: slots.mark }) });
   const given = givenIn(text);
   const places = marked.map(({ column, form }, index) => ({ column, form, as: `place${index}` }));
-  const shape = {
+  const shape: Readonly<Record<string, keyof Forms>> = {
     ...given.shape,
     ...Object.fromEntries(places.map(({ as, form }) => [as, form])),
-    ...(slots.asker && { who: "json" as const }),
+    ...(slots.asker && { who: "json" }),
   };
   const columns = [...given.columns, ...places.map(({ column, as }) => columnAs(column, as))];
   const statements = halves.map((half) => {
@@ -218,7 +213,7 @@ async function rowsOf(
 }
 
 /** A statement with too many values is refused before it is sent. */
-function named<T>({ where }: Pick<Listed, "where">, build: () => T): T {
+function named<T>({ where }: { readonly where?: Checked | undefined }, build: () => T): T {
   try {
     return build();
   } catch (error) {
@@ -243,7 +238,9 @@ interface TextColumn {
 }
 
 /** What the statement gives, and what it means. */
-function givenIn(listed: Pick<TextOfList, "table" | "tables" | "rule" | "readable" | "texts" | "collection" | "select" | "links">) {
+function givenIn(
+  listed: Pick<TextOfList, "table" | "tables" | "rule" | "readable" | "texts" | "collection" | "select" | "links">,
+) {
   const { table, rule } = listed;
   const shape: Record<string, keyof Forms> = { id: "id", version: "integer" };
   const flags = new Map<Granted, string>();
@@ -396,14 +393,11 @@ function selectionOf(
       }),
     )
     .$if(flags.size > 0, (all) =>
-      all.select(({ and }) =>
-        [...flags].map(([grant, flag]) => and([whereOf(at, grant.before, params)]).as(flag)),
-      ),
+      all.select(({ and }) => [...flags].map(([grant, flag]) => and([whereOf(at, grant.before, params)]).as(flag))),
     )
     .$if(targets.length > 0, (all) =>
       all.select(({ and }) => targets.map(({ plain, flag }) => and([whereOf(at, plain, params)]).as(flag))),
-    )
-    ;
+    );
   if (ids !== undefined) {
     query = query.where("t.id", "in", eachOf(ids));
   }
@@ -498,7 +492,7 @@ function targetIn({ tables, readable }: Pick<Listed, "tables" | "readable">, fie
 }
 
 /** Only grants that decide about it: where each one of a bearer covers the field, one of them fits every record that comes. */
-function needsOf<T>({ sides }: Rule, field: Ref, flagOf: (grant: Granted) => T): T[][] {
+function needsOf<T>({ sides }: Pick<Rule, "sides">, field: Ref, flagOf: (grant: Granted) => T): T[][] {
   return sides.flatMap(({ parts }) => {
     const covering = parts.filter(({ fields }) => fields.has(keyOf(field)));
     const isCertain = parts.length > 0 && covering.length === parts.length;

@@ -92,7 +92,11 @@ export function orderOf(sorted: Sorted): Order {
   return { joined, marked: found, halves: halvesOf(sorted, steps, found[0]) };
 }
 
-function halvesOf({ isFirst, mark: values }: Sorted, steps: readonly Step[], first: Found | undefined): readonly Half[] {
+function halvesOf(
+  { isFirst, mark: values }: Sorted,
+  steps: readonly Step[],
+  first: Found | undefined,
+): readonly Half[] {
   // The index of a unique key ends with it, and has the order of the server.
   const own = first?.isUnique ? [{ ...first, saysEmpty: false }] : steps.map((step) => byFolds(step, first?.folds));
   if (!first?.mayBeEmpty) {

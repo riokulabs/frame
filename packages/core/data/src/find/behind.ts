@@ -31,7 +31,10 @@ export type Condition =
  * `values` are those of the last record, one for each step. The first comparison lets both servers begin at the right
  * place of an index, which an `or` alone does not.
  */
-export function behind([step, ...steps]: readonly Step[], [value = held(null), ...values]: readonly Slot<Json>[]): Condition {
+export function behind(
+  [step, ...steps]: readonly Step[],
+  [value = held(null), ...values]: readonly Slot<Json>[],
+): Condition {
   if (step === undefined) {
     return { or: [] };
   }
@@ -88,6 +91,8 @@ function rankedIn(step: Step, ranks: readonly string[], place: number, emptyLate
   const above: Condition[] = isKnown ? [{ column, op: "not in", values: upTo }] : [];
   return {
     later: descending ? [{ column, op: "in", values: before }, ...emptyLater] : above,
-    same: isKnown ? { column, op: "in", values: ranks.slice(place, place + 1) } : { column, op: "not in", values: ranks },
+    same: isKnown
+      ? { column, op: "in", values: ranks.slice(place, place + 1) }
+      : { column, op: "not in", values: ranks },
   };
 }
