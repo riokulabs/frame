@@ -1,7 +1,16 @@
 // Locks rows in one order, so that two that want the same ones do not wait for each other (RFC 16 rules 33 and 34).
+import type { AliasedExpression, Expression, SqlBool } from "kysely";
 import type { Engine } from "../connect/connect.ts";
 import { asKept, type Check, checkFor, isKept } from "./kept.ts";
 import type { Session } from "./session.ts";
+
+/** For the lock of one row. A row that does not fit is not locked, and nobody waits for it but on PostgreSQL without a version. */
+export interface LockIf {
+  /** About the row, and by the name of its table. */
+  readonly fits: Expression<SqlBool>;
+  /** One more value, which stands beside the row. */
+  readonly beside: AliasedExpression<unknown, string>;
+}
 
 /**
  * The text and the values of the statement that locks these rows. It gives their IDs, or with `isWhole` all of their own columns, as they
@@ -13,12 +22,18 @@ export function lockStatement(
   table: string,
   ids: readonly string[],
   check: Check = checkFor(engine, "anew"),
-  { version, isWhole = false }: { readonly version?: number | undefined; readonly isWhole?: boolean } = {},
+  {
+    version,
+    isWhole = false,
+    only,
+  }: { readonly version?: number | undefined; readonly isWhole?: boolean; readonly only?: LockIf | undefined } = {},
 ) {
   const all = build.selectFrom(table).where("workspace_id", "=", workspaceId);
   const rows = (version === undefined ? all.where("id", "in", ids) : withVersion(all, ids, version)).orderBy("id");
   // The builder has no words for the rest. It comes after the check, which lets no name through that needs quoting.
-  const checked = check(isWhole ? rows.selectAll() : rows.select("id"), workspaceId);
+  const some = only === undefined ? rows : rows.where(only.fits);
+  const whole = () => (only === undefined ? some.selectAll() : some.selectAll().select(only.beside));
+  const checked = check(isWhole ? whole() : some.select("id"), workspaceId);
   const { sql, parameters } = checked;
   const end = version === undefined ? "" : " skip locked";
   const locking = {

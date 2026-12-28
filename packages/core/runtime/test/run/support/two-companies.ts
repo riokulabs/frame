@@ -124,6 +124,8 @@ export interface Sent {
   readonly cookie?: string;
   readonly token?: string;
   readonly body?: object;
+  /** Absent: POST with a body, and GET without one. */
+  readonly method?: string;
   readonly headers?: Readonly<Record<string, string>>;
 }
 const headersOf = (
@@ -140,14 +142,8 @@ const headersOf = (
 const askAt =
   (port: number, own: string) =>
   async (path: string, sent: Sent = {}) => {
-    const { body } = sent;
-    const answer = await get(
-      port,
-      path,
-      headersOf(port, own, sent),
-      body ? "POST" : "GET",
-      body ? JSON.stringify(body) : "",
-    );
+    const { body, method = body ? "POST" : "GET" } = sent;
+    const answer = await get(port, path, headersOf(port, own, sent), method, body ? JSON.stringify(body) : "");
     return { ...answer, json: answer.body === "" ? undefined : JSON.parse(answer.body) };
   };
 /** All that an answer sets, as a browser sends them back. */

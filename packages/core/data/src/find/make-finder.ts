@@ -4,7 +4,7 @@ import type { Json, Page, Ref } from "@unpublished/contracts";
 import { type Database, DatabaseError, type Session, type Table } from "@unpublished/database";
 import { collectionIn, entriesOf, type Model } from "@unpublished/schema";
 import { type DataError, RaisedDataError } from "../error.ts";
-import { type Guess, isSamePrincipal } from "../who/who.ts";
+import { type Guess, isAnswer } from "../who/who.ts";
 import { isOfRecords, markTooMany } from "./answer-size.ts";
 import { certainOf } from "./certain.ts";
 import { countOf } from "./count.ts";
@@ -231,30 +231,6 @@ const isText = (question: unknown) => typeof entriesOf(question)?.get("from") ==
 function faultsOf({ code, faults }: Extract<QuestionRead, { ok: false }>): DataError {
   const message = faults.map(({ field, message: text }) => (field ? `${field}: ${text}` : text)).join(" ");
   return new RaisedDataError(code, message, [...new Set(faults.flatMap(({ field }) => field || []))]);
-}
-
-/**
- * Whether an error of the database is the answer, though the question was written for the roles of a guess. By name, so that a new
- * code goes the careful way. All of them say nothing about the question, and whoever asked once more would wait twice.
- */
-const comesAtOnce: ReadonlySet<string> = new Set(["database.busy", "database.conflict", "database.unavailable"]);
-async function isAnswer(
-  { code }: DatabaseError,
-  guess: Guess,
-  whoNow: () => Promise<readonly Principal[]>,
-): Promise<boolean> {
-  if (comesAtOnce.has(code)) {
-    // Somebody may have locked a table that only the old roles need, so the next question asks first who it is.
-    if (code !== "database.busy") {
-      guess.forget();
-    }
-    return true;
-  }
-  const [now, ...others] = await whoNow().catch((error: unknown) => {
-    guess.forget();
-    throw error;
-  });
-  return now !== undefined && others.length === 0 && isSamePrincipal(now, guess.principal);
 }
 
 const failuresIn = (ms: number) =>

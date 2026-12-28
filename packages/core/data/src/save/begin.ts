@@ -32,6 +32,7 @@ import { happenedIn } from "./happened.ts";
 import { writeJobs } from "./jobs.ts";
 import { knownIn, recordOf } from "./known.ts";
 import { loadNamed, locksOf, type Place } from "./lock.ts";
+import type { LockedRow } from "./lock-with-who.ts";
 import { lookedUpIn } from "./looked-up.ts";
 import { openToCore } from "./of-core.ts";
 import { collectionIn, isChangeableIn, readableIn, type StoredPast } from "./places.ts";
@@ -89,7 +90,8 @@ interface Try extends Updating {
 
 /**
  * Begins each try with nothing in memory. `session` has to be that of a transaction. `others` come from outside, because
- * deleting, restoring and giving out need much of what stands in this folder. `access` can be that of one try.
+ * deleting, restoring and giving out need much of what stands in this folder. `access` can be that of one try, and
+ * `locked` what that has locked already.
  */
 export function savesOf(
   options: Options,
@@ -99,16 +101,16 @@ export function savesOf(
     readonly giveOut: GiveOut;
     readonly historyOf: ReadPast;
   },
-): (session: Session, head: CommitHead, access?: Options["access"]) => Save {
+): (session: Session, head: CommitHead, access?: Options["access"], locked?: LockedRow) => Save {
   const { model } = options;
-  return (given, head, access = options.access) => {
+  return (given, head, access = options.access, locked = undefined) => {
     const session = holdingOver(given);
     const place = { ...options, access, session };
     const seen = sightings();
     const { checkMany, ...history } = counting(collect());
     const finals = finalsOf(place);
     const written: Try["written"] = new Map();
-    const known = knownIn(place);
+    const known = knownIn(place, locked);
     /** Who was allowed to read a record when the action began. Of one that is deleted, nobody could ask any more. */
     const loadedBy = new Set<string>();
     /** Whom the input, or a change, gave a record. The others stand in `seen`. */

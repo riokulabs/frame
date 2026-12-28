@@ -137,6 +137,8 @@ const runOnce = (
 interface FirstTry {
   readonly ready: Ready;
   readonly checked: Tries["checked"];
+  /** What refuses it because of its risk. The function of the action runs once, and what is wrong with it is reported once. */
+  readonly risk: () => ActionFailure | undefined;
   isSafe: boolean;
 }
 
@@ -154,10 +156,20 @@ async function runInOne(begun: Begun): Promise<ActionAnswer | undefined> {
   let asking: readonly Principal[] = [];
   const readRoles = async (attempt: Attempt) => {
     asking = await world.principalsOf(attempt.at, asker);
+    attempt.remember(asker, asking);
     refuseWithoutRight(world, request, action, asking);
   };
   const answer = await inTime(begun, (signal, waits) => {
     const oneTry = async (attempt: Attempt) => {
+      const known = await lockedAsGuessed(begun, attempt, () => {
+        first ??= firstOf(begun, signal, waits);
+        return first;
+      });
+      if (known !== undefined && first !== undefined) {
+        asking = known;
+        const { checked } = first;
+        return watch.attempt(action, (look) => checked(attempt, look, known));
+      }
       await readRoles(attempt);
       first ??= firstOf(begun, signal, waits);
       const { ready, checked } = first;
@@ -173,7 +185,7 @@ async function runInOne(begun: Begun): Promise<ActionAnswer | undefined> {
       const missing = (_: string, records: readonly NamedRecord[]) => within(signal, () => attempt.missing(records));
       endIf(notBuilt(action, values) ?? (await missingFrom({ missing }, workspaceId, names, asked)));
       if (!first.isSafe) {
-        endIf(tooRisky(world, request, action, values));
+        endIf(first.risk());
         first.isSafe = true;
         await early.end(); // It fails if the caller has left, and nothing is locked yet.
       }
@@ -194,6 +206,51 @@ async function runInOne(begun: Begun): Promise<ActionAnswer | undefined> {
   return onlyOnce(async () => answer, earlier, { isClaimed: true });
 }
 
+/**
+ * The first statement of the transaction locks the one record that the action changes, and says who asks: their roles, if they are those
+ * of last time. Nothing is refused here: if anything would be, for them or for their input, whoever asks is looked up first, as ever.
+ */
+async function lockedAsGuessed(
+  { world, request, action, early }: Begun,
+  attempt: Attempt,
+  firstTry: () => FirstTry,
+): Promise<readonly Principal[] | undefined> {
+  const roles = attempt.guessed(request.asker);
+  if (roles === undefined || request.key !== undefined) {
+    return undefined;
+  }
+  const found = unlessRefused(() => {
+    refuseWithoutRight(world, request, action, roles);
+    const first = firstTry();
+    const { values, names, now, seen } = first.ready;
+    if (names.length !== 1 || notBuilt(action, values) !== undefined) {
+      return undefined;
+    }
+    endIf(first.risk());
+    const [record] = fromTrash(readBy(names, action, roles), names, action, now);
+    // Code never compares the version, so it waits for its target.
+    const isSeen = seen !== undefined && action.source !== "code" && names[0]?.field === action.target;
+    return record && { first, named: { ...record, ...(isSeen && { seen }) } };
+  });
+  if (found === undefined) {
+    return undefined;
+  }
+  found.first.isSafe = true;
+  await early.end(); // It fails if the caller has left, and nothing is locked yet.
+  return (await attempt.lockAsGuessed(request.asker, action.name, found.named)) ? roles : undefined;
+}
+
+function unlessRefused<T>(work: () => T): T | undefined {
+  try {
+    return work();
+  } catch (error) {
+    if (error instanceof Ended) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
 function firstOf(begun: Begun, signal: AbortSignal, waits: Ready["waits"]): FirstTry {
   const { world, request, action } = begun;
   const { values, seen } = checkedInput(world, request, action);
@@ -203,7 +260,12 @@ function firstOf(begun: Begun, signal: AbortSignal, waits: Ready["waits"]): Firs
     ...{ ...begun, values, seen, now, waits, names: namesIn(action, values), brought: [], tokenKey: undefined },
     ...{ dueJobs: { count: 0 }, ...(repeat && { repeat }) },
   };
-  return { ready, checked: tries(ready, signal).checked, isSafe: false };
+  let known: { readonly refusal: ActionFailure | undefined } | undefined;
+  const risk = () => {
+    known ??= { refusal: tooRisky(world, request, action, values) };
+    return known.refusal;
+  };
+  return { ready, checked: tries(ready, signal).checked, risk, isSafe: false };
 }
 
 /** Every try, until one is saved. */

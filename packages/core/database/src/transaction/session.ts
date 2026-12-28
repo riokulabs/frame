@@ -18,7 +18,7 @@ import type { Answer, Engine } from "../connect/connect.ts";
 import { aboutQuery, aboutStatement, isTraced, type NewPart } from "../trace/trace.ts";
 import { type Claimed, claimWith } from "./claim.ts";
 import { asKept, type Check, isKept } from "./kept.ts";
-import { lockStatement } from "./lock.ts";
+import { type LockIf, lockStatement } from "./lock.ts";
 import { refuse } from "./refuse.ts";
 import type { Work } from "./repeat.ts";
 import { type Row, rowsOf, type Shape, type Whole, wholeOf } from "./rows.ts";
@@ -57,9 +57,17 @@ export interface Session {
   lock(table: string, ids: readonly string[], version?: number): Promise<readonly string[]>;
   /**
    * Locks one row, and gives it as it is after the wait, like `whole`. Nothing if it is not there, or with `version` if it has another one or
-   * somebody else holds it. Only its own columns: what other tables hold has to be read behind it.
+   * somebody else holds it. Only its own columns: what other tables hold has to be read behind it. With `only`, nothing comes either if the
+   * row does not fit, and `shape` has the value beside it too. On MariaDB, that is only for a lock with a version: it would wait for a row
+   * before it looks whether it fits.
    */
-  lockRow<const S extends Shape>(table: string, id: string, shape: S, version?: number): Promise<Whole<S> | undefined>;
+  lockRow<const S extends Shape>(
+    table: string,
+    id: string,
+    shape: S,
+    version?: number,
+    only?: LockIf,
+  ): Promise<Whole<S> | undefined>;
   /**
    * Inserts one row whose key only one can have, and waits up to 2 seconds for another transaction that is saving the same
    * one. After "there" and "busy" the transaction can only end, and nothing of it is saved (rule 70).
@@ -158,9 +166,9 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
             (answer) => rowsOf(answer, { id: "id" }).map(({ id }) => String(id)),
             aboutTable("SelectQueryNode", table),
           ),
-    lockRow: (table, id, shape, version) =>
+    lockRow: (table, id, shape, version, only) =>
       send(
-        lockStatement(own, engine, table, [id], check, { version, isWhole: true }),
+        lockStatement(own, engine, table, [id], check, { version, isWhole: true, only }),
         (answer) => wholeOf(answer, shape)[0],
         aboutTable("SelectQueryNode", table),
       ),

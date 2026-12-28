@@ -1,6 +1,6 @@
 // Runs the functions of `actions` in the database, and never gives them the database itself (RFC 24 rule 51).
 import { onceEach } from "@unpublished/access";
-import type { Database, Session } from "@unpublished/database";
+import { type Database, DatabaseError, type Session } from "@unpublished/database";
 import { remove } from "../delete/delete.ts";
 import { giveOut } from "../give-out/give-out.ts";
 import { type HoldingSession, holdingOver } from "../held-writes.ts";
@@ -12,12 +12,15 @@ import {
   claimKey,
   endJob,
   endOf,
+  type LockedRow,
+  lockWithWho,
   type RecordStore,
   saveAnswer,
   savesOf,
   secretCounts,
   writeJobs,
 } from "../save/save.ts";
+import { type Guess, guessesOn, isAnswer, principalsOf, WrongGuess } from "../who/who.ts";
 import { historyOf } from "./history-of.ts";
 import { missingFrom, missingIn } from "./missing.ts";
 import { readFrom } from "./read-access.ts";
@@ -41,6 +44,29 @@ export function sessionOf(at: At): Session {
   return session;
 }
 
+/** The only one that may go by the roles of last time. */
+interface FirstTry {
+  /** Of the statement that was written for them. */
+  failed?: { readonly guess: Guess; readonly error: unknown };
+}
+
+/** Whether all of it has to run once more, because somebody else asks than the statement was written for. */
+async function isOfGuess(
+  database: Database,
+  workspaceId: string,
+  { guess, error }: NonNullable<FirstTry["failed"]>,
+): Promise<boolean> {
+  if (error instanceof WrongGuess) {
+    return true;
+  }
+  const whoNow = () => database.read(workspaceId, (session) => principalsOf(session, guess.asker));
+  if (!(error instanceof DatabaseError) || (await isAnswer(error, guess, whoNow))) {
+    return false;
+  }
+  guess.forget();
+  return true;
+}
+
 /** `transaction` repeats after a collision (RFC 16 rules 14 to 19). Each try gets an attempt of its own. */
 export function makeRecordStore(
   database: Database,
@@ -49,12 +75,34 @@ export function makeRecordStore(
   readonly read: ReturnType<typeof readFrom>;
 } {
   const begin = savesOf(options, { remove, restore, giveOut, historyOf });
-  const attemptOf = (session: HoldingSession): Attempt => {
+  const guesses = guessesOn(database);
+  const { engine } = database;
+  const attemptOf = (session: HoldingSession, first: FirstTry | undefined): Attempt => {
+    const { workspaceId } = session;
+    let locked: LockedRow | undefined;
     // Ends with the try: the next one asks with the roles of its own moment.
     const access = { ...options.access, ruleOf: onceEach(options.access.ruleOf) };
     return {
       at: atOf(session),
-      begin: (head) => begin(session, head, access),
+      guessed(asker) {
+        const guess = first && guesses.for(workspaceId, asker);
+        return guess && [guess.principal];
+      },
+      async lockAsGuessed(asker, action, named) {
+        const guess = guesses.for(workspaceId, asker);
+        if (first === undefined || guess === undefined) {
+          return false;
+        }
+        try {
+          locked = await lockWithWho({ ...options, access, session, engine }, guess, action, named);
+        } catch (error) {
+          first.failed = { guess, error };
+          throw error;
+        }
+        return locked !== undefined;
+      },
+      remember: (asker, found) => guesses.remember(workspaceId, asker, found),
+      begin: (head) => begin(session, head, access, locked),
       claimKey: (key, inputHash) => claimKey(session, key, inputHash),
       saveAnswer: (key, answer) => saveAnswer(session, key, answer),
       endJob: (job) => endJob(session, job),
@@ -67,24 +115,38 @@ export function makeRecordStore(
     answerOf: answersIn(database),
     missing: missingFrom(database, options),
     read: readFrom(database, options),
-    attempt: (workspaceId, work, signal) =>
-      database.transaction(
-        workspaceId,
-        async (plain) => {
-          const session = holdingOver(plain);
-          // Whatever the code of an action made of it, a transaction that can only end saved nothing (rule 31).
-          const answer = await work(attemptOf(session)).catch((error: unknown) => {
-            throw endOf(session) ?? error;
-          });
-          const end = endOf(session);
-          if (end !== undefined) {
-            throw end;
-          }
-          await session.settle();
-          return answer;
-        },
-        { signal },
-      ),
+    attempt(workspaceId, work, signal) {
+      const first: FirstTry = {};
+      let tried = 0;
+      const run = () =>
+        database.transaction(
+          workspaceId,
+          async (plain) => {
+            const session = holdingOver(plain);
+            // Whatever the code of an action made of it, a transaction that can only end saved nothing (rule 31).
+            const attempt = attemptOf(session, tried === 0 ? first : undefined);
+            tried += 1;
+            const answer = await work(attempt).catch((error: unknown) => {
+              throw endOf(session) ?? error;
+            });
+            const end = endOf(session);
+            if (end !== undefined) {
+              throw end;
+            }
+            await session.settle();
+            return answer;
+          },
+          { signal },
+        );
+      return run().catch(async (error: unknown) => {
+        // The error of a later try, or of a later statement, has nothing to do with the roles of last time.
+        const { failed } = first;
+        if (failed === undefined || failed.error !== error || !(await isOfGuess(database, workspaceId, failed))) {
+          throw error;
+        }
+        return run();
+      });
+    },
     at: (workspaceId, work) => database.read(workspaceId, (session) => work(atOf(session))),
   };
 }

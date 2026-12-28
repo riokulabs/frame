@@ -1,9 +1,9 @@
 // Which roles somebody with a token had last time (RFC 81 rules 8, 9 and 12). It decides only how a statement is written: the
 // records count if the database says in the same answer that it is so.
 import type { Asker, Principal } from "@unpublished/access";
-import type { Database } from "@unpublished/database";
+import type { Database, DatabaseError } from "@unpublished/database";
 import { LastUsed } from "../last-used.ts";
-import type { ByToken, MemberWithRoles } from "./principals.ts";
+import { type ByToken, type MemberWithRoles, principalFrom } from "./principals.ts";
 
 export interface Guess {
   readonly asker: ByToken;
@@ -50,3 +50,38 @@ function newGuesses(most: number): Guesses {
 /** The whole of it, so that something new in a principal is compared too. Both were made by the same code. */
 export const isSamePrincipal = (one: Principal, other: Principal): boolean =>
   JSON.stringify(one) === JSON.stringify(other);
+
+/** It is somebody else than the statement was written for, or nobody who may ask. */
+export class WrongGuess extends Error {}
+
+/** Call it with what the database says of the roles before anything else is read out of its answer. */
+export function checkGuess({ asker, principal }: Guess, roles: unknown): void {
+  const found = principalFrom(asker, roles);
+  if (found === undefined || !isSamePrincipal(found, principal)) {
+    throw new WrongGuess("Somebody else asks than the one for whom this was written.");
+  }
+}
+
+/**
+ * Whether an error of the database is the answer, though the statement was written for the roles of a guess. By name, so that a new
+ * code goes the careful way. All of them say nothing about the statement, and whoever asked once more would wait twice.
+ */
+const comesAtOnce: ReadonlySet<string> = new Set(["database.busy", "database.conflict", "database.unavailable"]);
+export async function isAnswer(
+  { code }: DatabaseError,
+  guess: Guess,
+  whoNow: () => Promise<readonly Principal[]>,
+): Promise<boolean> {
+  if (comesAtOnce.has(code)) {
+    // Somebody may have locked a table that only the old roles need, so the next question asks first who it is.
+    if (code !== "database.busy") {
+      guess.forget();
+    }
+    return true;
+  }
+  const [now, ...others] = await whoNow().catch((error: unknown) => {
+    guess.forget();
+    throw error;
+  });
+  return now !== undefined && others.length === 0 && isSamePrincipal(now, guess.principal);
+}

@@ -6,6 +6,7 @@ import { type Collection, nameIn } from "@unpublished/schema";
 import { type Current, currentFrom, currentOf, type OwnRow, restrictedIn, shapeOf } from "./current.ts";
 import { loadedFor } from "./loaded.ts";
 import type { Place } from "./lock.ts";
+import type { LockedRow } from "./lock-with-who.ts";
 import { tableIn } from "./places.ts";
 import { loadedIn, type NextRecord, restrictedOf } from "./rights.ts";
 
@@ -26,7 +27,8 @@ export interface Known {
   afterChange(about: About): Current | undefined;
 }
 
-export function knownIn({ tables, session }: Pick<Place, "tables" | "session">): Known {
+/** `given`: this transaction has locked it already, right at its beginning. */
+export function knownIn({ tables, session }: Pick<Place, "tables" | "session">, given?: LockedRow): Known {
   /** With the collection: code can ask for a project with the ID of a ticket, and there is none. */
   const nameOf = ({ collection, id }: About) => `${collection.name} ${id}`;
   const records = new Map<string, Current>();
@@ -38,7 +40,10 @@ export function knownIn({ tables, session }: Pick<Place, "tables" | "session">):
     async lock(about, version) {
       const { collection, id } = about;
       const table = tableIn(tables, collection);
-      const found = await session.lockRow(table.name, id, shapeOf(table, collection), version);
+      const found =
+        given?.id === id && given.collection.name === collection.name
+          ? given
+          : await session.lockRow(table.name, id, shapeOf(table, collection), version);
       if (found !== undefined && !records.has(nameOf(about))) {
         rows.set(nameOf(about), found.row);
       }
