@@ -463,7 +463,12 @@ test("(S) S-055.1 with a token, each change goes by the roles of that moment: wh
   const { give, take } = await rolesOfToken(change);
   const [small = "", large = ""] = [projects.acme[0], projects.acme[4]];
   const rename = async (id: string, version: number) => {
-    const sent = { method: "PATCH", token, body: { name: "new" }, headers: { "If-Match": `"${version}"` } };
+    const sent = {
+      method: "PATCH",
+      token,
+      body: { name: `after ${version}` },
+      headers: { "If-Match": `"${version}"` },
+    };
     const { status, json } = await ask(`/w/acme/api/v1/projects/${id}`, sent);
     return status === 200 ? json.version : [status, json.code];
   };
@@ -499,8 +504,8 @@ test("(S) S-055.1 with a token, each change goes by the roles of that moment: wh
     return rows(all.where("id", "in", [small, large]).orderBy("version"), { name: "text", version: "integer" });
   });
   assert.deepEqual(saved, [
-    { name: "new", version: 2 },
-    { name: "new", version: 4 },
+    { name: "after 1", version: 2 },
+    { name: "after 3", version: 4 },
   ]);
 });
 
