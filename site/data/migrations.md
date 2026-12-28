@@ -120,6 +120,8 @@ New rules become binding: a field that has to be filled, a value that is there o
 
 The framework has tables of its own, such as those for jobs and members. If a new version needs them changed, `migrate expand` does that too, before your migrations. You write nothing for it, and find no file about it: `plan` and `expand` only say what it is.
 
+On PostgreSQL, `expand` also tells the server once for each table how many records it should count on in a company that is new to it, and has it look at the table. So a record is found quickly right after thousands came in. Reading and writing go on meanwhile.
+
 Until you run `contract`, the version before goes on working beside the new one, and you can go back to it. `contract` then waits until every server has ended what it began before, which takes some seconds. If a new version takes something of yours away, `contract` names it and asks you first. If you skipped a version that is needed in between, `expand` changes nothing and names the one to install first (`migration.version_skipped`).
 
 ## Work in a team
