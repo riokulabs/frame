@@ -318,8 +318,8 @@ test("S-056.1 while many book one tent without a pause, whoever only looks at th
  */
 const messages = {
   postgres: {
-    token: { nothing: 1, list: 6, change: 8, booking: 11 },
-    cookie: { nothing: 5, list: 6, change: 12, booking: 15 },
+    token: { nothing: 1, list: 5, change: 7, booking: 10 },
+    cookie: { nothing: 4, list: 5, change: 10, booking: 13 },
   },
   mariadb: {
     token: { nothing: 3, list: 16, change: 20, booking: 26 },

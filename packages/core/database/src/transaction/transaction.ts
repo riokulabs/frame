@@ -38,6 +38,7 @@ export {
   type ServerCause,
   unavailable,
 } from "./errors.ts";
+export { columnAs } from "./form.ts";
 export { countedOn, type FormInUse, formsOf, formTable, ownForm, trackForms } from "./form-in-use.ts";
 export type { Keeping } from "./kept.ts";
 export type { Look } from "./look-alone.ts";
@@ -268,18 +269,13 @@ async function begin(
   let isHung = false;
   // A server that hangs keeps no limit, so the connection is broken off here (rules 47 and 48). Whoever waits for it
   // then hears `database.unavailable`.
-  const ask = async (
-    text: string,
-    values: readonly unknown[],
-    ms = Math.min(statementMs + 1000, longestMs),
-    isKept = false,
-  ) => {
+  const within = async <T>(ms: number, send: () => Promise<T>): Promise<T> => {
     const limit = setTimeout(() => {
       isHung = true;
       connection.breakOff();
     }, ms);
     try {
-      return await connection.query(text, values, isKept && hasNames);
+      return await send();
     } catch (error) {
       const cause = error instanceof DatabaseError ? error.cause : undefined;
       throw kind === "transaction" && cause !== undefined && readOnly.has(cause.code) ? unavailable(cause) : error;
@@ -287,6 +283,9 @@ async function begin(
       clearTimeout(limit);
     }
   };
+  const usual = Math.min(statementMs + 1000, longestMs);
+  const ask = (text: string, values: readonly unknown[], ms = usual, isKept = false) =>
+    within(ms, () => connection.query(text, values, isKept && hasNames));
   const limits = limitsOf(engine, statementMs, (text, values, ms, isKept) =>
     ask(text, values, Math.min(ms + 1000, longestMs), isKept),
   );
@@ -296,11 +295,12 @@ async function begin(
       throw unavailable(); // It broke before, so nothing was saved (rule 20).
     }
     await limits.restore();
-    try {
-      await ask("COMMIT", [], saveMs);
-    } catch (error) {
+    const hasSaved = await within(saveMs, () => connection.finish("COMMIT")).catch((error: unknown) => {
       // A `read` had nothing to save.
       throw kind === "read" || isConflict(error) ? error : outcomeUnknown(error);
+    });
+    if (!hasSaved && kind === "transaction") {
+      throw new DatabaseError("database.failed", "The database undid this transaction in place of saving it.");
     }
   };
   try {
@@ -328,7 +328,7 @@ async function begin(
     undo: async () => {
       hasEnded = true;
       try {
-        await ask("ROLLBACK", []);
+        await within(usual, () => connection.finish("ROLLBACK"));
       } catch {
         connection.breakOff();
       }

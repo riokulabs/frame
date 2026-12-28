@@ -91,6 +91,11 @@ export interface Line {
   failedPart?(error: unknown, text: string): Promise<string | undefined>;
   /** Takes away what a caller left: settings, temporary tables, locks. Fails when a transaction is open, or undoes it. */
   clean(): Promise<void>;
+  /**
+   * Ends a transaction and cleans, in one message. `onAnswer` hears the answer to each statement at once: whatever fails after the
+   * first one, it has ended as that says. Absent where one message is one statement.
+   */
+  finish?(how: EndOfTransaction, onAnswer: (answer: string) => void): Promise<void>;
   /** What the server said with its last answer. Absent where nobody has to know it. */
   isInTransaction?(): boolean;
   end(): Promise<void>;
@@ -107,9 +112,16 @@ export interface Answer {
   readonly count: number;
 }
 
+export type EndOfTransaction = "COMMIT" | "ROLLBACK";
+
 export interface Connection {
   /** `isKept`: the same text comes again and again, so it may have a name. */
   query(text: string, values: readonly unknown[], isKept?: boolean): Promise<Answer>;
+  /**
+   * Ends a transaction, and cleans with it where that is one message. False if the server has ended it in the other way. It throws
+   * only without an answer to that: when the cleaning fails, the connection is closed, and the transaction has ended all the same.
+   */
+  finish(how: EndOfTransaction): Promise<boolean>;
   works(): boolean;
   /** Does not throw: when it cannot be cleaned within 5 seconds, like a statement, it is broken off. */
   clean(): Promise<void>;
@@ -239,13 +251,13 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
     );
     return part ?? text;
   };
-  const running = new Set<Promise<Answer>>();
+  const running = new Set<Promise<unknown>>();
   let isClean = false;
-  const query: Connection["query"] = (text, values, isKept) => {
+  const timed = <T>(text: string, ask: () => Promise<T>): Promise<T> => {
     isClean = false;
     const hasAnswered = timeOfNow()?.begin("database");
     const endPart = beginStatement(options.engine, text);
-    const answer = send(text, values, isKept);
+    const answer = ask();
     running.add(answer);
     const end = (failed?: string) => {
       hasAnswered?.();
@@ -258,12 +270,36 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
     );
     return answer;
   };
+  const query: Connection["query"] = (text, values, isKept) => timed(text, () => send(text, values, isKept));
+  const finish: Connection["finish"] = async (how) => {
+    const opened = await line;
+    if (opened.finish === undefined) {
+      await query(how, []);
+      return true;
+    }
+    const answers: string[] = [];
+    await timed(how, async () => {
+      try {
+        if (socket.destroyed) {
+          throw unavailable();
+        }
+        await unlessBroken(opened.finish?.(how, (answer) => answers.push(answer)) ?? Promise.resolve());
+        isClean = true;
+      } catch (error) {
+        const found = error instanceof DatabaseError ? error : failure(error, how, undefined);
+        socket.destroy(); // The server left out what came behind the error, so it is not clean.
+        if (answers.length === 0) {
+          throw found;
+        }
+      }
+    });
+    return answers[0] === how;
+  };
   const breakOff = () => {
     socket.destroy();
   };
   const connection: Connection = {
-    query,
-    breakOff,
+    ...{ query, finish, breakOff },
     works: () => !socket.destroyed,
     openedAs: async () => (await line).openedAs,
     async isAsFound() {

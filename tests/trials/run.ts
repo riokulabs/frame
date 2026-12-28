@@ -40,7 +40,9 @@ const onOpen = (how: () => Promise<void>) => {
 function printed({ count, database, kills }: TrialResult): void {
   console.log(`\n${database}, ${kills} kills`);
   console.table(count.rows.map(({ row, checked, wrong }) => ({ row, checked, wrong })));
-  console.table(count.hits);
+  const { faults: met, ...hits } = count.hits;
+  console.table({ ...hits, ...met });
+  console.table(count.explained);
   for (const { row, wrong, examples } of count.rows.filter((one) => one.wrong > 0)) {
     console.log(`${row}: ${wrong} wrong, such as\n  ${examples.join("\n  ")}`);
   }

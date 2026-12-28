@@ -3,13 +3,14 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
+import type { DayCount } from "../day/count.ts";
 import { changesFor, copyApp, nodeImage, prepareApp, removeApp, repository } from "../support/app.ts";
 import { TrialContainers } from "../support/containers.ts";
 import { type Engine, startDatabase, type TrialDatabase } from "../support/database.ts";
 import { ListFile } from "../support/list-file.ts";
 import { listFiles, readLists, type ServerEntry, type StoredState } from "../support/lists.ts";
 import { folderOfTrials, publicHost, serverPort, TrialServers } from "../support/servers.ts";
-import { countTrial, type TrialCount } from "./count.ts";
+import { countTrial } from "./count.ts";
 import { names, type Order, receiverPort, type Said } from "./drive.ts";
 import { answeringEarly, type Fault } from "./faults.ts";
 import { randomFrom } from "./load.ts";
@@ -24,7 +25,7 @@ export interface TrialOptions {
   readonly onOpen: (close: () => Promise<void>) => void;
 }
 export interface TrialResult {
-  readonly count: TrialCount;
+  readonly count: DayCount;
   readonly folder: string;
   readonly database: string;
   readonly kills: number;
@@ -138,7 +139,7 @@ class Running {
     this.#driver = driver;
   }
 
-  async toTheEnd(): Promise<{ readonly count: TrialCount; readonly kills: number }> {
+  async toTheEnd(): Promise<{ readonly count: DayCount; readonly kills: number }> {
     const { report, minutes, seed, fault } = this.#options;
     for (const server of serverNames) {
       this.#start(server);
