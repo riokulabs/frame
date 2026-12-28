@@ -88,24 +88,39 @@ const areValues = (row: OperationNode): boolean =>
 const tableOf = (node: OperationNode): string =>
   TableNode.is(node) ? node.table.identifier.name : refuse("A table has another name here");
 
-/** Whether the condition names one ID or several. Nothing if it finds the rows by something else. */
+/**
+ * Whether the condition names one ID or several. Nothing if it does not, or if any part of it is more than a column compared with given
+ * values: with a look into another table, the two servers would decide it from different moments.
+ */
 function idsIn(where: OperationNode): "one" | "several" | undefined {
+  const compared = comparisonsIn(where);
+  const isAllGiven = compared.every((one) => one !== undefined);
+  const ofId = compared.filter((one) => one?.column === "id").map((one) => one?.operator);
+  if (!isAllGiven) {
+    return undefined;
+  }
+  return ofId.includes("=") ? "one" : ofId.includes("in") ? "several" : undefined;
+}
+
+interface Comparison {
+  readonly column: string;
+  readonly operator: string;
+}
+function comparisonsIn(where: OperationNode): readonly (Comparison | undefined)[] {
   if (AndNode.is(where)) {
-    return idsIn(where.left) ?? idsIn(where.right);
+    return [...comparisonsIn(where.left), ...comparisonsIn(where.right)];
   }
   if (ParensNode.is(where)) {
-    return idsIn(where.node);
+    return comparisonsIn(where.node);
   }
   if (!BinaryOperationNode.is(where)) {
-    return undefined;
+    return [undefined];
   }
-  const { leftOperand, operator } = where;
-  const isOfId =
-    ReferenceNode.is(leftOperand) && ColumnNode.is(leftOperand.column) && leftOperand.column.column.name === "id";
-  if (!isOfId || !OperatorNode.is(operator)) {
-    return undefined;
-  }
-  return operator.operator === "=" ? "one" : operator.operator === "in" ? "several" : undefined;
+  const { leftOperand: left, operator, rightOperand: right } = where;
+  const isGiven = ValueNode.is(right) || PrimitiveValueListNode.is(right) || areValues(right);
+  return ReferenceNode.is(left) && ColumnNode.is(left.column) && OperatorNode.is(operator) && isGiven
+    ? [{ column: left.column.column.name, operator: operator.operator }]
+    : [undefined];
 }
 
 const texts: Readonly<Record<Engine, (statements: readonly Statement[]) => string>> = {
