@@ -10,7 +10,7 @@ const inPostgres = (statementMs: number) => ({
   search_path: "public, pg_temp",
   ...{ TimeZone: "UTC", DateStyle: "ISO, MDY", extra_float_digits: "1", client_encoding: "UTF8" },
   ...{ lock_timeout: "3000", idle_in_transaction_session_timeout: "10000" },
-  // A statement with a name would else get one plan for a small and for a huge workspace.
+  // A statement with a name would else get one plan for a small and for a huge workspace, and keep it when a table has grown.
   plan_cache_mode: "force_custom_plan",
   statement_timeout: String(statementMs),
 });
@@ -40,8 +40,7 @@ export const settingsFor: Readonly<Record<Engine, (statementMs: number, more?: R
 
 /** What stays: also the isolation of what reads. On MariaDB, that a statement alone is saved at once and may write. */
 const staying = {
-  // `auto`: a look alone goes by whole keys, so its plan is the same for each workspace, and it is kept (RFC 16 rule 104).
-  postgres: { ...inPostgres(usualMs), plan_cache_mode: "auto", default_transaction_isolation: "repeatable read" },
+  postgres: { ...inPostgres(usualMs), default_transaction_isolation: "repeatable read" },
   mariadb: {
     ...inMariadb(usualMs),
     ...{ transaction_isolation: "'REPEATABLE-READ'", transaction_read_only: "0", autocommit: "1" },

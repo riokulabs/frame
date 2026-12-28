@@ -260,7 +260,7 @@ Each message costs the app and the database time, whatever stands in it. These r
 101. If the server answers `COMMIT` with `ROLLBACK`, nothing was saved, and the call gives `database.failed`.
 102. **One message begins a transaction on MariaDB:** the settings of rule 84, the isolation, whether it may write, and `autocommit = 0`, all in one `SET`, each for the session. The first statement then begins the transaction. The reset of rule 88 takes all of it away.
 103. **On MariaDB, a statement without values goes as a text,** which is one message. One with values is prepared first, which makes it two (rule 31 stays). So the beginning and the end are one each.
-104. On PostgreSQL, a look alone has a name like any kept statement (rule 85). Without the setting that rule 85 gives with a transaction, the server may keep its plan. That is right here: it goes by whole keys, so a small and a huge workspace have the same plan.
+104. On PostgreSQL, a look alone gets a new plan each time too. The server would otherwise keep the one from when the tables were small, which reads all of them, and go on with it after many rows came in at once, until it looks at the tables again by itself. On a connection that keeps its settings (RFC 81 rule 2), it has a name (rule 85). On any other it has none, because nothing says there how the server plans.
 
 ### Several writes in one message
 
