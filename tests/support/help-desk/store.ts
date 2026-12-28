@@ -48,6 +48,10 @@ export function storeInMemory(rules: Rules, kept: Kept[]): RunnerOptions["data"]
         let sent = "";
         const answer = await work({
           at: { workspaceId },
+          // Nobody is known from last time.
+          guessed: () => undefined,
+          lockAsGuessed: async () => false,
+          remember: () => {},
           missing: async (named: readonly NamedRecord[]) => missing(named),
           claimKey: async (key: RequestKey, inputHash: string) => {
             sent = inputHash;

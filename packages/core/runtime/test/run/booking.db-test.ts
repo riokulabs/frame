@@ -469,10 +469,15 @@ test("(S) S-055.1 with a token, each change goes by the roles of that moment: wh
   };
   const nobodys = [404, "data.not_found"];
   const steps: readonly (readonly [string, () => Promise<unknown>, () => Promise<unknown>, unknown])[] = [
-    ["for the first time", async () => {}, () => rename(large, 1), 2],
+    ["for the first time", () => give("full"), () => rename(large, 1), 2],
     ["with the roles of last time", async () => {}, () => rename(large, 2), 3],
     ["an old version", async () => {}, () => rename(large, 2), [412, "data.version_conflict"]],
-    ["hidden by now", async () => [await take("lead"), await give("small")], () => rename(large, 3), nobodys],
+    [
+      "hidden by now",
+      async () => [await take("lead"), await take("full"), await give("small")],
+      () => rename(large, 3),
+      nobodys,
+    ],
     ["hidden as last time", async () => {}, () => rename(large, 3), nobodys],
     ["not there at all", async () => {}, () => rename(randomUUIDv7(), 3), nobodys],
     ["one that they see", async () => {}, () => rename(small, 1), 2],
