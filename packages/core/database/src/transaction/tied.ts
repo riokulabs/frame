@@ -16,6 +16,7 @@ import { forbiddenPart } from "./allowed.ts";
 import { halfOf } from "./half.ts";
 import { plain } from "./plain.ts";
 import { refuse } from "./refuse.ts";
+import type { Keyed } from "./through-keys.ts";
 import { toSql } from "./to-sql.ts";
 
 /** What a query reads from, under one name. */
@@ -48,8 +49,9 @@ export const checkedStatement = (
   query: Query,
   engine: Engine,
   workspaceId: string,
+  keysOf: Keyed["keysOf"] = () => undefined,
 ): { readonly sql: string; readonly parameters: readonly unknown[] } =>
-  toSql(checkedTree(query, engine, workspaceId), engine);
+  toSql(checkedTree(query, engine, workspaceId), engine, { workspaceId, keysOf });
 
 /** A copy, in which nothing changes any more. */
 export function checkedTree(query: Query, engine: Engine, workspaceId: string): RootOperationNode {

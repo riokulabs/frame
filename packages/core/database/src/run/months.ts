@@ -3,6 +3,7 @@
 import type { Engine } from "../connect/connect.ts";
 import type { MigrationProblem } from "../plan/plan.ts";
 import { accessForm, splitComment, splitTables, type Table } from "../tables/tables.ts";
+import { workspaceHint } from "./hint-workspaces.ts";
 import type { Query } from "./journal.ts";
 import { heads, type Procedure } from "./procedures.ts";
 
@@ -46,6 +47,8 @@ BEGIN
   EXECUTE format('CREATE TABLE public.%I (LIKE public.%I INCLUDING DEFAULTS)', part, of_table);
   EXECUTE format('WITH gone AS (DELETE FROM public.%I WHERE %s RETURNING *) INSERT INTO public.%I SELECT * FROM gone',
     rest, bounds, part);
+  -- A part does not take this over from its table.
+  EXECUTE format('ALTER TABLE public.%I ALTER COLUMN workspace_id SET (n_distinct = ${workspaceHint})', part);
   EXECUTE format('ALTER TABLE public.%I ATTACH PARTITION public.%I FOR VALUES FROM (%L) TO (%L)',
     of_table, part, from_day || ' 00:00:00+00', to_day || ' 00:00:00+00');
 END`,

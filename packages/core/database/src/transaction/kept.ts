@@ -4,6 +4,7 @@ import type { Compilable } from "kysely";
 import type { Engine } from "../connect/connect.ts";
 import { formOf } from "./form.ts";
 import { makeListsEven } from "./lists.ts";
+import type { Keyed } from "./through-keys.ts";
 import { checkedStatement, checkedTree, treeOf } from "./tied.ts";
 import { type Slotted, slottedSql, toSql } from "./to-sql.ts";
 import { asParameter } from "./values.ts";
@@ -26,7 +27,12 @@ export type Check = (query: Compilable<unknown>, workspaceId: string) => Checked
 const mostForms = 1000;
 
 /** One for each database that is opened, so two apps in one process share nothing. `onBuilt` is for tests. */
-export function checkFor(engine: Engine, keeping: Keeping = "compared", onBuilt: () => void = () => {}): Check {
+export function checkFor(
+  engine: Engine,
+  keeping: Keeping = "compared",
+  onBuilt: () => void = () => {},
+  keysOf: Keyed["keysOf"] = () => undefined,
+): Check {
   const isCompared = keeping === "compared";
   const forms = new Map<string, Slotted>();
   const kept: Check = (query, workspaceId) => {
@@ -53,9 +59,9 @@ export function checkFor(engine: Engine, keeping: Keeping = "compared", onBuilt:
     onBuilt();
     const { tree, form } = readyTree(query, workspaceId);
     if (form === undefined) {
-      return toSql(tree, engine);
+      return toSql(tree, engine, { workspaceId, keysOf });
     }
-    const text = slottedSql(tree, engine, form.places);
+    const text = slottedSql(tree, engine, form.places, { workspaceId, keysOf });
     if (forms.size >= mostForms) {
       forms.delete(forms.keys().next().value ?? "");
     }
@@ -66,9 +72,10 @@ export function checkFor(engine: Engine, keeping: Keeping = "compared", onBuilt:
     case "kept":
       return kept;
     case "anew":
-      return (query, workspaceId) => checkedStatement(query, engine, workspaceId);
+      return (query, workspaceId) => checkedStatement(query, engine, workspaceId, keysOf);
     default:
-      return (query, workspaceId) => same(kept(query, workspaceId), toSql(readyTree(query, workspaceId).tree, engine));
+      return (query, workspaceId) =>
+        same(kept(query, workspaceId), toSql(readyTree(query, workspaceId).tree, engine, { workspaceId, keysOf }));
   }
 }
 

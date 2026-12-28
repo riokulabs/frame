@@ -13,6 +13,7 @@ import {
   faultIn,
   isTogether,
   type Keeping,
+  type Keyed,
   markNamed,
   numberOf,
   proofOfSettings,
@@ -68,6 +69,8 @@ export interface DatabaseOptions {
   readonly onNamesOff?: () => void;
   /** The collection of a table, for a trace. Absent: each is one of the framework. */
   readonly collectionOf?: ((table: string) => string | undefined) | undefined;
+  /** The keys of a table, so that PostgreSQL finds a record by them also right after many came in. Absent: the ID is the key of each. */
+  readonly keysOf?: Keyed["keysOf"] | undefined;
   /** Hears how long calls wait for a connection, and what is run again. Absent: nobody counts. */
   readonly watch?: PoolWatch | undefined;
   readonly signal?: AbortSignal;
@@ -468,6 +471,7 @@ export async function openDatabase(options: DatabaseOptions): Promise<Database> 
       keeping: options.statements,
       isInCluster: () => isInCluster,
       collectionOf: options.collectionOf,
+      keysOf: options.keysOf,
     }),
   };
   pools.set(database, pool);

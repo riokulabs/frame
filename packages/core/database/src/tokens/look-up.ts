@@ -16,7 +16,8 @@ export interface FoundToken {
 
 /**
  * One statement, so no change can come between its parts. The clock is that of the database, the same for all servers. On PostgreSQL,
- * each table, function, type and comparison says its schema: another program can have left a `search_path` with others of these names.
+ * each table, function, type and comparison says its schema: another program can have left a `search_path` with others of these names. The
+ * workspace stands in a question of its own there, or a new one with many members would not be found by the key (RFC 16 rule 117).
  */
 const inPostgres = (
   own: string,
@@ -27,7 +28,7 @@ const inPostgres = (
 FROM ${own}.sys_token_secret s
 JOIN ${own}.sys_token t ON t.workspace_id OPERATOR(pg_catalog.=) s.workspace_id AND t.id OPERATOR(pg_catalog.=) s.token_id
 JOIN ${own}.sys_member m ON m.workspace_id OPERATOR(pg_catalog.=) t.workspace_id AND m.id OPERATOR(pg_catalog.=) t.member_id
-WHERE s.workspace_id OPERATOR(pg_catalog.=) $1::pg_catalog.uuid AND s.id OPERATOR(pg_catalog.=) ANY ($2::pg_catalog.uuid[])`;
+WHERE s.workspace_id OPERATOR(pg_catalog.=) (SELECT $1::pg_catalog.uuid) AND s.id OPERATOR(pg_catalog.=) ANY ($2::pg_catalog.uuid[])`;
 const inMariadb = (
   own: string,
   secrets: string,

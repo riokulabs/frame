@@ -4,9 +4,10 @@ import type { Field, Ref } from "@unpublished/schema";
 import { type Database, openDatabase } from "../../src/connect/connect.ts";
 import { formTables } from "../../src/run/journal.ts";
 import { announce, contract, expand, fits, fitsWhole, listFits } from "../../src/run/run.ts";
-import { createStatements, quoted } from "../../src/tables/tables.ts";
+import { createStatements, quoted, tablesOf } from "../../src/tables/tables.ts";
+import { findTokens } from "../../src/tokens/tokens.ts";
 import { app, csat } from "../fixtures/helpdesk-model.ts";
-import { realCollection } from "../fixtures/real-model.ts";
+import { realCollection, realModel } from "../fixtures/real-model.ts";
 import { answer, as } from "../support/contracting.ts";
 import { emptyDatabase, engines, onceOf } from "../support/empty-database.ts";
 import {
@@ -198,3 +199,125 @@ for (const engine of engines) {
     assert.deepEqual(await tablesOnServer(database), await expected(t, engine, [team]));
   });
 }
+
+const helpers: Field = {
+  ...{ ...app("fld_helpers"), name: "helpers", type: "relation", many: true, target: app("col_team") },
+  ...{ global: false, onDelete: "restrict" },
+};
+const crowded = [
+  realCollection(app("col_ticket"), "ticket", [link(app("fld_team"), "team", app("col_team")), helpers]),
+  team,
+];
+const uuidOf = (n: string) => `('019b0000-0000-7000-8000-' || lpad((${n})::text, 12, '0'))::uuid`;
+/** One member with a role, a token and a ticket for each number, in the workspace with the number that `workspace` gives. */
+function fill(links: string, workspace: string, from: number, to: number): readonly string[] {
+  const own = uuidOf(workspace);
+  const each = (table: string, columns: string, values: string) =>
+    `INSERT INTO ${table} (workspace_id, ${columns}) SELECT DISTINCT ${own}, ${values} FROM generate_series(${from}, ${to}) n`;
+  const id = uuidOf("n");
+  const always = "version, edit_version, created_at, updated_at";
+  return [
+    each("team", `id, ${always}`, `${own}, 1, 1, now(), now()`),
+    each("sys_member", `id, kind, state, ${always}`, `${id}, 'person', 'active', 1, 1, now(), now()`),
+    each("sys_member_role", "member_id, role, given_at", `${id}, 'agent', now()`),
+    each(
+      "sys_token",
+      "id, version, member_id, name, scope, days, made_at, ends_at",
+      `${id}, 1, ${id}, 'shop', 'read', 90, now(), now() + interval '1 day'`,
+    ),
+    each("sys_token_secret", "id, token_id, hash, first, made_at", `${id}, ${id}, 'hash', 'fwt_', now()`),
+    each("ticket", `id, team_id, ${always}`, `${id}, ${own}, 1, 1, now(), now()`),
+    each(links, "record, target", `${id}, ${own}`),
+  ];
+}
+/** How many rows the server has read in all, once nobody else is there: a connection says it at its end. */
+async function rowsRead(database: Parameters<typeof askServer>[0]): Promise<number> {
+  const others = "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()";
+  for (const end = Date.now() + 5000; (await askServer(database, others)).length > 0; ) {
+    assert.ok(Date.now() < end, "Somebody is still there.");
+  }
+  const [row] = await askServer(
+    database,
+    `SELECT (SELECT sum(seq_tup_read) FROM pg_stat_user_tables) + (SELECT sum(idx_tup_read) FROM pg_stat_user_indexes) AS count`,
+  );
+  return Number(row?.["count"]);
+}
+
+for (const [world, [workspace, last]] of Object.entries({
+  "1,000 workspaces with one member": ["n", 1000],
+  "one workspace with 20,000 members": ["1", 20_000],
+} as const)) {
+  once(
+    `postgres: S-055.1 8,000 members come into a new workspace beside ${world}, and nobody waits until the server has looked`,
+    async (t) => {
+      const database = await emptyDatabase(t, "postgres");
+      const history = await historyOf(t, [crowded, {}]);
+      assert.ok((await expand({ database, history })).ok);
+      const built = tablesOf("postgres", realModel(...crowded));
+      const tables = built.ok ? built.tables : assert.fail("no tables");
+      const links = tables.find((table) => table.links !== undefined)?.name ?? assert.fail("no links");
+      const filled = ["team", "sys_member", "sys_member_role", "sys_token", "sys_token_secret", "ticket", links];
+      await askServer(
+        database,
+        ...filled.map((table) => `ALTER TABLE ${table} SET (autovacuum_enabled = false)`),
+        ...[...fill(links, workspace, 1, last), "ANALYZE", ...fill(links, "900000", 100_001, 108_000)],
+      );
+      const before = await rowsRead(database);
+
+      const keysOf = (name: string) => tables.find((table) => table.name === name)?.keys;
+      const open = await openDatabase({ ...database, keysOf });
+      const [own, one, two] = ["000000900000", "000000104000", "000000104001"].map(
+        (end) => `019b0000-0000-7000-8000-${end}`,
+      ) as [string, string, string];
+      assert.deepEqual([...(await findTokens(open, own, [one])).keys()], [one]);
+      const found = await open.transaction(own, async ({ build, rows, lock }) => {
+        const by = (table: string, column: string, ids: readonly string[], shown = "id") =>
+          rows(
+            build.selectFrom(table).select(`${shown} as id`).where("workspace_id", "=", own).where(column, "in", ids),
+            {
+              id: "text",
+            },
+          );
+        return [
+          await by("sys_member_role", "member_id", [one], "role"),
+          await by("ticket", "id", [one, two]),
+          await by(links, "record", [one], "target"),
+          await lock("ticket", [one]),
+        ].map(({ length }) => length);
+      });
+      await open.close();
+      assert.deepEqual(found, [1, 2, 1, 1]);
+      const read = (await rowsRead(database)) - before;
+      assert.ok(read < 500, `${read} rows were read.`);
+    },
+  );
+}
+
+once(
+  "postgres: S-055.1 each table of ours has the hint, also a month and one of an older release, and a foreign one stays as it was",
+  async (t) => {
+    const database = await emptyDatabase(t, "postgres");
+    const history = await historyOf(t, [[team], {}]);
+    assert.ok((await expand({ database, history })).ok);
+    const without = async () =>
+      (
+        await askServer(
+          database,
+          `SELECT c.relname AS name FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid
+         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = i.indkey[0]
+         WHERE i.indisprimary AND a.attname = 'workspace_id' AND a.attoptions IS NULL ORDER BY name`,
+        )
+      ).map(({ name }) => name);
+    assert.deepEqual(await without(), []);
+    await askServer(
+      database,
+      ...["team", "sys_commit_rest"].map(
+        (table) => `ALTER TABLE ${table} ALTER COLUMN workspace_id RESET (n_distinct)`,
+      ),
+      "CREATE TABLE report (workspace_id uuid, day date, PRIMARY KEY (workspace_id, day))",
+    );
+    assert.deepEqual(await without(), ["report", "sys_commit_rest", "team"]);
+    assert.ok((await expand({ database, history })).ok);
+    assert.deepEqual(await without(), ["report"]);
+  },
+);

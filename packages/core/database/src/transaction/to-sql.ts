@@ -12,6 +12,7 @@ import {
   ValueNode,
 } from "kysely";
 import type { Engine } from "../connect/connect.ts";
+import { type Keyed, throughKeys } from "./through-keys.ts";
 import { asParameter, sqlOf } from "./values.ts";
 
 const compilers = { postgres: PostgresQueryCompiler, mariadb: MysqlQueryCompiler };
@@ -19,9 +20,10 @@ const compilers = { postgres: PostgresQueryCompiler, mariadb: MysqlQueryCompiler
 export const maximumValues = 60_000;
 export class TooManyValues extends TypeError {}
 
-export function toSql(statement: RootOperationNode, engine: Engine) {
+/** `by`: for whom it is, and which keys the tables have. */
+export function toSql(statement: RootOperationNode, engine: Engine, by: Keyed) {
   // What `stored` gave becomes a part of the statement only here, after the check.
-  const { sql, parameters } = compiled(new ValuesFor(engine), statement, engine);
+  const { sql, parameters } = compiled(new ValuesFor(engine), statement, engine, by);
   if (parameters.length > maximumValues) {
     throw new TooManyValues(
       `A statement has at most ${maximumValues} values, and this one has ${parameters.length}. It was not sent to the database.`,
@@ -31,9 +33,10 @@ export function toSql(statement: RootOperationNode, engine: Engine) {
 }
 
 /** Every text that a session sends is written here. */
-function compiled(change: OperationNodeTransformer, statement: RootOperationNode, engine: Engine) {
+function compiled(change: OperationNodeTransformer, statement: RootOperationNode, engine: Engine, by: Keyed) {
   const queryId = createQueryId();
-  const tree = change.transformNode(statement, queryId);
+  // MariaDB looks into the index itself.
+  const tree = change.transformNode(engine === "postgres" ? throughKeys(statement, by) : statement, queryId);
   const { sql, parameters } = new compilers[engine]().compileQuery(tree, queryId);
   return { sql, parameters };
 }
@@ -50,8 +53,9 @@ export function slottedSql(
   statement: RootOperationNode,
   engine: Engine,
   places: ReadonlyMap<unknown, number>,
+  by: Keyed,
 ): Slotted {
-  const { sql, parameters } = compiled(new SlotsFor(engine, places), statement, engine);
+  const { sql, parameters } = compiled(new SlotsFor(engine, places), statement, engine, by);
   return { sql, places: parameters.map(Slot.read) };
 }
 
