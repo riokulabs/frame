@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, matchesGlob } from "node:path";
 import { testsToRun } from "../affected.ts";
 import { repositoryFiles } from "../files.ts";
+import { runsAlone } from "./alone.ts";
 import { testOnDatabases } from "./databases.ts";
 import { filesOf } from "./parts.ts";
 import { brokenServers, realCases } from "./real-cases.ts";
@@ -22,7 +23,11 @@ if (needed.length > 0 && needed.length < all.length) {
   console.log(`This change can break ${needed.length} of ${all.length} files. The merge queue runs all of them.`);
 }
 const part = process.env["DATABASE_PART"];
-const files = filesOf(needed, part, secondsOf, secondsOfCases);
+const isAlone = (file: string) => runsAlone(root, file);
+const listed = (file: string) => secondsOf[file] ?? usualSeconds;
+/** Two that run at once take about as long as one. */
+const lengths = Object.fromEntries(needed.map((file) => [file, isAlone(file) ? listed(file) : listed(file) / 2]));
+const files = filesOf(needed, part, lengths, secondsOfCases);
 /** They show that a failure is noticed. Once in a whole run is enough. */
 const hasCases = part === undefined || part.startsWith("1/");
 if (files.length < needed.length) {
@@ -40,7 +45,8 @@ try {
     program: "podman",
     seconds: 60,
     secondsToWarn: 40,
-    secondsListed: (file) => secondsOf[file] ?? usualSeconds,
+    secondsListed: listed,
+    runsAlone: isAlone,
     secondsToStart: 60,
     cases: hasCases ? realCases(folder) : [],
     broken: hasCases ? brokenServers : [],
