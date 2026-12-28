@@ -1,12 +1,13 @@
 // Measures what an app answers with 1, 2, 4 and 8 processes. The app, the database and the callers each have processors of their
 // own, and all rows have the same number of connections. So the difference between two rows comes from the processes.
 import { randomBytes } from "node:crypto";
-import { globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
 import { type Change, command, copyExample, nodeImage, prepareApp, removeApp, repository } from "../support/app.ts";
 import { type Container, TrialContainers } from "../support/containers.ts";
 import { type Engine, startDatabase } from "../support/database.ts";
+import { hello, Lines, middle, type Processors, placeOf, processorsFor, secret } from "../support/measuring.ts";
 import { folderOfTrials, inProduction, publicHost, serverPort } from "../support/servers.ts";
 import { type Heard, type Kind, kinds, names, type Order } from "./callers.ts";
 
@@ -40,52 +41,6 @@ const changes: readonly Change[] = [
     to: 'allow("tent.create"),\n    allow("tent.update"),\n    allow("core.token.create"),',
   },
 ];
-/** An address without a record. The limit is so high that nobody reaches it. */
-const hello = `import { route } from "@unpublished/sdk";
-
-export const hello = route("GET /hello", { from: "anyone", limit: "100000000 per minute", handle: () => ({ hello: "you" }) });
-`;
-
-/** A core has one or two processors. The app gets half of the cores, and the database and the callers a quarter each. */
-function processorsFor() {
-  const siblings = globSync("/sys/devices/system/cpu/cpu[0-9]*/topology/thread_siblings_list");
-  const cores = [...new Set(siblings.map((file) => readFileSync(file, "utf8").trim()))].sort(
-    (a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10),
-  );
-  const [half, quarter] = [Math.floor(cores.length / 2), Math.floor(cores.length / 4)];
-  if (quarter === 0) {
-    throw new Error("This measurement needs a computer with 4 cores at least, and one with 16 for all rows.");
-  }
-  const bound = (from: number, to: number) => {
-    const boundTo = cores.slice(from, to).join(",");
-    return { boundTo, processors: (cpus().length / cores.length) * (to - from), cores: to - from };
-  };
-  return { app: bound(0, half), database: bound(half, half + quarter), callers: bound(half + quarter, cores.length) };
-}
-type Processors = ReturnType<typeof processorsFor>;
-type Place = Omit<Processors["app"], "cores">;
-const placeOf = ({ cores: _, ...place }: Processors["app"]): Place => place;
-
-/** Gives the lines of its output, one for each call. */
-class Lines {
-  readonly #lines: string[] = [];
-  #hear = Promise.withResolvers<void>();
-
-  readonly add = (line: string) => {
-    this.#lines.push(line);
-    this.#hear.resolve();
-    this.#hear = Promise.withResolvers();
-  };
-  async next(): Promise<string> {
-    while (this.#lines.length === 0) {
-      await this.#hear.promise;
-    }
-    return this.#lines.shift() ?? "";
-  }
-}
-
-const secret = () => randomBytes(24).toString("hex");
-
 export async function measureProcesses(options: ProcessesOptions): Promise<void> {
   const { engine, rounds, report, onOpen } = options;
   const trial = `processes-${engine}-${randomBytes(4).toString("hex")}`;
@@ -227,8 +182,6 @@ class Measuring {
     return container;
   }
 }
-
-const middle = (all: readonly number[]) => all.toSorted((a, b) => a - b)[Math.floor(all.length / 2)] ?? 0;
 
 /** The middle of all rounds. The aim is that each process brings at least 80 of 100 parts of the first one. */
 function tableOf(all: readonly Measured[]) {
