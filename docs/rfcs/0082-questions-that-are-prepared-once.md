@@ -40,7 +40,7 @@ Nothing changes for whoever writes this. In NestJS with TypeORM, the query is bu
 
 ### How it is made
 
-5. Before anything is built, one function gives each value its class: missing, `null`, an empty text, a text with nothing behind it in the order of texts, a decimal number with the count of its digits behind the point, a list with its length, or any other. The length of a list is rounded up to 1, 2, 4 and so on, with the last value repeated, as today. The text may depend on a value only through its class.
+5. Before anything is built, one function gives each value its class: missing, `null`, an empty text, a text with nothing behind it in the order of texts, a decimal number with the count of its digits behind the point, a list with its length and the class of each item, or any other. The length of a list is rounded up to 1, 2, 4 and so on, with the last value repeated, as today. The text may depend on a value only through its class.
 6. In place of a value, the statement gets a **slot**: the name of the value, and by which change it is sent, such as the signs for `like`. All changes stand in one file, each with a name. None of them holds anything.
 7. The time, the zone, the limit, the place where a page begins, the most bytes of an answer and the member are values too, each with a slot.
 8. When the statement is built, **each place in it has to have an origin:** a slot, the workspace of the session, or a constant that says it is one. If one has none, nothing is kept.
@@ -77,10 +77,10 @@ None are new.
 
 ## How to test it
 
-| Rules    | Test                                                                                                                                                                                              |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2, 3, 14 | (S) Two people with other roles, and two companies with the same role, ask the same one after the other: each gets their own                                                                      |
-| 5, 6     | (S) The same filter with a usual text, an empty one, `null`, lists of other lengths, a text with nothing behind it, and 10.5 before 10.259, in every order: the same records as without preparing |
-| 7, 8     | (S) A value that comes past a slot: the statement is not kept, and the next person gets their own                                                                                                 |
+| Rules    | Test                                                                                                                                                                                                                   |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2, 3, 14 | (S) Two people with other roles, and two companies with the same role, ask the same one after the other: each gets their own                                                                                           |
+| 5, 6     | (S) The same filter with a usual text, an empty one, `null`, lists of other lengths, a text with nothing behind it, and 10.5 before 10.259, alone and in a list, in every order: the same records as without preparing |
+| 7, 8     | (S) A value that comes past a slot: the statement is not kept, and the next person gets their own                                                                                                                      |
 
 By hand: thousands of random questions with changing roles, prepared and built anew side by side. The time before and after.
