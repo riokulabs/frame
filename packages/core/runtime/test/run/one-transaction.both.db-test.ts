@@ -5,7 +5,8 @@ import { test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { DatabaseError } from "@unpublished/database";
 import { databaseForRequest } from "../../src/run/request-database.ts";
-import { ana, started } from "../support/app-with-rest.ts";
+import { ana, known, started } from "../support/app-with-rest.ts";
+import { production } from "../support/example-app.ts";
 
 const agent = { user: ana, roles: ["agent"], known: ["agent"] };
 
@@ -45,4 +46,60 @@ test("(S) roles are looked up once in a transaction, and again in each new one: 
   await own.end();
   await database.close(); // Its transaction has to be over before the test database is removed.
   assert.equal(stillMay, false);
+});
+
+/** In the process of the app. On the line "count", it says what was made so far. */
+const counting = (what: "made" | "bytes") => `import { createHook } from "node:async_hooks";
+  import { getHeapStatistics } from "node:v8";
+  const made = { PROMISE: 0, Timeout: 0, Immediate: 0 };
+  if ("${what}" === "made") createHook({ init(_, type) { if (type in made) made[type] += 1; } }).enable();
+  process.on("count", () => console.log("counted " + JSON.stringify("${what}" === "made" ? made : { bytes: getHeapStatistics().total_allocated_bytes }) + "."));
+  ${known}`;
+const openRoute = {
+  "routes/open.ts": `import { route } from "@unpublished/sdk";
+    export const open = route("GET /open", { from: "anyone", limit: "1000000 per minute", handle: () => ({ hello: "world" }) });`,
+};
+
+test("a request makes no more promises and timers than it did", async (t) => {
+  const all: string[] = [];
+  for (const what of ["made", "bytes"] as const) {
+    for (let start = 0; start < 5; start += 1) {
+      const app = await started(t, counting(what), { APP__CORE__ENVIRONMENT: "production", ...production }, openRoute);
+      await addMember(app.database, app.workspace, agent);
+      let read = app.output.stdout.length;
+      const count = async (): Promise<Record<string, number>> => {
+        app.tell("count");
+        for (;;) {
+          const [, text] = /counted (\{.*\})\./.exec(app.output.stdout.slice(read)) ?? [];
+          if (text !== undefined) {
+            read = app.output.stdout.length;
+            return JSON.parse(text);
+          }
+          await new Promise((goOn) => setTimeout(goOn, 5));
+        }
+      };
+      for (const [name, path, as] of [
+        ["open", "/open", undefined],
+        ["list", "/api/v1/tickets", ana],
+      ] as const) {
+        const times = what === "made" ? 100 : 1000;
+        const ask = async () => {
+          for (let time = 0; time < times; time += 1) {
+            const { status } = await app.send("GET", path, { headers: { Host: "desk.example.com" }, ...(as && { as }) });
+            assert.equal(status, 200);
+          }
+        };
+        await ask();
+        const windows: string[] = [];
+        for (let window = 0; window < 4; window += 1) {
+          const before = await count();
+          await ask();
+          const after = await count();
+          windows.push(Object.entries(after).map(([type, value]) => `${type} ${(value - (before[type] ?? 0)) / times}`).join(" "));
+        }
+        all.push(`${name} ${what} start ${start}: ${windows.join(" | ")}`);
+      }
+    }
+  }
+  assert.deepEqual(all, []);
 });
