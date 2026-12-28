@@ -85,7 +85,8 @@ function withInner(query: Node, by: Keyed): Node {
         return { ...part, node: inner(part["node"]) };
       default: {
         const [one] = comparisonsIn(part, only);
-        const isWorkspace = one?.column === workspace && one.operator === "=" && inside(one.right, "value") === by.workspaceId;
+        const isWorkspace =
+          one?.column === workspace && one.operator === "=" && inside(one.right, "value") === by.workspaceId;
         return isWorkspace && isByKey(one.of) ? { ...part, rightOperand: selected(one.right) } : part;
       }
     }
