@@ -5,8 +5,11 @@ import { createInterface } from "node:readline";
 import type { Engine } from "./database.ts";
 import { type Question, watchSaving } from "./saving.ts";
 
-/** The next connection that asks something, the next in the middle of a change, the next that saves, or one that nobody uses. */
-export type CutOrder = "asking" | "writing" | "saving" | "idle";
+/**
+ * The next connection that asks something, the next in the middle of a change, the next that saves, the next that has saved a new record,
+ * or one that nobody uses.
+ */
+export type CutOrder = "asking" | "writing" | "saving" | "creating" | "idle";
 /** `unheard`: the database never heard that it should save. `unanswered`: it has saved, and only the server does not know it. */
 export type CutMoment = "asking" | "writing" | "idle" | "unheard" | "unanswered";
 export interface Cut {
@@ -41,7 +44,7 @@ const longestConnectMs = 1000;
 class Cutter {
   readonly #options: LineOptions;
   readonly #open = new Map<Socket, { isAsking: boolean }>();
-  readonly #orders = { asking: 0, writing: 0, saving: 0 };
+  readonly #orders = { asking: 0, writing: 0, saving: 0, creating: 0 };
   #savings = 0;
 
   constructor(options: LineOptions) {
@@ -68,8 +71,12 @@ class Cutter {
     client.destroy();
   }
 
-  /** What to do with a question: every second order to cut one that saves lets the database save first. */
-  #meets({ isSaving, isWriting }: Question): CutMoment | undefined {
+  /** What to do with a question: every second order to cut one that saves lets the database save first, and each for a new record. */
+  #meets({ isSaving, isSavingNew, isWriting }: Question): CutMoment | undefined {
+    if (isSavingNew && this.#orders.creating > 0) {
+      this.#orders.creating -= 1;
+      return "unanswered";
+    }
     if (isSaving && this.#orders.saving > 0) {
       this.#orders.saving -= 1;
       this.#savings += 1;

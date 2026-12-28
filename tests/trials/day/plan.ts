@@ -17,6 +17,8 @@ const times = (count: number, step: Step): readonly Step[] => Array.from({ lengt
 /** For an hour, with more than twice as many cuts while saving as are needed: only there can something be done twice. */
 const ofHour: readonly Step[] = [
   ...times(24, { what: "cut", order: "saving" }),
+  // Whoever made a new record and heard no answer makes it once more. An hour has to show that at least 5 times, on each database.
+  ...times(20, { what: "cut", order: "creating" }),
   ...times(8, { what: "cut", order: "writing" }),
   ...times(4, { what: "cut", order: "asking" }),
   ...times(8, { what: "cut", order: "idle" }),

@@ -4,6 +4,8 @@ import type { Engine } from "./database.ts";
 export interface Question {
   /** Whether it saves what this transaction has written. The end of one that only reads has nothing to save. */
   readonly isSaving: boolean;
+  /** Whether it saves a customer or a project that was not there before. */
+  readonly isSavingNew: boolean;
   /** Whether it belongs to a transaction that can write, and is neither its beginning nor its end. */
   readonly isWriting: boolean;
   /** Its first words, without a value. */
@@ -19,25 +21,40 @@ export interface SavingWatch {
 /** Follows the transactions of one connection. */
 function follower() {
   let open: "reads" | "writes" | undefined;
+  let hasNew = false;
   return (text: string): Question => {
     const before = open;
-    const isBeginning = /^(?:BEGIN|START TRANSACTION)/u.test(text);
+    // On MariaDB, several writes in one message begin with BEGIN NOT ATOMIC, and that begins no transaction.
+    const isBeginning = /^(?:BEGIN(?! NOT ATOMIC)|START TRANSACTION)/u.test(text);
     const isEnd = /^(?:COMMIT|ROLLBACK)/u.test(text);
     if (isBeginning || isEnd) {
       open = isEnd ? undefined : text.includes("READ ONLY") ? "reads" : "writes";
     }
     const isSaving = text.startsWith("COMMIT") && before === "writes";
-    return { isSaving, isWriting: before === "writes" && !isEnd, words: /^\w+(?: \w+)?/u.exec(text)?.[0] ?? "" };
+    const isSavingNew = isSaving && hasNew;
+    hasNew = !isBeginning && !isEnd && (hasNew || /insert into ["`]?(?:customer|project)["`]? /iu.test(text));
+    return { isSaving, isSavingNew, isWriting: before === "writes" && !isEnd, words: /^\w+(?: \w+)?/u.exec(text)?.[0] ?? "" };
   };
 }
 
-/** `Q` has the text, and `P` has the name of the statement in front of it. The driver sends one question after the other. */
+/**
+ * `Q` has the text, and `P` has the name of the statement in front of it. From then on, `B` has only the name, behind that of its place.
+ * The driver sends one question after the other.
+ */
 function inPostgres(): SavingWatch {
   const follow = follower();
+  const texts = new Map<string, string>();
   return {
     asks(data) {
-      const [, text = ""] = /^(?:Q....|P....[^\0]*\0)([^\0]*)/su.exec(data.toString("latin1")) ?? [];
-      return follow(text);
+      const sent = data.toString("latin1");
+      const [, name, text] = /^P....([^\0]*)\0([^\0]*)/su.exec(sent) ?? [];
+      if (name !== undefined && text !== undefined) {
+        texts.set(name, text);
+        return follow(text);
+      }
+      const [, known] = /^B....[^\0]*\0([^\0]*)/su.exec(sent) ?? [];
+      const [, whole = ""] = /^Q....([^\0]*)/su.exec(sent) ?? [];
+      return follow(known === undefined ? whole : (texts.get(known) ?? ""));
     },
     hasAnswered: () => true,
   };
@@ -75,7 +92,7 @@ function inMariadb(): SavingWatch {
   };
   return {
     asks(data) {
-      let last: Question = { isSaving: false, isWriting: false, words: "" };
+      let last: Question = { isSaving: false, isSavingNew: false, isWriting: false, words: "" };
       for (const packet of packetsIn(data)) {
         if (packet[0] === reset) {
           texts.clear();

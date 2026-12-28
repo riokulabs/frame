@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { type AddressInfo, connect, createServer } from "node:net";
 import { test } from "node:test";
 import type { Engine } from "./database.ts";
-import { type LineSaid, openLine } from "./line.ts";
+import { type CutOrder, type LineSaid, openLine } from "./line.ts";
 
 const packet = (...content: readonly (number | string)[]) => {
   const all = Buffer.concat(content.map((one) => (typeof one === "string" ? Buffer.from(one) : Buffer.of(one))));
@@ -19,7 +19,12 @@ const again = packet(0x17, 7, 0, 0, 0, 0);
 const starts = packet(0x03, "START TRANSACTION READ WRITE");
 
 /** What a server hears for each thing that it says, while the line has the order to cut the next one that saves. */
-async function heardBy(engine: Engine, answer: (data: Buffer) => Buffer, cases: readonly (readonly Buffer[])[]) {
+async function heardBy(
+  engine: Engine,
+  answer: (data: Buffer) => Buffer,
+  cases: readonly (readonly Buffer[])[],
+  order: CutOrder = "saving",
+) {
   const reached: Buffer[] = [];
   const database = createServer((socket) => {
     socket.on("error", () => {});
@@ -38,7 +43,7 @@ async function heardBy(engine: Engine, answer: (data: Buffer) => Buffer, cases: 
     const answers: string[] = [];
     for (const [place, one] of questions.entries()) {
       if (index > 0 && place === questions.length - 1) {
-        line.order("saving");
+        line.order(order);
       }
       const next = Promise.race([once(socket, "data").then(() => "answer"), once(socket, "close").then(() => "cut")]);
       socket.write(one);
@@ -86,4 +91,31 @@ test("S-055.1 on MariaDB, a COMMIT that is only a number is cut too, and no othe
   ]);
   assert.deepEqual(cuts, ["unanswered", "unheard", "unanswered"]);
   assert.equal(reached.filter((one) => one.equals(again)).length, 2);
+});
+
+test("S-055.1 only what saves a new record is cut by the order for that, also if its text came long before", async () => {
+  const sent = (letter: string, text: string) =>
+    Buffer.concat([Buffer.from(letter), Buffer.from([0, 0, 0, text.length + 4]), Buffer.from(text, "latin1")]);
+  const create = sent("P", 's_1\0WITH w0 AS (insert into "customer" (id) values ($1)) SELECT 1\0');
+  const byName = sent("B", "\0s_1\0");
+  const change = sent("P", 's_2\0update "customer" set name = $1\0');
+  const inPostgres = await heardBy(
+    "postgres",
+    () => Buffer.from("C"),
+    [
+      [begin, commit],
+      [begin, create, commit, begin, byName, commit],
+      [begin, create, commit, begin, change, commit],
+    ],
+    "creating",
+  );
+  const five = Array(5).fill("answer");
+  assert.deepEqual(inPostgres.heard, [["answer", "answer"], [...five, "cut"], [...five, "answer"]]);
+  assert.deepEqual(inPostgres.cuts, ["unanswered"]);
+
+  const [several, saves] = [packet(3, "BEGIN NOT ATOMIC insert into `project` (id) values (1); END"), packet(3, "COMMIT")];
+  const done = packet(0, 0, 0, 2, 0, 0, 0);
+  const inMariadb = await heardBy("mariadb", () => done, [[starts, saves], [starts, several, saves]], "creating");
+  assert.deepEqual(inMariadb.heard, [["answer", "answer"], ["answer", "answer", "cut"]]);
+  assert.deepEqual(inMariadb.cuts, ["unanswered"]);
 });
