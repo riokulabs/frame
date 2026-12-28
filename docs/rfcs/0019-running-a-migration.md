@@ -106,7 +106,7 @@ On PostgreSQL, this is what runs:
 25. A step that keeps nobody waiting, such as building an index on PostgreSQL, is tried once and waits up to 4 minutes.
 26. The time limits for statements (RFC 16 rules 27 and 47) do not hold here.
 27. A run gives `migration.changed` or `migration.wrong_start` before its first step, as in RFC 18 rules 8 and 9. That also holds when the hash in the journal is in no file, while a file has not run yet.
-28. `expand` gives `migration.too_large` before its first step when columns or indexes of earlier migrations, not contracted yet, are what makes it too large. On MariaDB it asks the server for the widths first, because a column can have more room there than the files say (RFC 17 rule 32). If a table would get longer than RFC 17 rule 27 allows by that, or an index longer than 3,072 bytes, it gives the same, also before its first step. The migration is finished by then, and contracting would not help. So its message says that this database was made before texts had four widths, names the table and its texts that are wider there than the files say, and gives two ways out. If the migration ran on no database yet, take its files away, and plan it again with a `text` or a second collection. If it did, make this database anew: the new one has the widths of the files.
+28. `expand` gives `migration.too_large` before its first step when columns or indexes of earlier migrations, not contracted yet, are what makes it too large. On MariaDB it asks the server for the widths first, because a column can have more room there than the files say (RFC 17 rule 32). If a table would get longer than RFC 17 rule 27 allows by that, or an index longer than 3,072 bytes, it gives the same, also before its first step. The migration is finished by then, and contracting would not help. So its message says that this database was made before texts had four widths, names the table and its texts that are wider there than the files say, and gives two ways out. If the migration ran on no database yet, take its files away, and plan it again with a `text` or a second collection. If it did, make this database anew: the new one has the widths of the files. Its records do not come along.
 29. In a database without a journal, with one that has no line, or with one whose first run did not end (rule 61), `expand` creates all tables that `tablesOf` gives for the last model, also those of the framework, such as `sys_member`, and those of its `hidden` collections, these without foreign keys. It writes every migration down as expanded and contracted.
 30. A `signal` that is aborted stops the run after the step that is running, and gives back the lease. While records are filled, that is after the batch that is running.
 
@@ -263,24 +263,24 @@ packages/core/database/src/
 
 ## Errors
 
-| Code                          | When                    | What the person can do                                                                         |
-| ----------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
-| `migration.too_large`         | Rule 28, RFC 18 rule 22 | Contract first. If old columns are too wide: what rule 28 says                                 |
-| `migration.wrong_start`       | Rule 27, RFC 18 rule 8  | Take one of the two files away and plan again                                                  |
-| `migration.changed`           | Rule 27, RFC 18 rule 9  | Bring the file back from Git, or plan and finish again                                         |
-| `migration.not_allowed`       | Rules 15, 55 and 63     | Use an account that may change tables                                                          |
-| `migration.running`           | Rule 17                 | Wait for the other run                                                                         |
-| `migration.lost_lease`        | Rule 18                 | Start again. It goes on where it stopped                                                       |
-| `migration.shared_connection` | Rule 14                 | Give the address of the server itself for this command                                         |
-| `migration.unknown_table`     | Rule 23                 | Rename that table, or the collection                                                           |
-| `migration.too_slow`          | Rules 9 and 11          | On a cluster: wait for a version that can do it. Otherwise report it: a fault in ours          |
-| `migration.blocked`           | Rules 19, 24 and 25     | Find the long transaction, or wait until the change of an older run has ended, and start again |
-| `migration.not_applied`       | Rule 38                 | Expand                                                                                         |
-| `migration.parts_missing`     | Rule 68                 | Bring back the whole backup                                                                    |
-| `migration.release_too_old`   | Rule 38                 | Start a newer release, or go back to a backup                                                  |
-| `migration.still_in_use`      | Rule 43                 | Stop the processes of the release that it names                                                |
-| `migration.too_early`         | Rule 43                 | Wait until the time that it names                                                              |
-| `migration.records_left`      | Rules 12, 43 and 48     | Correct these records. It gives their number, and workspace and ID of 20 at most               |
+| Code                          | When                    | What the person can do                                                                                      |
+| ----------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `migration.too_large`         | Rule 28, RFC 18 rule 22 | Contract first. Or remove now, and add in a later migration. If old columns are too wide: what rule 28 says |
+| `migration.wrong_start`       | Rule 27, RFC 18 rule 8  | Take one of the two files away and plan again                                                               |
+| `migration.changed`           | Rule 27, RFC 18 rule 9  | Bring the file back from Git, or plan and finish again                                                      |
+| `migration.not_allowed`       | Rules 15, 55 and 63     | Use an account that may change tables                                                                       |
+| `migration.running`           | Rule 17                 | Wait for the other run                                                                                      |
+| `migration.lost_lease`        | Rule 18                 | Start again. It goes on where it stopped                                                                    |
+| `migration.shared_connection` | Rule 14                 | Give the address of the server itself for this command                                                      |
+| `migration.unknown_table`     | Rule 23                 | Rename that table, or the collection                                                                        |
+| `migration.too_slow`          | Rules 9 and 11          | On a cluster: wait for a version that can do it. Otherwise report it: a fault in ours                       |
+| `migration.blocked`           | Rules 19, 24 and 25     | Find the long transaction, or wait until the change of an older run has ended, and start again              |
+| `migration.not_applied`       | Rule 38                 | Expand                                                                                                      |
+| `migration.parts_missing`     | Rule 68                 | Bring back the whole backup                                                                                 |
+| `migration.release_too_old`   | Rule 38                 | Start a newer release, or go back to a backup                                                               |
+| `migration.still_in_use`      | Rule 43                 | Stop the processes of the release that it names                                                             |
+| `migration.too_early`         | Rule 43                 | Wait until the time that it names                                                                           |
+| `migration.records_left`      | Rules 12, 43 and 48     | Correct these records. It gives their number, and workspace and ID of 20 at most                            |
 
 A lost connection gives the error of RFC 16. After it, the run can be started again.
 

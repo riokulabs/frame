@@ -6,6 +6,7 @@ import { type Finished, type LongTask, type Run, type Task, takeTurn } from "./c
 import { changeOf, dropInvalid, type SqlStep, unlessTooSlow } from "./change-tables.ts";
 import { type Find, findRecords } from "./find-records.ts";
 import { hasKey, type Query } from "./journal.ts";
+import { forServer } from "./room.ts";
 import type { About, Step } from "./steps.ts";
 
 type One = Finished[number];
@@ -24,7 +25,11 @@ export function bindingTask(run: Run, one: One, step: SqlStep, steps: readonly S
     return {
       name,
       run: (query) =>
-        unlessTooSlow(name, () => makeRequired(query, run.engine, about, step.sql, () => refuse(query, one, find))),
+        unlessTooSlow(name, async () =>
+          makeRequired(query, run.engine, about, await forServer(query, run.engine, step), () =>
+            refuse(query, one, find),
+          ),
+        ),
     };
   }
   if (about?.does === "add-index" && about.key.kind === "uq") {

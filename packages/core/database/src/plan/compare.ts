@@ -243,8 +243,9 @@ function changesOfSetting(collection: Collection, before: Field, after: Field, k
     case "unique":
       return [change({ ...spot, part: key }, "limit", work.unique(after, to === true, collection), { from, to })];
     case "min":
-    case "max":
       return [change({ ...spot, part: key }, "limit", work.nothing, { from, to })];
+    case "max":
+      return [change({ ...spot, part: key }, "limit", work.changedMax(before, after), { from, to })];
     case "personal":
       // Without a mark, a field counts as personal (RFC 13 rule 65).
       return rule(work.nothing, to === false);

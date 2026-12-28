@@ -21,6 +21,14 @@ export const systemColumns: readonly string[] = [
   "updated_by",
 ];
 
+const rooms = [64, 128, 256, 512] as const;
+
+/**
+ * For how many characters the column of a `string` with this `max` has room. Never for less than 64: MariaDB keeps a shorter one whole in
+ * the row, and then fewer of them fit in a table.
+ */
+export const roomFor = (max = 512): number => rooms.find((room) => room >= max) ?? 512;
+
 type Named = Pick<Field, "name" | "type"> & { readonly many?: boolean };
 
 export const tableName = ({ name }: Pick<Collection, "name">): string => name.replace(".", "__");

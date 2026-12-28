@@ -1,5 +1,5 @@
 // The columns of a table and their types (RFC 17 rules 3 to 9).
-import { type Collection, columnNames, coreMember, type Field, type Ref } from "@unpublished/schema";
+import { type Collection, columnNames, coreMember, type Field, type Ref, roomFor } from "@unpublished/schema";
 import type { Engine, Forms } from "../connect/connect.ts";
 
 export interface Column {
@@ -16,6 +16,8 @@ export interface StoredNames {
   (collection: Ref, field?: Ref): string | undefined;
   /** Whether it has a short text or had one before. Then it has a table for its folded forms, until it goes itself. */
   readonly hadText?: (collection: Ref) => boolean;
+  /** The largest `max` that this `string` had. Its column has room for that, because none is ever made narrower. */
+  readonly widest?: (collection: Ref, field: Ref) => number | undefined;
   /** The same as it was right after this migration. Asked of all of them, a table would count as there before it was made. */
   readonly after?: (migration: object) => StoredNames;
 }
@@ -45,6 +47,26 @@ function systemColumns(engine: Engine): Column[] {
   ];
 }
 
+/** Each `string` with the largest `max` that it ever had. What is made or counted from that fits its column. */
+export const withRoom = (collection: Collection, names: StoredNames): Collection => ({
+  ...collection,
+  fields: collection.fields.map((field) =>
+    field.type === "string" ? { ...field, max: Math.max(field.max, names.widest?.(collection, field) ?? 0) } : field,
+  ),
+});
+
+/** For how many characters this column has room. Nothing for one without a limit, and for one that is no text. */
+export function roomIn({ type }: Pick<Column, "type">): number | undefined {
+  const [, room] = /^varchar\((\d+)\)/.exec(type) ?? [];
+  return room === undefined ? undefined : Number(room);
+}
+
+/** The same column with room for so many characters. */
+export const withRoomFor = (column: Column, room: number): Column => ({
+  ...column,
+  type: column.type.replace(/^varchar\(\d+\)/, `varchar(${room})`),
+});
+
 export function columnsOf(engine: Engine, collection: Collection, names: StoredNames): Column[] {
   const { owner, id } = collection;
   return [
@@ -62,7 +84,10 @@ export const memberColumns = (engine: Engine): Column[] => [
   { name: "user_id", ...id, required: false },
   { name: "kind", ...text(engine, "varchar(16)"), required: true },
   { name: "state", ...text(engine, "varchar(16)"), required: true },
-  ...coreMember.fields.flatMap((field) => columnsOfField(engine, field, { owner: field.owner, id: field.id })),
+  ...coreMember.fields.flatMap((field) =>
+    // Its texts have room for the longest one, whatever their `max` is.
+    columnsOfField(engine, field.type === "string" ? { ...field, max: 512 } : field, { owner: field.owner, id: field.id }),
+  ),
 ];
 
 function columnsOfField(engine: Engine, field: Field, ref: Ref): Column[] {
@@ -83,7 +108,7 @@ function columnsOfField(engine: Engine, field: Field, ref: Ref): Column[] {
 function typesOf(engine: Engine, field: Field): readonly Typed[] {
   switch (field.type) {
     case "string":
-      return [text(engine, "varchar(512)")];
+      return [text(engine, `varchar(${roomFor(field.max)})`)];
     case "text":
       return [text(engine, engine === "postgres" ? "text" : "mediumtext")];
     case "enum":

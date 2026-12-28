@@ -29,9 +29,11 @@ export {
 export {
   coreMember,
   fieldsWeight,
+  indexWeight,
   type MergeOutcome,
   mergeSchema,
   mostFields,
+  mostInIndex,
   mostWeight,
   type PluginSchema,
 } from "./merge/merge.ts";
@@ -49,7 +51,7 @@ export type {
   Take,
   Transition,
 } from "./model.ts";
-export { columnNames, isFieldOfFramework, tableName } from "./names/names.ts";
+export { columnNames, isFieldOfFramework, roomFor, tableName } from "./names/names.ts";
 export type { Place, SchemaCode, SchemaProblem } from "./problem.ts";
 export { readSchema } from "./read/read.ts";
 export { listOf } from "./shown.ts";

@@ -23,6 +23,7 @@ import { fillRecords, type RecordWork } from "./fill.ts";
 import { addKey } from "./foreign-key.ts";
 import { hasKey, isInvalid, namesOnServer, type Query, readJournal } from "./journal.ts";
 import { RunStopped } from "./lease.ts";
+import { forServer, tooWideOnServer } from "./room.ts";
 import { type About, type Step, stepsOf } from "./steps.ts";
 import { storedTables } from "./stored-tables.ts";
 import { refuseGivenOutTwice, takeAll } from "./taken.ts";
@@ -39,8 +40,12 @@ export async function expandLater(
   const read = () =>
     lease.hold(async (query) => ({ lines: await readJournal(query), names: await namesOnServer(query, engine) }));
   const { lines } = await read();
-  // Both look at all of them, before the first step of the first one.
-  refuseTooLarge(finished, later, lines);
+  // All of these look at each of them, before the first step of the first one.
+  const first = firstStanding(finished, lines);
+  refuseTooLarge(finished, later, first);
+  if (engine === "mariadb") {
+    await lease.hold((query) => refuseTooWide(query, finished, later, first));
+  }
   const all = later.map((one) => ({ one, steps: stepsFor(engine, finished, one, work !== undefined) }));
   for (const { one, steps } of all) {
     signal?.throwIfAborted();
@@ -63,18 +68,29 @@ export async function expandLater(
   }
 }
 
-/** Rule 28. What a migration removes stays until it is contracted, and then stands beside what later ones add. */
-function refuseTooLarge(finished: Finished, later: Finished, lines: Run["lines"]): void {
+/** The place of the one before the first that is not contracted: its columns are all still there. */
+function firstStanding(finished: Finished, lines: Run["lines"]): number {
   const contracted = new Set(
     lines.filter(({ part, step }) => part === "contract" && step === "end").map(({ migration }) => migration),
   );
+  return Math.max(0, finished.findIndex(({ migration }) => !contracted.has(hashOf(migration))) - 1);
+}
+
+async function refuseTooWide(query: Query, finished: Finished, later: Finished, first: number): Promise<void> {
+  for (const one of later) {
+    const problem = await tooWideOnServer(query, finished, one, finished.slice(first, finished.indexOf(one)));
+    if (problem !== undefined) {
+      throw stop(problem);
+    }
+  }
+}
+
+/** Rule 28. What a migration removes stays until it is contracted, and then stands beside what later ones add. */
+function refuseTooLarge(finished: Finished, later: Finished, first: number): void {
   const names = storedNames({ finished });
-  // The one before the first that is not contracted: its columns are all still there.
-  const oldest = finished.findIndex(({ migration }) => !contracted.has(hashOf(migration)));
-  const first = Math.max(0, oldest - 1);
   for (const one of later) {
     const before = finished.slice(first, finished.indexOf(one)).map(({ migration }) => migration);
-    const [problem] = tooLargeWith(before, one.migration.model, names);
+    const [problem] = tooLargeWith(before, one.migration.model, names.after?.(one.migration) ?? names);
     if (problem !== undefined) {
       throw stop({
         ...problem,
@@ -203,10 +219,10 @@ export const changeOf = ({ engine, give, makesKey }: Run, { name, sql, about }: 
         if (about?.does === "add-index") {
           await dropInvalid(query, engine, about);
         }
-        if (about !== undefined && !(await isMissing(query, engine, about))) {
+        if (about !== undefined && isAsked(about) && !(await isMissing(query, engine, about))) {
           return;
         }
-        for (const statement of sql) {
+        for (const statement of await forServer(query, engine, { sql, about })) {
           await query(statement, []);
         }
       }
@@ -220,12 +236,12 @@ export async function dropInvalid(query: Query, engine: Engine, { table, key }: 
   }
 }
 
+type Asked = Exclude<About, { does: "make-table" | "widen" | "allow-empty" }>;
+/** `forServer` looks at the column itself, and to allow it to be empty can be done twice. */
+const isAsked = (about: About): about is Asked => about.does !== "widen" && about.does !== "allow-empty";
+
 /** Whether the step still has something to do: a run that was killed can have done it. */
-async function isMissing(
-  query: Query,
-  engine: Engine,
-  about: Exclude<About, { does: "make-table" }>,
-): Promise<boolean> {
+async function isMissing(query: Query, engine: Engine, about: Asked): Promise<boolean> {
   const [kind, name] =
     "name" in about
       ? ([about.does === "require" ? "required" : "column", about.name] as const)

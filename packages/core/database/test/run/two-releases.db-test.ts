@@ -2,7 +2,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Field, Ref } from "@unpublished/schema";
+import { openPool } from "../../src/connect/connect.ts";
 import { expand } from "../../src/run/run.ts";
+import { foldTableName } from "../../src/tables/tables.ts";
+import { callsOf } from "../../src/transaction/transaction.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
@@ -103,6 +106,49 @@ for (const engine of engines) {
       [birch, one, "old", "low", "m", "a", null, null],
     ]);
     assert.equal((await all("note")).length, 2);
+  });
+
+  test(`${engine}: S-012.1 a text gets longer while the release before goes on, and the whole of it is saved`, async (t) => {
+    const database = await emptyDatabase(t, engine);
+    const ofSubject = (max: number, ...others: Field[]) => [
+      realCollection(app("col_ticket"), "ticket", [text("fld_subject", "subject", { max, required: true }), ...others]),
+    ];
+    // The database has only the first, and the second of the two others makes the text longer.
+    const history = await historyOf(
+      t,
+      [ofSubject(60), {}],
+      [ofSubject(200), {}],
+      [ofSubject(200, text("fld_memo", "memo")), {}],
+    );
+    const [first] = history.finished;
+    assert.ok(first);
+    assert.deepEqual(await outcomeOf(expand({ database, history: { finished: [first] } })), [first.name]);
+    const { add, change, all } = recordsOf(database);
+    await add("ticket", acme, 1, { subject: "one" });
+
+    const pool = await openPool({ ...database, max: 1 });
+    t.after(() => pool.close(AbortSignal.timeout(2000)));
+    /** As the release before does it, on the connection that it has. Gives what stood there. */
+    const next = (subject: string) =>
+      callsOf(engine, pool).transaction(acme, async ({ build, lockRow, run }) => {
+        const found = await lockRow("ticket", idOf(1), {});
+        const ofOne = build.updateTable("ticket").set({ subject }).where("workspace_id", "=", acme);
+        await run(ofOne.where("id", "=", idOf(1)));
+        return found?.others["subject"];
+      });
+    assert.deepEqual([await next("two"), await next("three")], ["one", "two"]);
+    assert.deepEqual(await outcomeOf(expand({ database, history })), namesOf(history).slice(1));
+    assert.deepEqual([await next("four"), await next("five")], ["three", "four"]);
+
+    const long = "\u{1F600}".repeat(200);
+    await change("ticket", acme, 1, { subject: long });
+    const folds = foldTableName("ticket");
+    await askServer(
+      database,
+      `INSERT INTO ${folds} (workspace_id, id, subject) VALUES ('${acme}', '${idOf(1)}', '${long}')`,
+    );
+    const saved = [await all("ticket"), await all(folds)].map(([row]) => row?.["subject"] === long);
+    assert.deepEqual(saved, [true, true], "in the record, and in its folded form");
   });
 
   test(`${engine}: S-076.4 an old and a new version of the framework read what the other wrote, no job is lost or done twice, and after contract only the new one runs`, async (t) => {

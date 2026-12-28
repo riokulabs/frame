@@ -104,6 +104,7 @@ These fields are there in every record, and their names are taken: `id`, `versio
 - **Take `zonedDatetime` for what is planned at a place,** such as an appointment, and `datetime` for what has happened. Both can be sorted, listed after a moment and stand in an index. If a country changes its clocks, the appointment stays at 8, but until somebody changes its time it can stand an hour wrong in a list.
 - **Take `decimal` or `money` for what you add up,** never `float`.
 - **`string` counts characters, and `text` bytes.** Both can have line breaks.
+- **Give each `string` a `max` if you need many of them.** One collection takes 192 with a `max` of 64, 126 with 128, 63 with 256, and 31 without one, and a `text` takes nearly nothing of that room. The column gets one of these four sizes, and an index has room for more texts if they are short.
 
 `json`, `file`, `secret` and `richText` are [not there yet](../not-there-yet.md#data).
 

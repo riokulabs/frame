@@ -9,13 +9,13 @@ import {
   tableName,
 } from "@unpublished/schema";
 import type { Engine } from "../connect/connect.ts";
-import { columnsOf, memberColumns, type StoredNames } from "./columns.ts";
+import { columnsOf, memberColumns, type StoredNames, withRoom } from "./columns.ts";
 import { foldTableOf } from "./folds.ts";
 import { indexCount, keysOf, memberKeys, type Table } from "./keys.ts";
 import { isSeveralLinks, linkTablesOf } from "./several-links.ts";
 import { accessTables, accountTables, directoryTables, jobTables, savingTables, workspaceTable } from "./system.ts";
 
-export { type Column, comparedColumns, type StoredNames } from "./columns.ts";
+export { type Column, comparedColumns, roomIn, type StoredNames, withRoom, withRoomFor } from "./columns.ts";
 export {
   addForeignKey,
   columnText,
@@ -77,10 +77,9 @@ const weights: Partial<Record<Field["type"], number>> = {
 const otherWeight = 24;
 
 /** MariaDB creates no table whose columns together are declared longer (rule 27). */
-const maximumLength = 65_535;
-/** In bytes. Each character of a text counts four, however short the text in a record is. */
+export const maximumLength = 65_535;
+/** In bytes. */
 const lengths: Partial<Record<Field["type"], number>> = {
-  string: 2050,
   text: 11,
   enum: 258,
   state: 258,
@@ -94,6 +93,12 @@ export const columnsWeight = (fields: readonly Field[]): number =>
   fields.filter(hasColumn).reduce((sum, { type }) => sum + (weights[type] ?? otherWeight), 0);
 const hasColumn = (field: Field) => !isSeveralLinks(field);
 
+/** How long these columns and those of the framework are declared together (rule 27). Each character of a text counts four bytes. */
+export const columnsLength = (fields: readonly Field[]): number =>
+  fields.filter(hasColumn).reduce((sum, field) => sum + lengthOf(field), systemLength);
+const lengthOf = (field: Field): number =>
+  field.type === "string" ? 4 * roomFor(field.max) + 2 : (lengths[field.type] ?? otherWeight);
+
 /** One table for each collection, behind it that of its folded forms and those of its relations to several records, `sys_member`, and those that saving, access, accounts, jobs and workspaces need. `names` gives the first name of what was renamed. */
 export function tablesOf(engine: Engine, model: Model, names: StoredNames = () => undefined): TablesOutcome {
   const refText = ({ owner, id }: Ref) => JSON.stringify([owner, id]);
@@ -105,7 +110,8 @@ export function tablesOf(engine: Engine, model: Model, names: StoredNames = () =
   }
   const tableOf = (collection: Ref) => tableNames.get(refText(collection)) ?? "";
 
-  const built = model.collections.map((collection) => {
+  const built = model.collections.map((one) => {
+    const collection = withRoom(one, names);
     const { owner, id } = collection;
     const name = tableOf(collection);
     const columns = columnsOf(engine, collection, names);
@@ -157,7 +163,7 @@ function tooLargeIn({ name, fields }: Collection): DatabaseProblem[] {
   const code = "database.row_too_large";
   const where = [{ place: `${name}: fields` }];
   const weight = columnsWeight(fields);
-  const length = fields.filter(hasColumn).reduce((sum, { type }) => sum + (lengths[type] ?? otherWeight), systemLength);
+  const length = columnsLength(fields);
   const tooHeavy: DatabaseProblem[] = [
     {
       code,
@@ -173,9 +179,9 @@ function tooLargeIn({ name, fields }: Collection): DatabaseProblem[] {
       code,
       message:
         `The columns of ${name} are ${length} bytes long, and those of a table at most ${maximumLength}. ` +
-        `A string counts ${lengths.string}, whatever its "max" is, and a text ${lengths.text}.`,
+        `A string counts 258, 514, 1026 or 2050, by its "max", and a text ${lengths.text}.`,
       where,
-      fix: "Make a long string a text, or move fields to a collection of their own.",
+      fix: 'Give strings a smaller "max", make long ones a text, or move fields to a collection of their own.',
     },
   ];
   return [...(weight > maximumWeight ? tooHeavy : []), ...(length > maximumLength ? tooLong : [])];

@@ -45,6 +45,13 @@ export function setDefault(engine: Engine, table: Table, { name, default: value 
   return [alter(engine, table, `ALTER COLUMN ${quoted(engine, name)} ${what}`, "instant")];
 }
 
+/** Nothing is copied, and no index is built anew. MariaDB takes the whole column anew, so `column` says whether it may be empty now. */
+export const widenColumn = (engine: Engine, table: Table, column: Column): Sql => [
+  engine === "mariadb"
+    ? alter(engine, table, `MODIFY COLUMN ${columnText(engine, column)}`, "instant")
+    : alter(engine, table, `ALTER COLUMN ${quoted(engine, column.name)} TYPE ${column.type}`, "instant"),
+];
+
 /** `column` is what it becomes. MariaDB takes the whole column anew, also its default. */
 export function allowEmpty(engine: Engine, table: Table, column: Column): Sql {
   if (engine === "mariadb") {

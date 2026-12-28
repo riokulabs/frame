@@ -159,20 +159,20 @@ packages/core/database/src/
 
 ## Errors
 
-| Code                           | When                    | What the person can do                                                                |
-| ------------------------------ | ----------------------- | ------------------------------------------------------------------------------------- |
-| `migration.unsupported_change` | Rules 12 and 21         | Take the change back, or add a new field                                              |
-| `migration.too_large`          | Rule 22, RFC 19 rule 28 | Contract first. If old columns are too wide: what rule 22 says                        |
-| `migration.name_in_use`        | Rule 14                 | Choose another name. It says who had it                                               |
-| `migration.confirm_loss`       | Rule 23                 | Say yes to this change, or take it back                                               |
-| `migration.unknown_change`     | Rule 25                 | Say yes to one of the changes that it lists                                           |
-| `migration.invalid_fill`       | Rule 26                 | Give a value that the field allows, or none                                           |
-| `migration.unfinished`         | Rule 27                 | Finish it                                                                             |
-| `migration.missing`            | Rule 27                 | Plan and finish                                                                       |
-| `migration.wrong_start`        | Rule 8, RFC 19 rule 27  | Take one of the two files away and plan again                                         |
-| `migration.confirm_package`    | Rule 30                 | Say yes, if this package may have the records of the other one. Otherwise take it out |
-| `migration.invalid_file`       | Rule 31, RFC 19 rule 57 | Plan and finish again. It names the place                                             |
-| `migration.changed`            | Rule 9, RFC 19 rule 27  | Bring the file back from Git, or plan and finish again                                |
+| Code                           | When                    | What the person can do                                                                                      |
+| ------------------------------ | ----------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `migration.unsupported_change` | Rules 12 and 21         | Take the change back, or add a new field                                                                    |
+| `migration.too_large`          | Rule 22, RFC 19 rule 28 | Contract first. Or remove now, and add in a later migration. If old columns are too wide: what rule 22 says |
+| `migration.name_in_use`        | Rule 14                 | Choose another name. It says who had it                                                                     |
+| `migration.confirm_loss`       | Rule 23                 | Say yes to this change, or take it back                                                                     |
+| `migration.unknown_change`     | Rule 25                 | Say yes to one of the changes that it lists                                                                 |
+| `migration.invalid_fill`       | Rule 26                 | Give a value that the field allows, or none                                                                 |
+| `migration.unfinished`         | Rule 27                 | Finish it                                                                                                   |
+| `migration.missing`            | Rule 27                 | Plan and finish                                                                                             |
+| `migration.wrong_start`        | Rule 8, RFC 19 rule 27  | Take one of the two files away and plan again                                                               |
+| `migration.confirm_package`    | Rule 30                 | Say yes, if this package may have the records of the other one. Otherwise take it out                       |
+| `migration.invalid_file`       | Rule 31, RFC 19 rule 57 | Plan and finish again. It names the place                                                                   |
+| `migration.changed`            | Rule 9, RFC 19 rule 27  | Bring the file back from Git, or plan and finish again                                                      |
 
 ## Security and tenancy
 
