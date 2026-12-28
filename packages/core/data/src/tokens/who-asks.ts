@@ -9,25 +9,41 @@ export type TokenAnswer =
   | { readonly kind: "token"; readonly asker: Asker; readonly workspaceId: string }
   | { readonly code: "auth.required" | "auth.principal_inactive" | "auth.token_ended" | "system.busy" };
 
+/** What somebody has read in the text of a token already, or that nothing is in it, and with which keys. */
+export interface ReadBefore {
+  readonly secret: Secret | undefined;
+  /** `counting` of the keys. If that is another list by now, the text is read again: a key may count no more. */
+  readonly by: readonly Uint8Array[];
+}
+
 /** The first check that fails is the answer. Nothing is kept for the next request, also not that a text was wrong. */
-export async function whoAsks(database: Database, keys: TokenKeys, text: string): Promise<TokenAnswer> {
-  const [answer] = await whoAskEach(database, keys, [text]);
+export async function whoAsks(
+  database: Database,
+  keys: TokenKeys,
+  text: string,
+  before?: ReadBefore,
+): Promise<TokenAnswer> {
+  const [answer] = await whoAskEach(database, keys, [text], before);
   if (answer === undefined) {
     throw new TypeError("Nobody was asked about.");
   }
   return answer;
 }
 
-/** The same for up to 200, in their order, with one statement for each workspace. */
+/** The same for up to 200, in their order, with one statement for each workspace. `before` only for one alone. */
 export async function whoAskEach(
   database: Database,
   keys: TokenKeys,
   texts: readonly string[],
+  before?: ReadBefore,
 ): Promise<readonly TokenAnswer[]> {
   if (texts.some(isInForm)) {
     await keys.ready(); // Without one in the right form, it waits for nothing.
   }
-  const secrets = texts.map((text) => (isInForm(text) ? readSecret(text, keys.counting) : undefined));
+  const secrets =
+    before !== undefined && before.by === keys.counting
+      ? [before.secret]
+      : texts.map((text) => (isInForm(text) ? readSecret(text, keys.counting) : undefined));
   const { isOld } = keys; // Together with the keys: during the look into the database, a new one can come.
   const found = new Map<Secret, FoundToken | "busy" | undefined>();
   const known = secrets.filter((one) => one !== undefined);

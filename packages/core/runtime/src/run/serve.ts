@@ -52,12 +52,16 @@ export const byToken =
     }
     // An invented one waits in no queue, and nothing is remembered of it.
     await open.tokenKeys.ready();
-    const workspaceId = readSecret(bearer, open.tokenKeys.counting)?.workspaceId;
+    const by = open.tokenKeys.counting;
+    const secret = readSecret(bearer, by);
+    const workspaceId = secret?.workspaceId;
     if (workspaceId !== undefined && !(await enterQueue(entrance, { secret: bearer, workspaceId, seal: "token" }))) {
       return { kind: "nobody", code: "system.busy" };
     }
     const together = togetherNow();
-    const asked = together ? together.ask("token", bearer, open.tokens.whoAskEach) : open.tokens.whoAsks(bearer);
+    const asked = together
+      ? together.ask("token", bearer, open.tokens.whoAskEach)
+      : open.tokens.whoAsks(bearer, { secret, by });
     const answer = await asked.catch((error: unknown) => {
       heardOfCaller(undefined);
       throw error;
