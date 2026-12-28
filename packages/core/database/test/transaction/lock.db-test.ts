@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
+import { expressionBuilder } from "kysely";
 import { type Engine, openPool, type Pool } from "../../src/connect/connect.ts";
 import type { Session } from "../../src/transaction/session.ts";
 import { callsOf, DatabaseError } from "../../src/transaction/transaction.ts";
@@ -15,7 +16,7 @@ const [one, two, three] = [idOf(1), idOf(2), idOf(3)];
 const patient = (_: Engine, pool: Pool) => pool;
 
 const tables = [
-  `CREATE TABLE ticket (workspace_id uuid, id uuid, votes bigint, part bigint, fw_part bigint, PRIMARY KEY (workspace_id, id))`,
+  `CREATE TABLE ticket (workspace_id uuid, id uuid, version bigint DEFAULT 1, votes bigint, part bigint, fw_part bigint, PRIMARY KEY (workspace_id, id))`,
   `CREATE TABLE message (workspace_id uuid, id uuid, ticket_id uuid, PRIMARY KEY (workspace_id, id),
     FOREIGN KEY (workspace_id, ticket_id) REFERENCES ticket (workspace_id, id))`,
   // Without a second index, MariaDB looks each row up by itself, and naming the primary key would show nothing.
@@ -99,6 +100,34 @@ for (const engine of engines) {
     });
     await waiting;
     assert.deepEqual(seen, ["saving", "1 votes"]);
+  });
+
+  test(`${engine}: (S) S-055.1 a row that does not fit is not locked, and nobody waits for it`, async (t) => {
+    await using db = await desk(t, engine);
+    const [mine, others] = [await db.side(patient), await db.side(hasty)];
+    const shape = { votes: "integer", messages: "integer" } as const;
+    const lockWith = (session: Session, votes: number, version?: number) => {
+      const { build } = session;
+      const all = build.selectFrom("message as m").select(({ fn }) => fn.countAll().as("count"));
+      const beside = all.where("m.workspace_id", "=", acme).as("messages");
+      const fits = expressionBuilder<Record<string, Record<string, unknown>>, string>()("ticket.votes", "=", votes);
+      return session.lockRow("ticket", one, shape, version, { fits, beside });
+    };
+    // Without a version, MariaDB waits before it looks whether a row fits.
+    for (const version of engine === "postgres" ? [1, undefined] : [1]) {
+      await others.transaction(acme, async (holder) => {
+        assert.deepEqual(await holder.lock("ticket", [one]), [one]);
+        assert.equal(await mine.transaction(acme, (session) => lockWith(session, 7, version)), undefined);
+      });
+      const votes = await mine.transaction(acme, async (session) => {
+        assert.equal(await lockWith(session, 7, version), undefined);
+        // This one gives up at once if the row is still held.
+        await others.transaction(acme, (other) => vote(other, one));
+        return votesOf(session, one);
+      });
+      const found = await mine.transaction(acme, (session) => lockWith(session, Number(votes), version));
+      assert.deepEqual(found?.row, { votes, messages: 0 });
+    }
   });
 
   test(`${engine}: S-055.1 of several writes in one message, all are saved or none, and the error is that of the one that was refused`, async (t) => {
