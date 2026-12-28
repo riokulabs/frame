@@ -29,7 +29,7 @@ Nothing changes for whoever writes this, and nothing for whoever asks. In NestJS
 | ------------------------------- | ---------- | ------- |
 | A list or a record through REST | 5 → 2      | 10 → 2  |
 | The first question of a route   | 5 → 4      | 10 → 5  |
-| A change of one record          | 7 → 6      | 14 → 7  |
+| A change of one record          | 7 → 5      | 14 → 6  |
 
 With a cookie, a request goes on as today. Before the arrow stands what [RFC 16](./0016-connections-and-transactions.md) rules 99 to 113 and [RFC 24](./0024-saving-records.md) rules 62 to 68 leave.
 
@@ -67,8 +67,18 @@ With a cookie, a request goes on as today. Before the arrow stands what [RFC 16]
 
 ### A change
 
-19. Before it locks anything, an action looks for the records that its input names, with the rights of whoever asks. This statement brings who along, if it is the first one of its transaction, and if nothing would be refused before it for the roles of the guess. With a repeat key, or in a job, the roles are asked first, as today.
-20. Who is looked at before anything that this statement says about the records. If it is another one than the guess, all that was decided is thrown away, and the action begins again with the roles that came. Nothing is locked or written by then. The locks and all behind them stay as RFC 24 says.
+19. **Who asks, whether they may see it, and the lock go in one statement,** if all of this is true:
+    - The input names exactly one record, and by the catalog the action changes it. What an action behind it changes besides is locked later, as today.
+    - Whoever has to be allowed to read the record is the person with the token alone. It is not so for an action that runs as a role, or for an agent.
+    - It is the first statement of its transaction: no repeat key, no job, no hook before it that asks for records.
+    - Nothing would be refused before it for the roles of the guess, and everything that needs no database was checked.
+    - What the guess may see of this collection depends on nothing but columns of the record itself. A condition about related records or a folded text asks another table.
+    - On MariaDB, the request says which version it has seen.
+20. The statement is the one that locks and reads the record ([RFC 24](./0024-saving-records.md) rule 3), with all that the look for it has today beside the ID: the grants to read, and the restrictions. Who asks is one more value (rule 10). **So nobody waits for a hidden record, and it is not locked behind the statement.** **With a version, neither database waits, as today:** the statement asks for this version too, and skips a record that somebody holds (`SKIP LOCKED`), because of all who wait only one could be saved. Without a version, PostgreSQL waits for a record that fits. MariaDB locks a record before it looks at a condition. So there it goes only with a version, and the record is looked for as a range, from its ID to its ID: only then does the server let go of one that does not fit.
+21. If a row comes, who is compared first (rule 12). If it is another one, the transaction ends, the lock with it, and the action begins again without a guess. Otherwise the row is what was read behind the lock, and **the rights are decided from it in memory as today,** to read and to act. The condition in the statement decides only whether it is locked. Rule 15 holds for this statement too: after `database.conflict` or `database.unavailable` the answer comes at once and the guess is forgotten. And when the transaction is tried again, it begins without a guess. So on PostgreSQL, somebody without a version whose role was just taken away can wait once for a record that only the old role could see, and not several times. They hear nothing of it.
+22. **If no row comes, nobody knows why:** it is hidden, it is not there, it has another version, somebody holds it, or nobody may ask. Then the guess is forgotten, and in the same transaction all goes on as without one: who, the look for the record, the lock. The answer comes from there alone. That the version is another one is said only after this look has found the record. Neither the log nor a trace says that no row came first.
+23. On PostgreSQL, a statement that has waited looks at the condition once more with the new row. Who is from before the wait. That is no older than today, where the roles are asked before the lock.
+24. For every other action, the look for the records that its input names brings who along, if it is the first statement of its transaction, and if nothing would be refused before it for the roles of the guess. If it is another one than the guess, all that was decided is thrown away, and the action begins again with the roles that came. Nothing is locked or written by then.
 
 ## Errors
 
@@ -99,6 +109,7 @@ None are new.
 | 2, 3, 6        | (S) On one connection, a transaction before the question is left open, or ends in each way that there is, and a role is taken away in between: the old role and its records never come. Each setting of rule 2 is changed: the answer is right. On both                                                |
 | 11             | (S) Two companies ask the same question with the same roles, one right after the other: each sees its own                                                                                                                                                                                              |
 | 6              | (S) Two companies on one connection: `autocommit` and a failed transaction are left, and the second finds none                                                                                                                                                                                         |
+| 19 to 22       | (S) A change of a record that is hidden, not there, held by somebody else, or whose version is another one, with a role that was just taken away or given: the same answers as with a cookie. The hidden one is not locked: somebody else changes it at once                                           |
 | 10, 16, 17, 19 | The test that counts messages has the numbers of the table above                                                                                                                                                                                                                                       |
 
 By hand: thousands of random questions with roles that change all the time, beside the same ones asked as today; PgBouncer and MaxScale in between; a list that is too slow.
