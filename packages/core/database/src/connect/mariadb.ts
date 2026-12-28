@@ -2,7 +2,7 @@
 import type { Socket } from "node:net";
 import { getCACertificates } from "node:tls";
 import type { ConnectionConfig, FieldInfo, UpsertResult } from "mariadb";
-import type { ColumnType, Refusal } from "../transaction/transaction.ts";
+import { type ColumnType, partOfBlock, questionOfPart, type Refusal } from "../transaction/transaction.ts";
 import type { DatabaseOptions, Line } from "./connect.ts";
 
 /** Loaded with the first connection, as in postgres.ts. */
@@ -88,6 +88,11 @@ export function refusalInMariadb(error: unknown, statement: string): Refusal | u
   return { code, constraint, table };
 }
 
+/** A block that ends with a question gives its rows, and behind them what the block itself did. */
+const isOfBlock = (
+  given: Rows | UpsertResult | readonly [Rows, UpsertResult],
+): given is readonly [Rows, UpsertResult] => Array.isArray(given) && Array.isArray(given[0]);
+
 export async function openMariadb(options: DatabaseOptions, socket: Socket): Promise<Line> {
   driver ??= await import("mariadb");
   // As in postgres.ts.
@@ -99,7 +104,8 @@ export async function openMariadb(options: DatabaseOptions, socket: Socket): Pro
   connection.on("error", () => {});
   return {
     async query(text, values) {
-      const answer = await connection.execute<Rows | UpsertResult>(text, [...values]);
+      const given = await connection.execute<Rows | UpsertResult | readonly [Rows, UpsertResult]>(text, [...values]);
+      const answer = isOfBlock(given) ? given[0] : given;
       return Array.isArray(answer)
         ? {
             rows: answer,
@@ -108,6 +114,14 @@ export async function openMariadb(options: DatabaseOptions, socket: Socket): Pro
             count: answer.length,
           }
         : { rows: [], columns: [], types: [], count: answer.affectedRows };
+    },
+    async failedPart(error, text) {
+      // Only for a key: the server calls each primary key `PRIMARY`, and does not name the table.
+      if (driver === undefined || !(error instanceof driver.SqlError) || error.errno !== 1062) {
+        return undefined;
+      }
+      const [row] = await connection.query<Record<string, unknown>[]>(questionOfPart);
+      return partOfBlock(text, Number(row?.["part"]));
     },
     clean: () => connection.reset(),
     openedAs: connection.threadId ?? undefined,

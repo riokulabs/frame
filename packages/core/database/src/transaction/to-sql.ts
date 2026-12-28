@@ -16,7 +16,7 @@ import { asParameter, sqlOf } from "./values.ts";
 
 const compilers = { postgres: PostgresQueryCompiler, mariadb: MysqlQueryCompiler };
 /** In one statement. Both servers take at most 65,535. */
-const maximumValues = 60_000;
+export const maximumValues = 60_000;
 export class TooManyValues extends TypeError {}
 
 export function toSql(statement: RootOperationNode, engine: Engine) {

@@ -10,6 +10,7 @@ import {
   callsOf,
   DatabaseError,
   faultIn,
+  isTogether,
   type Keeping,
   markNamed,
   refused,
@@ -86,6 +87,8 @@ export interface Line {
   query(text: string, values: readonly unknown[]): Promise<Answer>;
   /** The server keeps the text under this name, and reads it only the first time. Absent where there are no names. */
   named?(name: string, text: string, values: readonly unknown[]): Promise<Answer>;
+  /** The part of this text that the server has refused with this error, if it is one of several that went together. */
+  failedPart?(error: unknown, text: string): Promise<string | undefined>;
   /** Takes away what a caller left: settings, temporary tables, locks. Fails when a transaction is open, or undoes it. */
   clean(): Promise<void>;
   /** What the server said with its last answer. Absent where nobody has to know it. */
@@ -222,8 +225,19 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
       name = named && nameOf(text);
       return await unlessBroken(named && name ? named(name, text, values) : opened.query(text, values));
     } catch (error) {
-      throw failure(error, text, name);
+      throw failure(error, await partThatFailed(error, text), name);
     }
+  };
+  /** Asked only while the connection stands, and before anybody else can use it. */
+  const partThatFailed = async (error: unknown, text: string): Promise<string> => {
+    if (socket.destroyed || error instanceof DatabaseError || !isTogether(text)) {
+      return text;
+    }
+    const opened = await line;
+    const part = await unlessBroken(opened.failedPart?.(error, text) ?? Promise.resolve(undefined)).catch(
+      () => undefined,
+    );
+    return part ?? text;
   };
   const running = new Set<Promise<Answer>>();
   let isClean = false;
