@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { setTimeout as pause } from "node:timers/promises";
 import { type Engine, openPool } from "../../src/connect/connect.ts";
 import { readingOn } from "../../src/transaction/reading.ts";
 import type { Session } from "../../src/transaction/session.ts";
@@ -29,16 +28,24 @@ for (const engine of engines) {
   test(`${engine}: all questions of a request see one moment, until one fails or nobody asks for a while`, async (t) => {
     await using db = await desk(t, engine);
     const { add } = db;
+    // Time goes on only when the test says so: to save a row can take longer than a request waits for its next question.
+    const began = performance.now();
+    const clock = t.mock.method(performance, "now", () => began);
+    const { timers } = t.mock;
+    timers.enable({ apis: ["setTimeout"] });
     const { read, end } = readingOn(db.calls);
     assert.deepEqual(await read(acme, ids), []);
     await add(1);
+    timers.tick(10);
     assert.deepEqual(await read(acme, ids), []);
     const wrong = ({ build, rows }: Session) =>
       rows(build.selectFrom("nowhere").select("id").where("workspace_id", "=", acme), { id: "id" });
     const [failed, next] = await Promise.allSettled([read(acme, wrong), read(acme, ids)]);
     assert.deepEqual([failed.status, next], ["rejected", { status: "fulfilled", value: [1] }]);
     await add(2);
-    await pause(50);
+    timers.tick(50);
+    timers.reset();
+    clock.mock.restore();
     assert.deepEqual(await read(acme, ids), [1, 2]);
     // It would wait for the question in which it stands.
     await assert.rejects(
