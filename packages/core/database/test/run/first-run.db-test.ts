@@ -359,7 +359,10 @@ once(
     assert.ok((await expand({ database, history })).ok);
     assert.deepEqual(await without(), ["report"]);
     // No `expand` comes after this one.
-    await askServer(database, "CALL sys_add_month('sys_commit', (date_trunc('month', now()) + interval '9 months')::date)");
+    await askServer(
+      database,
+      "CALL sys_add_month('sys_commit', (date_trunc('month', now()) + interval '9 months')::date)",
+    );
     assert.deepEqual(await without(), ["report"]);
   },
 );
