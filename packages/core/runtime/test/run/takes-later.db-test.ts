@@ -188,7 +188,9 @@ test(`${engine}: a run that stops between two entries goes on there, and contrac
   const place = { database, model, tables: built.tables };
   const [stop, reason] = [new AbortController(), new Error("told to stop")];
   let tries = 0;
+  const noCode = async () => assert.fail("No code is run here.");
   const work = {
+    ...{ readForCode: noCode, saveWorkedOut: noCode },
     fill: (task: Parameters<typeof fillRecords>[1]) => fillRecords(place, task),
     givenOutTwice: (task: Parameters<typeof givenOutTwice>[1]) => givenOutTwice(place, task),
     takeAnew: async (task: Parameters<typeof takeAnew>[1]) => {

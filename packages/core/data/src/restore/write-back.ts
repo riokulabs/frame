@@ -1,7 +1,7 @@
 // Fits the records from the trash to what is there now, and writes them back into their tables.
 import { decide, type Principal } from "@unpublished/access";
 import type { Json } from "@unpublished/contracts";
-import { DatabaseError, type Session, type Table, tryAgain } from "@unpublished/database";
+import { byCodeColumn, DatabaseError, type Session, stored, type Table, tryAgain } from "@unpublished/database";
 import { collectionIn, type Field, nameIn, pointsToSeveral } from "@unpublished/schema";
 import { mayChangeAll, namedIn, orderOf } from "../delete/delete.ts";
 import { DataError, RaisedDataError } from "../error.ts";
@@ -33,6 +33,8 @@ export interface Fitted extends Pick<FromTrash, "hidden" | "given"> {
   readonly emptied: readonly { readonly field: Field; readonly value: Json }[];
   /** Of the fields with several links, those whose target is gone. */
   readonly lost: readonly { readonly field: Field; readonly targets: readonly string[] }[];
+  /** What a migration has noted of the values that its code worked out. */
+  readonly byCode?: Json;
 }
 type Filled = NextRecord["filled"][number];
 
@@ -74,6 +76,7 @@ export async function fitted(restoring: Restoring, all: readonly FromTrash[]): P
         return targets.length > 0 ? [{ field: one.field, targets }] : [];
       }),
       ...{ hidden, given },
+      ...(row.columns?.[byCodeColumn] !== undefined && { byCode: row.columns[byCodeColumn] }),
     };
   });
 }
@@ -217,7 +220,23 @@ export async function writeBack({ session, tables, past }: Restoring, all: reado
       await session.run(change.where("workspace_id", "=", workspaceId).where("id", "=", id));
     }
   }
+  await writeByCode(session, tables, all);
   await writeLinksBack(session, tables, all);
+}
+
+/** Without it, a value that code worked out would count as one that a person entered. */
+async function writeByCode(session: Session, tables: readonly Table[], all: readonly Fitted[]): Promise<void> {
+  const { build, workspaceId } = session;
+  const noted = all.filter(({ byCode }) => byCode !== undefined);
+  for (const [collection, own] of Map.groupBy(noted, ({ record }) => record.collection)) {
+    const { name } = tableIn(tables, collection);
+    if (await session.hasColumn(name, byCodeColumn)) {
+      for (const { record, byCode = null } of own) {
+        const change = build.updateTable(name).set({ [byCodeColumn]: stored("json", byCode) });
+        await session.run(change.where("workspace_id", "=", workspaceId).where("id", "=", record.id));
+      }
+    }
+  }
 }
 
 /** Only now that every record is back, because two of them can point to each other. */

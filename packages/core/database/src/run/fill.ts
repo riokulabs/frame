@@ -30,6 +30,25 @@ export interface GivenOutTask {
   /** Those that are there at this moment. */
   readonly tables: readonly Table[];
 }
+/** Which records code works out, and from what to what. */
+export interface CodeTask {
+  readonly workspaceId: string;
+  readonly collection: Ref;
+  /** Of `before`, by which the code reads. A migration can remove them. */
+  readonly from: readonly Ref[];
+  /** Of `model`, the one of the migration that runs. */
+  readonly to: readonly Ref[];
+  readonly before: Model;
+  readonly model: Model;
+  readonly isInTrash: boolean;
+}
+export interface CodeRecord {
+  readonly id: string;
+  /** By the names of the fields in `before`. */
+  readonly values: Readonly<Record<string, Json>>;
+  /** Another one as soon as somebody changes what the code reads, or what it works out. */
+  readonly seen: string;
+}
 /** What a run cannot do itself, because it changes records. */
 export interface RecordWork {
   /**
@@ -39,6 +58,32 @@ export interface RecordWork {
   fill(task: FillTask, model: Model): Promise<void>;
   /** In one transaction. Writes the rows of what these records take, and removes those of records that are gone. */
   takeAnew(task: TakeTask, model: Model): Promise<void>;
+  /**
+   * The records for which there is something to work out. `rest`: they did not fit, because the values are too large to stand in
+   * memory together. `kept`: somebody entered a value in each field. `away`: deleted, or restored if they were in the trash.
+   */
+  readForCode(
+    task: CodeTask,
+    ids: readonly string[],
+  ): Promise<{
+    readonly records: readonly CodeRecord[];
+    readonly rest: readonly string[];
+    readonly kept: number;
+    readonly away: readonly string[];
+  }>;
+  /**
+   * In one transaction, and only what is still as it was read. `again`: somebody changed it meanwhile. `refused`: a value does not fit
+   * its field, or without a field, other ones were given.
+   */
+  saveWorkedOut(
+    task: CodeTask,
+    records: readonly CodeRecord[],
+  ): Promise<{
+    readonly done: readonly { readonly id: string; readonly hasValue: boolean }[];
+    readonly again: readonly string[];
+    readonly away: readonly string[];
+    readonly refused: readonly { readonly id: string; readonly field?: string }[];
+  }>;
   /** How many records of the workspace take part in a moment that is not over yet, and at which too much is given out. */
   givenOutTwice(task: GivenOutTask, model: Model): Promise<number>;
 }

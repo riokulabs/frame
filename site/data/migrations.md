@@ -33,19 +33,19 @@ While you develop, `dev` waits until you have run `expand`, and goes on by itsel
 
 ## What is possible
 
-| You change                                                 | Today                                                                                        |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| A new collection                                           | Yes, with everything in it                                                                   |
-| A new name for a field or a collection, with the same `id` | Yes, and nothing stored changes. Your routes, roles and callers need the new name            |
-| A new field                                                | Yes. Records from before have it empty, also if it has a `default`                           |
-| A new field that is `required`                             | Yes, see [below](#a-new-required-field)                                                      |
-| Another option in an `enum`, a new `default`               | Yes                                                                                          |
-| Another `max`                                              | Yes. With a smaller one, longer texts stay until somebody changes them                       |
-| An index                                                   | Yes                                                                                          |
-| `required` taken out                                       | Yes                                                                                          |
-| A field that becomes `unique`, or a new one that is        | **No.** Only in a new collection                                                             |
-| Another `type`, or an `enum` option taken out              | **No.** Add a new field, copy the values with a [job](../core/jobs.md), then use the new one |
-| A field or a collection taken out                          | Planned and expanded, but its data stays in the database. See [below](#finish-it)            |
+| You change                                                 | Today                                                                                                   |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| A new collection                                           | Yes, with everything in it                                                                              |
+| A new name for a field or a collection, with the same `id` | Yes, and nothing stored changes. Your routes, roles and callers need the new name                       |
+| A new field                                                | Yes. Records from before have it empty, also if it has a `default`                                      |
+| A new field that is `required`                             | Yes, see [below](#a-new-required-field)                                                                 |
+| Another option in an `enum`, a new `default`               | Yes                                                                                                     |
+| Another `max`                                              | Yes. With a smaller one, longer texts stay until somebody changes them                                  |
+| An index                                                   | Yes                                                                                                     |
+| `required` taken out                                       | Yes                                                                                                     |
+| A field that becomes `unique`, or a new one that is        | **No.** Only in a new collection                                                                        |
+| Another `type`, or an `enum` option taken out              | **No.** Add a new field, [work out its values](#work-out-a-new-field-from-others), then use the new one |
+| A field or a collection taken out                          | Planned and expanded, but its data stays in the database. See [below](#finish-it)                       |
 
 What is not possible ends with `migration.unsupported_change`, before anything has changed.
 
@@ -70,6 +70,49 @@ npx fw-dev migrate plan --answers=answers.json
 ```
 
 Without a value, they keep the field empty, although it is `required`: your code can meet a `null` there, and types do not say so. New records always need one.
+
+## Work out a new field from others
+
+A new field can get its value from what each record has already, such as one name out of two. Add the field to `schema/`, and let `plan` begin the code for its collection:
+
+```sh
+npx fw-dev migrate plan --code=customer
+```
+
+It writes `migrations/next.ts` and the types for it. Say which fields you read (`from`), which are new (`to`), and how one record gets its value:
+
+```ts
+import { changeRecords } from "@unpublished/sdk";
+import type { After, Before } from "./next.types.ts";
+
+export default changeRecords<Before, After>()("customer", {
+  from: ["first", "last"],
+  to: ["fullName"],
+  change({ first, last }) {
+    return { fullName: [first, last].filter(Boolean).join(" ") || null };
+  },
+});
+```
+
+Then `plan` again, `finish` and `expand` as always. `expand` runs the code for every record, also for those in the trash, while your app goes on:
+
+```text
+Worked out for customer: 48195 got a value, 0 are empty now, 12 had nothing to read, 0 kept what was entered.
+```
+
+- **What somebody entered stays.** If a person fills the new field meanwhile, the code never writes over it.
+- **After `expand`, only the new version brings back what was deleted before.** The old one refuses with `migration.release_too_old`, because it does not know the new field.
+- **You can stop it.** Start `expand` again, and it goes on. No record is changed twice, and each change stands in the history.
+- **The code sees one record and nothing else:** no file, no network, no password, no other record and no time of day. What it prints is not shown.
+- **Every new field in `to` needs a type that holds one value:** a text, a number, an amount, a yes or no, a day, a moment or an `enum`. It cannot be `unique`.
+
+**A record that does not fit is left as it is, and the others are done.** `expand` then ends with `migration.records_left`, names the record and the reason, and never shows a value. The new version of your app does not start until none is left. Correct the record in the version that runs, or correct the code, run `migrate finish`, and start `expand` again. Corrected code goes through all records once more.
+
+Once `expand` has gone through all of them, the code of this migration can no longer change: `migration.changed`.
+
+> **Today, `contract` cannot finish a migration with code.** It stays open, and those behind it wait too. Your app works all the same.
+
+**With many companies, it takes longer:** each company gets a process of its own, so that no value can reach another one.
 
 ## Say yes to a loss
 
@@ -144,23 +187,26 @@ Your app can run behind it. `migrate expand` and `migrate contract` cannot: give
 
 ## Errors
 
-| `code`                           | When                                                    | What to do                       |
-| -------------------------------- | ------------------------------------------------------- | -------------------------------- |
-| `migration.missing`              | `schema/` has changed, and there is no migration for it | `plan`, `finish` and `expand`    |
-| `migration.not_applied`          | The database is behind the files                        | `expand`                         |
-| `migration.confirm_loss`         | Something is taken out, and nobody has said yes         | See [above](#say-yes-to-a-loss)  |
-| `migration.unsupported_change`   | It is not possible yet                                  | Take it back, or add a new field |
-| `migration.default_for_new_only` | A warning: records from before do not get the default   | Nothing, if they may be empty    |
+| `code`                           | When                                                    | What to do                                     |
+| -------------------------------- | ------------------------------------------------------- | ---------------------------------------------- |
+| `migration.missing`              | `schema/` has changed, and there is no migration for it | `plan`, `finish` and `expand`                  |
+| `migration.not_applied`          | The database is behind the files                        | `expand`                                       |
+| `migration.confirm_loss`         | Something is taken out, and nobody has said yes         | See [above](#say-yes-to-a-loss)                |
+| `migration.unsupported_change`   | It is not possible yet                                  | Take it back, or add a new field               |
+| `migration.invalid_code`         | The code of a migration cannot run as it is             | What the message says                          |
+| `migration.records_left`         | The code did not fit some records                       | See [above](#work-out-a-new-field-from-others) |
+| `migration.changed`              | A finished migration, or its code, is another one now   | Bring the file back from Git                   |
+| `migration.default_for_new_only` | A warning: records from before do not get the default   | Nothing, if they may be empty                  |
 
 ## Coming from Prisma
 
-| Prisma                              | Here                                                    |
-| ----------------------------------- | ------------------------------------------------------- |
-| `prisma migrate dev --name add`     | `plan`, `finish --name=add` and `expand`                |
-| `prisma migrate deploy`             | `migrate expand`                                        |
-| `prisma migrate reset`              | `docker compose down --volumes`, then `up` and `expand` |
-| SQL in the file, which you can edit | A description in JSON. You cannot add SQL or code to it |
-| `prisma db push`                    | Not there                                               |
+| Prisma                              | Here                                                                                                   |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `prisma migrate dev --name add`     | `plan`, `finish --name=add` and `expand`                                                               |
+| `prisma migrate deploy`             | `migrate expand`                                                                                       |
+| `prisma migrate reset`              | `docker compose down --volumes`, then `up` and `expand`                                                |
+| SQL in the file, which you can edit | A description in JSON, and [code](#work-out-a-new-field-from-others) that works out new fields. No SQL |
+| `prisma db push`                    | Not there                                                                                              |
 
 ## Related
 

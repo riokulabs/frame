@@ -16,12 +16,19 @@ import { has, isIndexOf, notYetUnique, type Pair, pairsOf } from "./pairs.ts";
 import * as sql from "./sql.ts";
 import { isSame, storedTables } from "./stored-tables.ts";
 
+/**
+ * In it stands what the run has saved last in each field that code worked out. It is there until the migration is contracted. The
+ * name of a field never ends with `_`, so no column of the app can be this one.
+ */
+export const byCodeColumn = "sys_by_code_";
+
 /** The journal keeps `name`, so it stays the same in every version of the framework. */
 export type Step = { readonly name: string } & (
   | { readonly kind: "sql"; readonly sql: sql.Sql; readonly about?: About; readonly removal?: Change }
   | { readonly kind: "find"; readonly column: string; readonly sql: string } // workspace and ID of who breaks a rule
   | { readonly kind: "fill"; readonly table: string; readonly column: string; readonly task: Fill }
   | { readonly kind: "take"; readonly table: string; readonly task: TakeEntry }
+  | { readonly kind: "work-out"; readonly table: string; readonly collection: Ref }
   | { readonly kind: "give-back"; readonly task: TakeEntry }
   | { readonly kind: "forget"; readonly collection: Ref; readonly field?: Ref }
 );
@@ -92,6 +99,10 @@ const dropForeignKeys: Stage = (engine, pair, table) =>
     }),
   );
 
+/** Whether code of the migration works out this field. */
+const isByCode = ({ code }: Migration, { collection }: Pair, { field }: Column): boolean =>
+  code?.fields.some((one) => isSame(one.collection, collection) && isSame(one.field, field)) === true;
+
 const addColumns: Stage = (engine, { old, during }, table) =>
   old === undefined
     ? []
@@ -105,10 +116,36 @@ const addColumns: Stage = (engine, { old, during }, table) =>
           }),
         );
 
-const setDefaults: Stage = (engine, { old, during }, table) =>
-  old === undefined
+/** For what the run has saved in each field that code works out. An earlier migration can have added it. */
+const addByCode: Stage = (engine, pair, table, { code }) => {
+  const { collection, isFolded, links, old } = pair;
+  const isRead = code?.fields.some((one) => isSame(one.collection, collection)) === true;
+  if (!isRead || isFolded || links !== undefined || old === undefined) {
+    return [];
+  }
+  const type = engine === "postgres" ? "jsonb" : "json";
+  const column: Column = { name: byCodeColumn, form: "json", type, required: false };
+  return [
+    step(`add-column ${of(table, column)}`, sql.addColumn(engine, table, column), {
+      does: "add-column",
+      table,
+      name: byCodeColumn,
+    }),
+  ];
+};
+
+/**
+ * One that code works out gets its default only while contracting. Otherwise the server would fill it in each record of the older
+ * release, and nobody could tell that from what a person entered.
+ */
+const setDefaults: Stage = (engine, pair, table, migration) =>
+  pair.old === undefined
     ? []
-    : during.flatMap((column) => {
+    : pair.during.flatMap((column) => {
+        const { old } = pair;
+        if (old === undefined || isByCode(migration, pair, column)) {
+          return [];
+        }
         const was = old.columns.find(({ name }) => name === column.name);
         const isRequired = was?.required === true;
         // MariaDB takes both at once in `allowEmpty`, and in between nobody could leave the column out.
@@ -170,6 +207,15 @@ const fill: Stage = (_engine, { collection, next, isFolded }, table, { changes }
         ];
   });
 
+/** The name has the code in it, so that a corrected one begins anew. */
+const workOut: Stage = (_engine, { collection, isFolded, links, old }, table, { code }) =>
+  old === undefined ||
+  isFolded ||
+  links !== undefined ||
+  !code?.fields.some((one) => isSame(one.collection, collection))
+    ? []
+    : [{ name: `work-out ${table.name} ${code.hash.slice(-12)}`, kind: "work-out", table: table.name, collection }];
+
 /** After the filling, because an entry can name a field that comes with it. */
 const take: Stage = (_engine, { collection, next, isFolded }, _table, migration) =>
   isFolded || next === undefined
@@ -192,8 +238,8 @@ const giveBack: Stage = (_engine, { collection, isFolded }, _table, migration) =
         .map((task) => ({ name: `remove-taken ${task.collection.owner}.${task.entry}`, kind: "give-back", task }));
 
 const expanding: readonly Stage[] = [
-  ...[createTable, dropForeignKeys, addColumns, setDefaults, allowEmpty],
-  ...[addIndexes, dropUnique, addForeignKeys, fill, take],
+  ...[createTable, dropForeignKeys, addColumns, addByCode, setDefaults, allowEmpty],
+  ...[addIndexes, dropUnique, addForeignKeys, fill, workOut, take],
 ];
 
 // Contracting. All counting comes before the first step that changes a table, and what removes comes last (rule 47).

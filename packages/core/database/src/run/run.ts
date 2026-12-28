@@ -6,8 +6,9 @@ import { checkGiven, type History, type MigrationProblem, type Outcome } from ".
 import { quoted, tokenKeyTable } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
 import { type ControlList, listOf, refuseNotMoved, refuseOther, refuseUnknown } from "./before-run.ts";
+import type { CodeCount } from "./by-code/by-code.ts";
 import { type Finished, hashOf, makeTable, takeTurn, usualWaits, type Waits } from "./carry-out.ts";
-import { expandLater } from "./change-tables.ts";
+import { expandLater, refuseOtherCode } from "./change-tables.ts";
 import { contractAll } from "./contract.ts";
 import { type AgreedLoss, contractForms } from "./contract-forms.ts";
 import { elsewhereIn, homeTable } from "./control.ts";
@@ -37,14 +38,14 @@ import { removeIfEmpty } from "./remove-months.ts";
 import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 import { expandControlForms, expandForms } from "./run-forms.ts";
 
-export { describeCode } from "./by-code/by-code.ts";
+export { type CodeCount, describeCode } from "./by-code/by-code.ts";
 export { clockOf, type DatabaseClock, newIdAt } from "./clock.ts";
 export { whileCommandRuns, whileCounted } from "./command-process.ts";
 export type { ConnectionsFound } from "./connections.ts";
 export type { AgreedLoss } from "./contract-forms.ts";
 export { type ContractLook, lookAtContract, type OpenForm, type OpenMigration } from "./contract-look.ts";
 export { listFits, type RenamedControl } from "./control.ts";
-export type { FillTask, GivenOutTask, RecordWork, TakeTask } from "./fill.ts";
+export type { CodeRecord, CodeTask, FillTask, GivenOutTask, RecordWork, TakeTask } from "./fill.ts";
 export { announce, fits, type ProcessAbout, withdraw } from "./fits.ts";
 export { changesOfForms, type Form, type FormChange, type FormStep } from "./forms.ts";
 export { readAsApp } from "./journal.ts";
@@ -60,7 +61,7 @@ export {
 export { hasNoRights, noRights } from "./no-rights.ts";
 export type { KeptDays } from "./old-months.ts";
 export { type SignsOfLife, startSigns } from "./signs.ts";
-export { type Fill, type Step, type Steps, stepsOf } from "./steps.ts";
+export { byCodeColumn, type Fill, type Step, type Steps, stepsOf } from "./steps.ts";
 
 export interface RunOptions {
   /** With the account that may change tables. */
@@ -90,6 +91,8 @@ export interface RunResult {
   readonly renamed?: { readonly before: string; readonly now: string };
   /** The forms to which the framework's own tables were brought, or that were contracted. */
   readonly framework?: readonly Form[];
+  /** For each collection whose records code worked out: how it went. */
+  readonly workedOut?: readonly CodeCount[];
   /** Why `contract` left the next form of the framework's own tables as it was. */
   readonly frameworkStopped?: MigrationProblem;
   /** Why `contract` left the next one as it was. */
@@ -120,19 +123,6 @@ export const contract = (options: RunOptions): Promise<Outcome<RunResult>> => co
 export const contractWithin = (options: RunOptions, waits: Waits, known = ourForms): Promise<Outcome<RunResult>> =>
   runWith(options, waits, contractWith, known);
 
-/** Code is refused until the run can carry it out, or the new field would stay empty and nobody would hear of it. */
-function refusedAtOnce(app: AppAccount | undefined, { finished }: History): MigrationProblem | undefined {
-  const withCode = finished.find(({ migration }) => migration.code !== undefined);
-  return withCode === undefined
-    ? wrongAccount(app)
-    : {
-        code: "migration.unsupported_change",
-        message: "This version of the framework cannot run the code of a migration yet.",
-        where: [{ file: `migrations/${withCode.name}.ts` }],
-        fix: "Take the code out and plan again, and fill the field with an action of the app.",
-      };
-}
-
 async function runWith(
   { database, app, controlName, history, historyDays, work, agreed, signal, onWarning }: RunOptions,
   waits: Waits,
@@ -144,7 +134,7 @@ async function runWith(
   if (!given.ok) {
     return given;
   }
-  const wrong = refusedAtOnce(app, given.history);
+  const wrong = wrongAccount(app);
   if (wrong !== undefined) {
     return { ok: false, problems: [wrong] };
   }
@@ -296,6 +286,7 @@ async function expandWith(means: Means, finished: Finished): Promise<Outcome<Run
     await namesOnServer(query, engine),
   ]);
   refuseUnknown(lines, finished);
+  refuseOtherCode(lines, finished);
   await giveOwn(means, finished);
   const expanded = new Set(lines.filter(({ part, step }) => part === "expand" && step === "end").map(hashIn));
   // A first run that stopped goes on with the model that it began with, also when there are more files now (rule 61).
@@ -308,18 +299,20 @@ async function expandWith(means: Means, finished: Finished): Promise<Outcome<Run
   }
   const framework = await expandForms(means, means.known);
   const later = finished.filter((one) => !past.includes(one) && !expanded.has(hashOf(one.migration)));
-  await expandLater(means, finished, later);
+  const workedOut = await expandLater(means, finished, later);
   await finish(means, finished);
   await lease.hold((query) => endForm(query, means.known.own));
   return {
     ...{ ok: true, done: [...past, ...later].map(({ name }) => name) },
     ...(framework.length > 0 && { framework }),
+    ...(workedOut.length > 0 && { workedOut }),
   };
 }
 
 async function contractWith(means: Means, finished: Finished): Promise<Outcome<RunResult>> {
   const lines = await means.lease.hold(readJournal);
   refuseUnknown(lines, finished);
+  refuseOtherCode(lines, finished);
   if (!lines.some(({ part, step }) => part === "expand" && step === "end")) {
     return { ok: true, done: [] };
   }

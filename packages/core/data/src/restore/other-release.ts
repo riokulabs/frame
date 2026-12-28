@@ -1,6 +1,6 @@
 // Reads a record from the trash as this release knows its collection: fields can have come and gone since it was deleted.
 import type { Json } from "@unpublished/contracts";
-import { fromOther, isFromPlugin, storedCollections, type Table } from "@unpublished/database";
+import { byCodeColumn, fromOther, isFromPlugin, storedCollections, type Table } from "@unpublished/database";
 import { type Collection, columnNames, type Field, nameIn, pointsToSeveral } from "@unpublished/schema";
 import { RaisedDataError } from "../error.ts";
 import { valueFrom } from "../find/find.ts";
@@ -108,9 +108,9 @@ export function valuesIn({ byKey, table }: KnownFields, { values, columns }: Row
   for (const [key, value] of Object.entries(values).filter(([name]) => name.includes("."))) {
     put(byKey.get(key), value);
   }
-  const ofColumns = Map.groupBy(Object.keys(columns ?? {}), (column) =>
-    [...byKey.values()].find((one) => one.columns.includes(column)),
-  );
+  // That one is no value, and a migration that is over has taken the column away. Whoever writes the record back looks for it.
+  const names = Object.keys(columns ?? {}).filter((column) => column !== byCodeColumn);
+  const ofColumns = Map.groupBy(names, (column) => [...byKey.values()].find((one) => one.columns.includes(column)));
   for (const [known, names] of ofColumns) {
     const read = (column: string | undefined) => {
       const form = table.columns.find(({ name }) => name === column)?.form;

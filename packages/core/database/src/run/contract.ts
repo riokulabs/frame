@@ -14,7 +14,7 @@ import {
   type Run,
   writeAs,
 } from "./carry-out.ts";
-import { allStepsOf, cannotFill, tablesAfter, walkOf } from "./change-tables.ts";
+import { allStepsOf, cannotFill, hasRunCode, tablesAfter, walkOf } from "./change-tables.ts";
 import type { RecordWork } from "./fill.ts";
 import { type Find, findRecords } from "./find-records.ts";
 import { releasesInUse, removeSilent, silentProcesses } from "./fits.ts";
@@ -90,7 +90,10 @@ export function openIn(finished: Finished, lines: Run["lines"]): Finished {
  * Why this version cannot contract it, although nothing else stands in the way. What removes something is seen in the steps, and never
  * in what the file says about itself. Then no rule becomes binding either: nobody could go back, and nobody could end it.
  */
-export function unsupportedIn(one: One, steps: readonly Step[]): MigrationProblem | undefined {
+export function unsupportedIn(one: One, steps: readonly Step[], lines: Run["lines"]): MigrationProblem | undefined {
+  if (hasRunCode(lines, one)) {
+    return codeUnsupported(one);
+  }
   const first = steps.find((step) => step.kind === "forget" || (step.kind === "sql" && step.removal !== undefined));
   return (
     first && {
@@ -101,6 +104,14 @@ export function unsupportedIn(one: One, steps: readonly Step[]): MigrationProble
     }
   );
 }
+
+/** Before anything becomes binding, the code has to work out once more what the older release has changed since. */
+const codeUnsupported = (one: One): MigrationProblem => ({
+  code: "migration.unsupported_change",
+  message: "This version of the framework cannot contract a migration with code yet.",
+  where: [fileOf(one)],
+  fix: "Leave the migration as it is, expanded, and contract it with a version that can do it.",
+});
 
 function openOf({ engine, waits, work }: Means, finished: Finished, lines: Run["lines"], one: One): Open {
   const { kept: steps, leftOut } = contractingOf(engine, finished, lines, one);
@@ -117,7 +128,7 @@ function openOf({ engine, waits, work }: Means, finished: Finished, lines: Run["
     name: "find-given-out",
     walk: (turn) => refuseGivenOutTwice(turn, engine, work, one, tablesAfter(engine, finished, one)),
   };
-  const unsupported = unsupportedIn(one, steps);
+  const unsupported = unsupportedIn(one, steps, lines);
   return {
     ...{ one, steps, leftOut, finds: steps.filter((step) => step.kind === "find") },
     fills: steps.some(({ kind }) => kind === "take") ? [...fills, count] : fills,

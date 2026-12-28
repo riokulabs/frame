@@ -63,13 +63,13 @@ With Prisma or TypeORM, in NestJS too, this is SQL by hand or a script of one's 
 12. The file of the migration gets `code`: the SHA-256 of the code, with `\n` at the end of each line, what stands in `from` for each field in `to`, and the yeses of rule 11. None of it counts for `hash`, so the migration stays the same one for the journal and for the migrations after it.
 13. If the code is missing, or is another one than `code` says, everything that reads the migrations gives `migration.changed`. `finish` writes `code` anew for a migration that is finished. The correction may change `change` and `from`, and asks for the yes of rule 11 again if `from` has another `personal` field. If it changes the collections or `to`, that is `migration.invalid_code`. **Code that no finished migration knows** gives `migration.changed` too: a `.ts` beside a migration without `code`, and one whose name fits no migration. Somebody believes that it ran. `next.ts` and the files with types do not count, and `finish` never takes such code in afterwards.
 14. The journal keeps `code` too, once the migration was expanded to its end. If it is another one then, and the migration is not contracted, `expand` and `contract` give `migration.changed`. A database that was made without running the code (rule 23) has none there, and takes each.
-15. Where it was not expanded to its end, `expand` begins anew with the corrected code.
+15. Where it was not expanded to its end, `expand` begins anew with the corrected code. What the code before it did counts no more, also if that one comes back.
 
 ### Where it runs
 
 16. The file is only ever loaded in a process of its own, also by `plan` and `finish`, which get `from` and `to` from there. For each process, the run makes a new folder that only its own account can open. In it are the text of the file and copies of the part of the framework that the file may import: ordinary files, and never a link. The process has the permissions of Node.js: it can read this folder and its own program, and can write nothing, start nothing and reach no network. The folder goes when the process ends. It gets no variable of the environment, and at most 128 MB for its heap. **What it cannot keep out, or only in part:** the functions with which Node.js sends a signal to another process are taken away before the code is loaded, and `os.setPriority` is not. On Linux, the run also looks at all of its memory every 50 ms and ends it above 512 MB, and tells the system to end it first when memory runs out. A record that needs more is left (rule 19). On macOS and Windows, only the limit of the heap holds.
 17. Its time zone is UTC. The clock and chance throw there: `Date()`, `Date.now()`, `new Date()` without a value, `Temporal.Now`, `performance.now()`, `Math.random()`, `crypto.randomUUID()` `crypto.getRandomValues()`, and `Intl.DateTimeFormat` without a value.
-18. The run gives it at most 1,000 records at a time, of 8 MB together and all of one company. A record that is larger goes alone. For each group, the file is loaded anew, so a variable in it is empty again. **A process sees the records of one company alone:** the next one gets a new process, because the code can keep a value where loading anew does not reach, such as on `globalThis`, on a prototype or in `process.env`. After 5,000 groups, a new process begins too, because each loading keeps some memory. The code never sees a connection or a password.
+18. The run gives it at most 1,000 records at a time, of 8 MB together and all of one company. A record that is larger goes alone. For each group, the file is loaded anew, so a variable in it is empty again. **A process sees the records of one company alone:** the next one gets a new process, because the code can keep a value where loading anew does not reach, such as on `globalThis`, on a prototype or in `process.env`. After 5,000 groups, a new process begins too, because each loading keeps some memory. With several companies, up to 4 processes work beside each other: never more than the computer has processors, and never so many that they could take more than half of the memory that is free. There is no setting for it. The code never sees a connection or a password.
 19. If no answer comes for 30 seconds, or the process ends, the records of this group are given one by one, with a second for each. One that gets no answer is left. After 100 of these in a row, the run ends with `migration.invalid_code`.
 
 ### What comes back
@@ -81,17 +81,17 @@ With Prisma or TypeORM, in NestJS too, this is SQL by hand or a script of one's 
 ### While expanding
 
 23. After the new columns are there, the run goes through all records. A new, empty database does not run the code.
-24. The table gets a column `sys_by_code` until `contract`. In it stands, for each field in `to`, a digest of the value that the run has saved there last, with a random salt. Nobody can ask for this column. If somebody's values are removed from the history (RFC 25 rule 36), their digests go too.
+24. The table gets a column `sys_by_code_` until `contract`. The name of a field never ends with `_`, so the app can have no such column. In it stands, for each field in `to`, a digest of the value that the run has saved there last, with a random salt. Nobody can ask for this column. If somebody's values are removed from the history (RFC 25 rule 36), their digests go too.
 25. **A record keeps what it has in a field in `to` if that is not what the run has saved there last.** So what a person entered stays, however short the history is kept. A field that is empty and was never worked out is worked out. So that the database never fills it for the older release, the column of a field in `to` gets its `default` only while contracting, and not by RFC 19 rule 3.
 26. If the result is what the record has already, nothing is saved but the digest. So a run that goes on after a stop, or begins anew, changes nothing twice.
 27. The run saves in groups, in the way of [RFC 19](./0019-running-a-migration.md) rules 31, 34 and 35: `version` rises, `edit_version` does not, the cause in the history is `migration`, and no permission, hook or guard is asked. Its rules 32 and 33, which pass on what is not empty, do not hold here.
 28. No lock is held while the code works. If a field in `from` or `to` changed meanwhile, the record is worked out again.
-29. For a record in the trash, the value and the digest go into its row in `sys_trash`. Its version stays, and the history gets no entry: restoring gives it one, and the next version ([RFC 25](./0025-deleting-restoring-and-history.md) rule 24). Restoring knows `sys_by_code`: it comes back if the table has it, and is left out if not. It never counts as a column of a newer release (RFC 25 rule 27).
+29. For a record in the trash, the value and the digest go into its row in `sys_trash`. If the older release deleted it, the value stood there by the name of its column: that one goes. Its version stays, and the history gets no entry: restoring gives it one, and the next version ([RFC 25](./0025-deleting-restoring-and-history.md) rule 24). Restoring knows `sys_by_code_`: it comes back if the table has it, and is left out if not. It never counts as a column of a newer release (RFC 25 rule 27).
 
 ### What is left
 
 30. A record is left if `change` throws, or gives a promise, nothing at all, or a value that its field does not allow. It stays as it is, and the others go on.
-31. If any is left, `expand` ends with `migration.records_left`. The new release does not start, and the old one goes on.
+31. If any is left, `expand` goes on with the other collections, names all that is left together, and ends with `migration.records_left`. The new release does not start, and the old one goes on.
 32. The run says how many records got a value, had something to read and are empty now, had nothing to read, kept what was entered, and are left. For each reason why one is left, it gives the number, and the workspace and ID of 20 at most, with a word for those in the trash.
 33. After records were corrected in the old release, `expand` works out what is left. It goes through all of them, and rule 26 keeps the rest as it is.
 34. No message has a value of a record, or the text of what `change` threw. It has the line and the column in the code, as two numbers.
@@ -107,7 +107,7 @@ With Prisma or TypeORM, in NestJS too, this is SQL by hand or a script of one's 
 
 ## Tables and types
 
-`sys_by_code` is `jsonb` or `json` and may be empty, so it is added at once, and an older release can go on writing rows without it. The file of a migration gets `code` after `hash` ([RFC 18](./0018-planning-a-migration.md) rule 3). `changes` has nothing of the code: RFC 18 rule 31 stays as it is.
+`sys_by_code_` is `jsonb` or `json` and may be empty, so it is added at once, and an older release can go on writing rows without it. The file of a migration gets `code` after `hash` ([RFC 18](./0018-planning-a-migration.md) rule 3). `changes` has nothing of the code: RFC 18 rule 31 stays as it is.
 
 ```ts
 export declare function changeRecords<Before, After>(): <

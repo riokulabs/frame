@@ -146,7 +146,7 @@ async function look(query: Query, engine: Engine, finished: Finished, known: Kno
         await refuseTooEarly(query, engine, one);
       }
       await findRecords(one, notFilled(steps)).walk((work) => work(query), undefined);
-      const unsupported = unsupportedIn(one, steps);
+      const unsupported = unsupportedIn(one, steps, lines);
       if (unsupported !== undefined) {
         throw new RunStopped(unsupported);
       }

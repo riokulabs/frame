@@ -90,7 +90,7 @@ function refusal(code: MigrationFile, answer: ChildAnswer | undefined): Migratio
   if (answer === undefined) {
     return invalid(code, "The file gave no answer when it was loaded.", "take out what never ends in it.");
   }
-  if (!("refused" in answer) || !Object.hasOwn(refusals, answer.refused)) {
+  if (!("refused" in answer) || !isRefusal(answer.refused) || !isPlace(answer.at)) {
     return invalid(code, "The file gave another answer than the one that it was asked for.", onlyFunctions);
   }
   const [message, fix] = refusals[answer.refused];
@@ -105,6 +105,9 @@ class Running {
   #groups = 0;
   /** Whose records the process has seen. */
   #workspaceId: string | undefined;
+  #isWorking = false;
+  /** Whoever opened it wants nothing more of it, also while it works. */
+  #isOver = false;
   #hasPrinted = false;
   /** Records without an answer, one after the other. */
   #silent = 0;
@@ -118,6 +121,9 @@ class Running {
   async ask(question: ChildQuestion, patience: number, workspaceId?: string): Promise<ChildAnswer | undefined> {
     if (this.#workspaceId !== undefined && this.#workspaceId !== workspaceId) {
       this.close();
+    }
+    if (this.#isOver) {
+      return undefined;
     }
     this.#workspaceId = workspaceId;
     this.#child ??= new ClosedChild(this.#code.text, this.#limits.memoryBytes);
@@ -141,22 +147,40 @@ class Running {
     return {
       changes,
       hasPrinted: () => this.#hasPrinted,
-      close: () => this.close(),
+      close: () => {
+        this.#isOver = true;
+        this.close();
+      },
       work: async (change, workspaceId, records) => {
-        const results: WorkedOut[] = [];
-        for (const group of groupsOf(records, this.#limits)) {
-          const worked = await this.#group(change, workspaceId, group);
-          if (!worked.ok) {
-            this.close();
-            return worked;
-          }
-          for (const one of worked.results) {
-            results.push(one);
-          }
+        if (this.#isWorking) {
+          // Two workspaces would end each other's process, and all their records would seem to have no answer.
+          throw new TypeError(
+            "This process is at work already. Open the code once for each that runs at the same time.",
+          );
         }
-        return { ok: true, results };
+        this.#isWorking = true;
+        try {
+          return await this.#all(change, workspaceId, records);
+        } finally {
+          this.#isWorking = false;
+        }
       },
     };
+  }
+
+  async #all(change: number, workspaceId: string, records: readonly RecordValues[]) {
+    const results: WorkedOut[] = [];
+    for (const group of groupsOf(records, this.#limits)) {
+      const worked = await this.#group(change, workspaceId, group);
+      if (!worked.ok) {
+        this.close();
+        return worked;
+      }
+      for (const one of worked.results) {
+        results.push(one);
+      }
+    }
+    return { ok: true, results } as const;
   }
 
   async #group(
@@ -243,10 +267,16 @@ function isAnswerFor(
     Array.isArray(answer.results) &&
     answer.results.length === length &&
     answer.results.every(
-      (one: unknown) => isObject(one) && (isObject(one["values"]) || typeof one["left"] === "string"),
+      (one: unknown) => isObject(one) && (isObject(one["values"]) || (isReason(one["left"]) && isPlace(one["at"]))),
     )
   );
 }
+
+const isRefusal = (refused: unknown) => typeof refused === "string" && Object.hasOwn(refusals, refused);
+const isReason = (left: unknown) => left === "threw" || left === "nothing" || left === "promise";
+/** It goes into messages, and a text there could be a value, or signs that change a terminal. */
+const isPlace = (at: unknown): boolean =>
+  at === undefined || (isObject(at) && Number.isSafeInteger(at["line"]) && Number.isSafeInteger(at["column"]));
 
 /** One that is larger than a group goes alone. */
 export function groupsOf(

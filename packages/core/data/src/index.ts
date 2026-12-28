@@ -43,6 +43,7 @@ export {
   type Attempt,
   type Change,
   type ChangePart,
+  type CodePlace,
   type CommitHead,
   checkSeveral,
   DataError,
@@ -62,7 +63,9 @@ export {
   type RecordStore,
   RefusedWriteError,
   type RequestKey,
+  readForCode,
   type Save,
+  saveWorkedOut,
   secretCounts,
 } from "./save/save.ts";
 export {

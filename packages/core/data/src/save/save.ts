@@ -41,6 +41,7 @@ export { addLinks, checkSeveral, countLinks, linksOfAll, removeLinks } from "./s
 export { secretCounts } from "./still-counts.ts";
 export { refuseFixed, refuseLocked } from "./transition.ts";
 export { checkSeen, hasVersion, openNames } from "./versions.ts";
+export { type CodePlace, readForCode, saveWorkedOut } from "./work-out.ts";
 export { setLinks, writeRows } from "./write.ts";
 
 /** The place in the database where something runs. `actions` only passes it on. */

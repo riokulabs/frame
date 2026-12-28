@@ -77,6 +77,10 @@ export {
 export {
   type AgreedLoss,
   announce,
+  byCodeColumn,
+  type CodeCount,
+  type CodeRecord,
+  type CodeTask,
   type ConnectionsFound,
   type ContractLook,
   changesOfForms,

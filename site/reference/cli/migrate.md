@@ -53,7 +53,7 @@ Bring the finished migrations to the database, and give the account of the app i
 npx fw-dev migrate expand [options]
 ```
 
-It runs no code of the app or a plugin, but it sends the password of the database to the host that the app names. So expand only an app that you trust. It removes no data.
+The code of a migration runs in a process that reaches no file, no network and no password. No other code of the app or a plugin runs. It sends the password of the database to the host that the app names, so expand only an app that you trust. It removes no data.
 
 | Option          | Needed | What it does                                                         |
 | --------------- | ------ | -------------------------------------------------------------------- |
