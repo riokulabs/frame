@@ -18,15 +18,15 @@ const files = {
     export const full = defineRole("full", { grants: [allow([...all.map((one) => "w0." + one), ...both])] });
     export const some = defineRole("some", { grants: [allow(both), allow("w0.read", { fields: ["value0", "who", "total"], where: ({ record }) => record.total.lt(3) }), allow("w0.read", { where: ({ record }) => record.total.gte(3) })] });`,
   "routes/names.ts": `import { route } from "@unpublished/sdk";
-    export const along = route("GET /along", { handle: ({ data }) => data.w0.find({ include: { parent: true, target: true }, sort: "total" }) });
-    export const back = route("GET /back", { handle: ({ data }) => data.who.find({ include: { links: { limit: 2, sort: "total" } }, sort: "name" }) });
+    export const along = route("GET /along", { handle: ({ data }) => data.w0.find({ include: { parent: true, target: true }, sort: ["total"] }) });
+    export const back = route("GET /back", { handle: ({ data }) => data.who.find({ include: { links: { limit: 2, sort: ["total"] } }, sort: ["name"] }) });
     export const sums = route("GET /sums", { handle: async ({ data }) => [await data.w0.sum("total"), await data.w0.count({ value0: "value0-1" })] });`,
 };
 
 test("names that our statements use", { timeout: 150_000 }, async (t) => {
   const model = await readModel(await appWith({ "app.config.json": { app: "helpdesk", plugins: [] }, "schema/w0.json": files["schema/w0.json"], "schema/who.json": files["schema/who.json"] }));
   assert.ok(model.ok, `\nTRIAL schema: ${JSON.stringify(model.ok ? "" : model.problems).slice(0, 3000)}`);
-  const { ask, tokenFor, signIn, change } = await twoCompanies(t, {}, files);
+  const { ask, tokenFor, signIn, change, output } = await twoCompanies(t, {}, files);
   const lines: string[] = [];
   const [token, cookie] = [await tokenFor("acme"), await signIn("ana")];
   const members = await change("acme", ({ build, rows, workspaceId }) => rows(build.selectFrom("sys_member").select("id").where("workspace_id", "=", workspaceId), { id: "id" }));
@@ -66,7 +66,7 @@ test("names that our statements use", { timeout: 150_000 }, async (t) => {
     const listed = (value: any) => value?.records ?? value;
     same(`${way}: include of the other side ${back.status} ${back.json?.code ?? ""} ${JSON.stringify(back.json)?.slice(0, 200)}`, back.json?.map?.((one: any) => listed(one.links)?.map(pick)), [[0, 2], [1, 3]].map((two) => two.map(wantedOf)));
     const sums = await ask("/w/acme/sums", by);
-    same(`${way}: sum and count ${sums.status} ${sums.json?.code ?? ""}`, sums.json, [15, 1]);
+    same(`${way}: sum and count ${sums.status} ${sums.json?.code ?? ""}`, sums.json, ["15", 1]);
   }
   for (const [way, by] of [["token", { token }], ["cookie", { cookie }], ["token again", { token }]] as const) {
     const r = await ask(`${api}/links/${ids[4]}`, { ...by, method: "PATCH", body: { fwWho: `by ${way}`, value0: "new" }, headers: { "If-Match": `"${1 + ["token", "cookie", "token again"].indexOf(way)}"` } });
@@ -82,5 +82,6 @@ test("names that our statements use", { timeout: 150_000 }, async (t) => {
       same(`${way}, ${round}: only some fields ${list.status} ${list.json?.code ?? ""}`, seen, wanted);
     }
   }
+  if (/system.unexpected/.test(output.stderr)) lines.push(`the app says: ${output.stderr.slice(output.stderr.indexOf("error system.unexpected")).slice(0, 900).replaceAll("\n", " / ")}`);
   assert.fail(`\nTRIAL ${engine}: ${good} right, ${lines.length} not${lines.map((line) => `\nTRIAL ${engine}: ${line}`).slice(0, 40).join("")}`);
 });
