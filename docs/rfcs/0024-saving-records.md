@@ -98,7 +98,7 @@ async run(ctx, input) {
 64. At the end, what is still held goes together with the history and the new jobs, after the tests of rule 8, in one message (RFC 16 rule 105). For most changes that is the record, the forms of its texts for searching ([RFC 28](./0028-text-without-case-and-accents.md)) and the three tables of the history.
 65. If RFC 16 does not let them go together, such as two records of one collection, they go in as few messages as it allows, in the order in which they came.
 66. A new record without a given ID has its row in `sys_record` in the same message. With a given ID, that row comes first and alone (rule 31).
-67. Everything about errors stays: rules 28, 47 and 48 hold for the write that failed. Only when two things are wrong at once can the answer be another one than before: a refusal of rule 8 now comes before `data.conflict` and `data.not_found` of a held write.
+67. Everything about errors stays: rules 28, 47 and 48 hold for the write that failed. Only when two things are wrong at once can the answer be another one than before: a refusal of rule 8, or `allocation.taken` ([RFC 40](./0040-giving-out-once.md)), can now come before `data.conflict` and `data.not_found` of a held write.
 68. If a held change does not find its record, or the record has no row yet for searching, what happened before happens now, after the message: the first ends the action, and the second is made up for with statements of their own.
 
 ### New records
