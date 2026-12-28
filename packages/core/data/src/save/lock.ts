@@ -173,7 +173,7 @@ async function lockOrLate(
  * Whether the action, or one that it calls, changes or deletes records of a collection. A field stands behind the name of
  * its collection.
  */
-function changedBy(catalog: readonly CatalogAction[], action: string): (collection: string) => boolean {
+export function changedBy(catalog: readonly CatalogAction[], action: string): (collection: string) => boolean {
   const reached = new Set([action]);
   const changed: string[] = [];
   for (const name of reached) {

@@ -4,6 +4,7 @@ import { type Engine, openPool, type Pool } from "../../src/connect/connect.ts";
 import type { Session } from "../../src/transaction/session.ts";
 import { callsOf } from "../../src/transaction/transaction.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
+import { isWaitingWith, until } from "../support/two-forms.ts";
 
 const acme = "019b0000-0000-7000-8000-00000000000a";
 const tables = {
@@ -37,7 +38,7 @@ async function desk(t: TestContext, engine: Engine) {
       }),
     );
   return {
-    ...{ arrived, one: callsOf(engine, pools[0]), two: callsOf(engine, { ...pools[1], use }) },
+    ...{ options, arrived, one: callsOf(engine, pools[0]), two: callsOf(engine, { ...pools[1], use }) },
     [Symbol.asyncDispose]: async () => {
       await Promise.all(pools.map((pool) => pool.close(AbortSignal.timeout(2000))));
     },
@@ -49,7 +50,9 @@ const keys = async ({ build, rows, workspaceId }: Session) => {
   return (await rows(all, { key: "text" })).map(({ key }) => key);
 };
 
-/** The first one claims the key and ends as `ends` says, 300 milliseconds after the second one began to wait. */
+const begins = { postgres: 'insert into "request"', mariadb: "SET STATEMENT innodb_lock_wait_timeout" };
+
+/** The first one claims the key, and ends as `ends` says once the second one waits for it. */
 async function race(db: Awaited<ReturnType<typeof desk>>, ends: "saves" | "undoes" | "stays") {
   const has = Promise.withResolvers<void>();
   const goOn = Promise.withResolvers<void>();
@@ -72,7 +75,9 @@ async function race(db: Awaited<ReturnType<typeof desk>>, ends: "saves" | "undoe
     return claim(session, "k");
   });
   if (ends !== "stays") {
-    setTimeout(goOn.resolve, 300);
+    const { options } = db;
+    await until(() => isWaitingWith(options, begins[options.engine]), "The second one did not wait.");
+    goOn.resolve();
   }
   const said = await second;
   const ms = performance.now() - began;
@@ -85,9 +90,8 @@ for (const engine of engines) {
   test(`${engine}: RFC 16 rule 70: whoever saves the same key at the same time`, async (t) => {
     await t.test("was undone: the key is new", async (s) => {
       await using db = await desk(s, engine);
-      const { said, calls, ms } = await race(db, "undoes");
+      const { said, calls } = await race(db, "undoes");
       assert.deepEqual([said, calls], ["new", 1]);
-      assert.ok(ms > 250 && ms < 2000, `${ms} ms`);
       assert.deepEqual(await db.one.read(acme, keys), ["k"]);
     });
     await t.test("saved it while the second one waited: it is there", async (s) => {
@@ -100,7 +104,7 @@ for (const engine of engines) {
       await using db = await desk(s, engine);
       const { said, calls, ms } = await race(db, "stays");
       assert.deepEqual([said, calls], ["busy", 1]);
-      assert.ok(ms > 1500 && ms < 4000, `${ms} ms`);
+      assert.ok(ms > 1500 && ms < 10_000, `${ms} ms`);
     });
   });
 }

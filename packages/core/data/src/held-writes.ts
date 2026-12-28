@@ -65,7 +65,7 @@ export function holdingOver(session: Session | HoldingSession): HoldingSession {
     run: (query) => behindThem(() => one.run(query)),
     runAll: (writes) => behindThem(() => one.runAll(writes)),
     lock: (table, ids, version) => behindThem(() => one.lock(table, ids, version)),
-    lockRow: (table, id, shape, version) => behindThem(() => one.lockRow(table, id, shape, version)),
+    lockRow: (table, id, shape, version, only) => behindThem(() => one.lockRow(table, id, shape, version, only)),
     claim: (table, row) => behindThem(() => one.claim(table, row)),
     now: () => behindThem(() => one.now()),
     tokenKeys: () => behindThem(() => one.tokenKeys()),

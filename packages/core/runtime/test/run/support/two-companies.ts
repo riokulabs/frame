@@ -27,11 +27,12 @@ import { appOf, chosen, hashOf } from "./people-app.ts";
 const ofSender = "secret-that-the-sender-has";
 const password = "a long password";
 const known = ["lead", "worker"];
-const collection = (name: string) => ({
+export const collection = (name: string, ...more: readonly object[]) => ({
   ...{ format: 1, id: `col_${name}`, name, plural: `${name}s`, scope: "workspace" },
   fields: [
     { id: `fld_${name}_name`, name: "name", type: "string", required: true, personal: false },
     { id: `fld_${name}_amount`, name: "amount", type: "integer", required: true, personal: false },
+    ...more,
   ],
 });
 const files = {
@@ -124,6 +125,8 @@ export interface Sent {
   readonly cookie?: string;
   readonly token?: string;
   readonly body?: object;
+  /** Absent: POST with a body, and GET without one. */
+  readonly method?: string;
   readonly headers?: Readonly<Record<string, string>>;
 }
 const headersOf = (
@@ -140,14 +143,8 @@ const headersOf = (
 const askAt =
   (port: number, own: string) =>
   async (path: string, sent: Sent = {}) => {
-    const { body } = sent;
-    const answer = await get(
-      port,
-      path,
-      headersOf(port, own, sent),
-      body ? "POST" : "GET",
-      body ? JSON.stringify(body) : "",
-    );
+    const { body, method = body ? "POST" : "GET" } = sent;
+    const answer = await get(port, path, headersOf(port, own, sent), method, body ? JSON.stringify(body) : "");
     return { ...answer, json: answer.body === "" ? undefined : JSON.parse(answer.body) };
   };
 /** All that an answer sets, as a browser sends them back. */

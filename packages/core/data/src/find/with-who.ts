@@ -1,9 +1,6 @@
 // Who asks, in the same statement as what they ask for (RFC 81 rules 10 to 13).
 import type { Session } from "@unpublished/database";
-import { type Guess, isSamePrincipal, principalFrom, rolesWith } from "../who/who.ts";
-
-/** It is somebody else than the question was written for, or nobody who may ask. */
-class WrongGuess extends Error {}
+import { checkGuess, type Guess, rolesWith } from "../who/who.ts";
 
 const whoOf = (session: Session, { asker }: Guess) => rolesWith(session, asker).as("who");
 
@@ -15,7 +12,7 @@ export async function rowsWithWho<Row extends Readonly<Record<string, unknown>>>
 ): Promise<readonly Omit<Row, "who">[]> {
   const rows = await read(whoOf(session, guess), { who: "json" });
   if (rows[0] !== undefined) {
-    check(guess, rows[0]["who"]);
+    checkGuess(guess, rows[0]["who"]);
   }
   return rows.map(({ who: _who, ...row }) => row);
 }
@@ -23,12 +20,5 @@ export async function rowsWithWho<Row extends Readonly<Record<string, unknown>>>
 /** Behind a list without a row: nobody came along. It shows nothing, so it may have been read a moment before. */
 export async function askWho(session: Session, guess: Guess): Promise<void> {
   const [row] = await session.rows(rolesWith(session, guess.asker), { roles: "json" });
-  check(guess, row?.roles);
-}
-
-function check({ asker, principal }: Guess, roles: unknown): void {
-  const found = principalFrom(asker, roles);
-  if (found === undefined || !isSamePrincipal(found, principal)) {
-    throw new WrongGuess("Somebody else asks than the one for whom this was written.");
-  }
+  checkGuess(guess, row?.roles);
 }

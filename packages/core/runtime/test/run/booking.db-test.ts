@@ -11,7 +11,7 @@ import { untilQuiet } from "../support/until-quiet.ts";
 import { engine } from "../support/watched-server.ts";
 import { appOf } from "./support/people-app.ts";
 import { browserAt, ofAna, signedUp, signUpOn, started as startedFor, textOf } from "./support/signing-up.ts";
-import { twoCompanies } from "./support/two-companies.ts";
+import { collection, twoCompanies } from "./support/two-companies.ts";
 
 const usual = { personal: false } as const;
 const files = {
@@ -319,11 +319,11 @@ test("S-056.1 while many book one tent without a pause, whoever only looks at th
  */
 const messages = {
   postgres: {
-    token: { nothing: 1, list: 2, change: 7, booking: 10 },
+    token: { nothing: 1, list: 2, change: 5, booking: 10 },
     cookie: { nothing: 4, list: 5, change: 10, booking: 13 },
   },
   mariadb: {
-    token: { nothing: 1, list: 2, change: 8, booking: 11 },
+    token: { nothing: 1, list: 2, change: 6, booking: 11 },
     cookie: { nothing: 5, list: 6, change: 12, booking: 15 },
   },
 }[engine];
@@ -421,16 +421,8 @@ const poor = `import { allow, defineRole } from "@unpublished/sdk";
     allow("project.read", { fields: ["name"], where: ({ record }) => record.amount.lt(3) })] });`;
 const listed = "api/v1/projects?sort=createdAt&select=name,amount&limit=9";
 
-test("(S) with a token, each list goes by the roles of that moment, and is empty for whoever may not ask any more", async (t) => {
-  const { ask, tokenFor, change } = await twoCompanies(t, {}, { "access/poor.ts": poor });
-  // Of one person. Each is remembered by itself, so both questions meet the roles of last time.
-  const [first, second] = [await tokenFor("acme"), await tokenFor("acme")];
-  const asked = async (token: string, more = "") => {
-    const { status, json } = await ask(`/w/acme/${listed}${more}`, { token });
-    return status === 200 ? json.records.map((one: object) => Object.values(one).slice(2)) : [status, json.code];
-  };
-  /** All, and then only P5, which gives an empty list to some. */
-  const seen = async () => [await asked(first), await asked(second, "&filter[name]=P5")];
+/** The roles of the one member with a token, changed past the app. */
+async function rolesOfToken(change: Awaited<ReturnType<typeof twoCompanies>>["change"]) {
   const [row] = await change("acme", ({ build, rows, workspaceId }) =>
     rows(build.selectFrom("sys_token").select("member_id").where("workspace_id", "=", workspaceId), {
       member_id: "id",
@@ -456,6 +448,81 @@ test("(S) with a token, each list goes by the roles of that moment, and is empty
           .where("role", "=", role),
       ),
     );
+  return { give, take };
+}
+
+// Small sees the projects below 3. Both may change all that they see.
+const changers = `import { allow, defineRole } from "@unpublished/sdk";
+  export const small = defineRole("small", { grants: [
+    allow("project.read", { where: ({ record }) => record.amount.lt(3) }), allow("project.update")] });
+  export const full = defineRole("full", { grants: [allow("project.read"), allow("project.update")] });`;
+
+test("(S) S-055.1 with a token, each change goes by the roles of that moment: whoever lost them saves nothing, and whoever just got them does", async (t) => {
+  // The statement that says who asks gives the whole record too, whatever its fields are called.
+  const named = { id: "fld_project_who", name: "fwWho", type: "string", personal: false };
+  const own = { "access/changers.ts": changers, "schema/project.json": JSON.stringify(collection("project", named)) };
+  const { ask, tokenFor, change, projects } = await twoCompanies(t, {}, own);
+  const token = await tokenFor("acme");
+  const { give, take } = await rolesOfToken(change);
+  const [small = "", large = ""] = [projects.acme[0], projects.acme[4]];
+  const rename = async (id: string, version: number) => {
+    const sent = {
+      method: "PATCH",
+      token,
+      body: { name: `after ${version}` },
+      headers: { "If-Match": `"${version}"` },
+    };
+    const { status, json } = await ask(`/w/acme/api/v1/projects/${id}`, sent);
+    return status === 200 ? json.version : [status, json.code];
+  };
+  const nobodys = [404, "data.not_found"];
+  const steps: readonly (readonly [string, () => Promise<unknown>, () => Promise<unknown>, unknown])[] = [
+    ["for the first time", () => give("full"), () => rename(large, 1), 2],
+    ["with the roles of last time", async () => {}, () => rename(large, 2), 3],
+    ["an old version", async () => {}, () => rename(large, 2), [412, "data.version_conflict"]],
+    [
+      "hidden by now",
+      async () => [await take("lead"), await take("full"), await give("small")],
+      () => rename(large, 3),
+      nobodys,
+    ],
+    ["hidden as last time", async () => {}, () => rename(large, 3), nobodys],
+    ["not there at all", async () => {}, () => rename(randomUUIDv7(), 3), nobodys],
+    ["one that they see", async () => {}, () => rename(small, 1), 2],
+    ["a role given a moment ago", () => give("full"), () => rename(large, 3), 4],
+    [
+      "it was taken away",
+      async () => [await take("full"), await take("small")],
+      () => rename(large, 4),
+      [403, "access.denied"],
+    ],
+    ["and again", async () => {}, () => rename(large, 4), [403, "access.denied"]],
+  ];
+  for (const [what, happens, asks, wanted] of steps) {
+    await happens();
+    assert.deepEqual(await asks(), wanted, what);
+  }
+  const saved = await change("acme", ({ build, rows, workspaceId }) => {
+    const all = build.selectFrom("project").select(["name", "version"]).where("workspace_id", "=", workspaceId);
+    return rows(all.where("id", "in", [small, large]).orderBy("version"), { name: "text", version: "integer" });
+  });
+  assert.deepEqual(saved, [
+    { name: "after 1", version: 2 },
+    { name: "after 3", version: 4 },
+  ]);
+});
+
+test("(S) with a token, each list goes by the roles of that moment, and is empty for whoever may not ask any more", async (t) => {
+  const { ask, tokenFor, change } = await twoCompanies(t, {}, { "access/poor.ts": poor });
+  // Of one person. Each is remembered by itself, so both questions meet the roles of last time.
+  const [first, second] = [await tokenFor("acme"), await tokenFor("acme")];
+  const asked = async (token: string, more = "") => {
+    const { status, json } = await ask(`/w/acme/${listed}${more}`, { token });
+    return status === 200 ? json.records.map((one: object) => Object.values(one).slice(2)) : [status, json.code];
+  };
+  /** All, and then only P5, which gives an empty list to some. */
+  const seen = async () => [await asked(first), await asked(second, "&filter[name]=P5")];
+  const { give, take } = await rolesOfToken(change);
   const suspend = () =>
     change("acme", ({ build, run, workspaceId }) =>
       run(build.updateTable("sys_member").set({ state: "suspended" }).where("workspace_id", "=", workspaceId)),

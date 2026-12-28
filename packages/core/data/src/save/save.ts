@@ -30,6 +30,7 @@ export { endJob, mostOfOneRequest, writeJobs } from "./jobs.ts";
 export { isReadable, loadedWithLinks } from "./links.ts";
 export { loadedFor } from "./loaded.ts";
 export type { Place } from "./lock.ts";
+export { type LockedRow, lockWithWho } from "./lock-with-who.ts";
 export { endOf } from "./made.ts";
 export { changeMember, lockMember, ofCore } from "./of-core.ts";
 export { collectionIn, isId, readableIn, type StoredPast, tableIn } from "./places.ts";
@@ -153,6 +154,23 @@ export interface NamedRecord {
   readonly restoredAt?: string;
 }
 
+/** What the database said about somebody with a token when they last asked. */
+export interface LastTime {
+  /**
+   * Their roles. They decide only how the first statement is written, so nothing is refused for them. Nothing in a second try, and for
+   * whoever comes for the first time or without a token.
+   */
+  roles(asker: Asker): readonly Principal[] | undefined;
+  /**
+   * As the first statement of the transaction: locks the one record that this action changes, and says whether those roles hold now.
+   * `true`: they do, and `begin` has the record. `false`: ask who it is, and go on in this transaction as without them. If somebody else
+   * asks by now, all of it runs once more without them.
+   */
+  lock(asker: Asker, action: string, named: NamedRecord & { readonly seen?: Seen }): Promise<boolean>;
+  /** What the database has just said. */
+  remember(asker: Asker, found: readonly Principal[]): void;
+}
+
 /** One try of one action. */
 export interface Save {
   /** Something is allowed only if each of `bearers` may do it. */
@@ -198,6 +216,8 @@ export interface RequestKey {
 export interface Attempt {
   /** For the roles of the caller, which are read again. */
   readonly at: At;
+  /** For whoever asks once more. Absent: the store knows nobody from last time. */
+  readonly lastTime?: LastTime;
   /** Waits for somebody who is saving the same key. After "there" and "busy" the transaction can only end. */
   claimKey(key: RequestKey, inputHash: string): Promise<"new" | "there" | "busy">;
   saveAnswer(key: RequestKey, answer: Json): Promise<void>;
