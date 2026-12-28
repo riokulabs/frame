@@ -129,15 +129,19 @@ export function tries(call: Ready, signal: AbortSignal): Tries {
     const output = outputOf(world, action, checked);
     endIf(await look()); // The log has what was rejected.
     if (!part.repeated) {
+      const refusedLate = (error: unknown) => endOfSave(world, action, request, error);
       const ofRequest = { found: sent, isJob: job !== undefined };
-      await refuseHidden(world, save, enqueued.named(), ofRequest);
-      const follow = async (happened: readonly Happened[]) => {
+      // It can read, and then what the action has changed is written before that.
+      await refuseHidden(world, save, enqueued.named(), ofRequest).catch(refusedLate);
+      const follow = async (happened: readonly Happened[], settle: () => Promise<void>) => {
+        if (happened.some(({ name }) => world.follows?.has(name))) {
+          await settle();
+        }
         const named = startFollowing({ world, action, now, save }, happened, enqueued);
         await refuseHidden(world, save, named, ofRequest);
         dueJobs.count = jobs.filter(({ after }) => after === 0).length;
       };
-      const ended = save.end(events, jobs, follow);
-      await ended.catch((error: unknown) => endOfSave(world, action, request, error));
+      await save.end(events, jobs, follow).catch(refusedLate);
     }
     // Always with the rights of who asks: the role of `runsAs` may know more.
     const sight = sightOf(save, about, asking);

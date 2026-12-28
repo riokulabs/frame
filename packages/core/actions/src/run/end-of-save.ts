@@ -1,6 +1,6 @@
 // What the caller hears if the changes of an action cannot be saved at its end. Its code is over by then, so none can catch it.
 import type { CatalogAction } from "@unpublished/contracts";
-import { DataError, RaisedDataError, TakenError } from "@unpublished/data";
+import { DataError, RaisedDataError, RefusedWriteError, TakenError } from "@unpublished/data";
 import { isPlain } from "../plain-object.ts";
 import { type ActionFailure, failureOfData, refused } from "./answer.ts";
 import { reportTooMany } from "./chain.ts";
@@ -14,7 +14,7 @@ export function endOfSave(world: World, action: CatalogAction, { input, job }: A
   if (error instanceof TakenError) {
     throw new Ended(takenIn(action, isPlain(input) ? (input as Readonly<Record<string, unknown>>) : {}, error));
   }
-  if (error instanceof DataError && error.code === "input.invalid") {
+  if (error instanceof RefusedWriteError || (error instanceof DataError && error.code === "input.invalid")) {
     // Only an action of the model gives the caller's input to the record as it is. Otherwise, code asked for so much.
     throw new Ended(action.source === "code" ? failed(world, action, error) : failureOfData(error, action));
   }

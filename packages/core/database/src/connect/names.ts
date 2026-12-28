@@ -8,6 +8,8 @@ const mostNames = 100;
 /** Whether there are names, for all connections of one database. */
 export interface Names {
   mayHave(text: string): boolean;
+  /** Not once the server has said that it cannot keep them. */
+  areKept(): boolean;
   /**
    * The server refused a statement with a name. True: the reason was the name, and without one it can go through. The caller of the
    * database is not to hear of it.
@@ -15,8 +17,10 @@ export interface Names {
   refused(code: string | number | undefined, text: string): boolean;
 }
 
+/** MariaDB prepares no more statements: all connections of a server together may have only so many (RFC 81 rule 7). */
+export const tooManyPrepared = 1461;
 /** It does not know the name, or has it already: a program in between gives each transaction another connection. */
-const lost: ReadonlySet<unknown> = new Set(["26000", "42P05"]);
+const lost: ReadonlySet<unknown> = new Set(["26000", "42P05", tooManyPrepared]);
 /** The answer has other columns than when the server read the text, as after a migration. */
 const otherForm = "0A000";
 
@@ -26,6 +30,7 @@ export function namesFor(onOff: () => void = () => {}): Names {
   const without = new Set<string>();
   return {
     mayHave: (text) => isOn && !without.has(text),
+    areKept: () => isOn,
     refused(code, text) {
       if (code === otherForm) {
         without.add(text);

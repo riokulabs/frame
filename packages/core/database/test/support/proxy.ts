@@ -2,7 +2,7 @@
 import { once } from "node:events";
 import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import type { TestContext } from "node:test";
-import type { DatabaseOptions } from "../../src/connect/connect.ts";
+import type { DatabaseOptions, Engine } from "../../src/connect/connect.ts";
 
 interface Plan {
   /** The statement that starts it. It must not have been sent before on the same connection: MariaDB remembers its text. */
@@ -14,6 +14,27 @@ interface Plan {
   readonly does: "cut" | "hold" | "delay";
   /** For `cut`: the client still hears the answer up to the end of this. */
   readonly after?: string;
+}
+
+/** Stands behind the 4 bytes at the head of each message to MariaDB. */
+const prepare = 0x16;
+/** The driver of MariaDB prepares a statement that has values: the server answers to its text first, and does it later. */
+export const answersBefore = ({ engine }: Pick<DatabaseOptions, "engine">, said: Buffer): number =>
+  engine === "mariadb" && said[4] === prepare ? 1 : 0;
+
+/** Gives the client another number for its connection than the server did, as a program does that shares connections. */
+function giveNumber(engine: Engine | undefined, server: Socket): void {
+  const change = (said: Buffer) => {
+    // PostgreSQL has a message for it, with its length. MariaDB writes it behind the version, which ends with a zero.
+    const at = engine === "postgres" ? said.indexOf("K\0\0\0\f", 0, "latin1") + 5 : said.indexOf(0, 5) + 1;
+    if (at >= 5) {
+      said.writeUInt8(said.readUInt8(at) ^ 1, at);
+      server.off("data", change);
+    }
+  };
+  if (engine !== undefined) {
+    server.on("data", change); // Before whoever passes it on.
+  }
 }
 
 function cutAfter(client: Socket, answer: Buffer, after: string | undefined): void {
@@ -28,9 +49,7 @@ function cutAfter(client: Socket, answer: Buffer, after: string | undefined): vo
  * The same server at another port. But for `delay`, it passes on what the client says. The plan begins when the server has done the
  * statement, so its answer is there, and only the client does not know it.
  */
-export async function proxyTo(t: TestContext, options: DatabaseOptions) {
-  // The driver of MariaDB sends the text first, waits for an answer, and then lets the server do it.
-  const answersBefore = options.engine === "mariadb" ? 1 : 0;
+export async function proxyTo(t: TestContext, options: DatabaseOptions, isShared = false) {
   const lines = new Set<readonly [Socket, Socket]>();
   const held: (() => void)[] = [];
   const said: string[] = [];
@@ -39,11 +58,12 @@ export async function proxyTo(t: TestContext, options: DatabaseOptions) {
     const real = connect(Number(options.port), options.host);
     const line = [client, real] as const;
     lines.add(line);
+    giveNumber(isShared ? options.engine : undefined, real);
     /** Settled when the statement passes: a test can take its plan back before the server has answered. */
     let due: (Omit<Plan, "at"> & { answersLeft: number }) | undefined;
     let isHeld = false;
     let isDelayed = false;
-    client.on("data", (data) => {
+    client.on("data", (data: Buffer) => {
       said.push(data.toString("latin1"));
       const isMeant = plan?.at.test(data.toString("latin1")) === true;
       isDelayed ||= isMeant && plan?.does === "delay";
@@ -52,7 +72,7 @@ export async function proxyTo(t: TestContext, options: DatabaseOptions) {
         return;
       }
       if (plan !== undefined && isMeant) {
-        due = { ...plan, answersLeft: answersBefore };
+        due = { ...plan, answersLeft: answersBefore(options, data) };
       }
       real.write(data);
     });
@@ -99,7 +119,7 @@ export async function proxyTo(t: TestContext, options: DatabaseOptions) {
       plan = next;
     },
     /** Everything that clients said, in its order. */
-    said: () => said.join(""),
+    said: () => said.join("\0"),
     /** How many answers were kept back until now. */
     kept: () => held.length,
     /** Gives the answers that were kept back. */

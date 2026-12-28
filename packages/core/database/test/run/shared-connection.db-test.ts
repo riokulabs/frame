@@ -2,12 +2,13 @@
 // another connection, so whatever is sent outside of one stays with somebody else.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Database, openDatabase } from "../../src/connect/connect.ts";
+import { type Database, type Engine, openDatabase } from "../../src/connect/connect.ts";
 import { accountProblem } from "../../src/database-account.ts";
 import { clockOf } from "../../src/run/clock.ts";
 import { lookAtDatabases } from "../../src/run/look.ts";
 import { makeMissingMonths } from "../../src/run/missing-months.ts";
 import { announce, fits, listFits, startSigns, withdraw } from "../../src/run/run.ts";
+import { numberOf, proofOfSettings, settingsThatStay } from "../../src/transaction/settings.ts";
 import { expanded, first } from "../support/contracting.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { cleaning, proxyTo } from "../support/proxy.ts";
@@ -17,7 +18,7 @@ import { askServer } from "../support/tables-on-server.ts";
 /** From the beginning of a transaction to its end. */
 const transactions = {
   postgres: /BEGIN ISOLATION LEVEL [\s\S]*?(?:COMMIT(?!TED)|ROLLBACK)/gu,
-  mariadb: /START TRANSACTION READ [\s\S]*?(?:COMMIT(?!TED)|ROLLBACK)/gu,
+  mariadb: /SET NAMES [^\0]* autocommit = 0[\s\S]*?(?:COMMIT(?!TED)|ROLLBACK)/gu,
 };
 /** A question about a table, the clock or the account, or a call. On MariaDB each transaction says its settings before it begins. */
 const questions = {
@@ -27,6 +28,12 @@ const questions = {
 /** Asked when a connection is opened, and to hear if the server is there. They set nothing and read no table of the app. */
 const ofTheLine =
   /^SELECT (?:1|VERSION\(\) AS version|VARIABLE_VALUE AS members FROM information_schema\.GLOBAL_STATUS WHERE VARIABLE_NAME = 'WSREP_CLUSTER_SIZE'|current_setting\('server_version_num'\).*)$/u;
+/** Given to a connection to the server itself, once it has said that it is one. A program in between never gets them. */
+const stays = settingsThatStay;
+const ofSettling = (engine: Engine) => [
+  `SELECT ${numberOf[engine]} AS number`,
+  `SELECT ${proofOfSettings[engine]} AS proof`,
+];
 /** The last month that is there. */
 const last = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 6, 1)).toISOString().slice(0, 7);
 const dropLast = {
@@ -88,8 +95,15 @@ for (const engine of engines) {
         const before = [lineToRecords.said().length, lineToList.said().length] as const;
         await ask();
         const said = lineToRecords.said().slice(before[0]) + lineToList.said().slice(before[1]);
-        const left = said.replace(transactions[engine], "").replaceAll(cleaning, "").match(questions[engine]) ?? [];
-        const found = left.map((text) => text.replace(/\s+/gu, " ").trim()).filter((text) => !ofTheLine.test(text));
+        const left =
+          said
+            .replace(transactions[engine], "")
+            .replaceAll(cleaning, "")
+            .replaceAll(stays[engine], "")
+            .match(questions[engine]) ?? [];
+        const found = left
+          .map((text) => text.replace(/\s+/gu, " ").trim())
+          .filter((text) => !ofTheLine.test(text) && !ofSettling(engine).includes(text));
         // Without this, a question that was not seen at all would look right.
         const hasOne = said.search(transactions[engine]) !== -1;
         // The sign is saved before the release looks whether a newer one began. In one transaction, neither would see the other.
@@ -102,6 +116,20 @@ for (const engine of engines) {
       assert.deepEqual(outside, Object.fromEntries(Object.keys(asked).map((name) => [name, []])));
     } finally {
       await Promise.all(open.map((one) => one.close(AbortSignal.timeout(2000))));
+    }
+  });
+
+  test(`${engine}: (S) behind a program that shares connections, no setting is left on one that others get`, async (t) => {
+    const { database: records } = await expanded(t, engine, first);
+    for (const isShared of [false, true]) {
+      const line = await proxyTo(t, records, isShared);
+      const database = await openDatabase({ ...line.options, max: 1 });
+      try {
+        await database.read(idOf(1), async (session) => session.now());
+      } finally {
+        await database.close(AbortSignal.timeout(2000));
+      }
+      assert.equal(line.said().includes(stays[engine]), !isShared, `shared: ${isShared}`);
     }
   });
 }

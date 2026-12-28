@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import type { TestContext } from "node:test";
 import type { DatabaseOptions } from "../../src/connect/connect.ts";
+import { answersBefore } from "./proxy.ts";
 
 /** What changes a table, fills one of the framework or ends a step in the journal. The table that each run only tries out does not count. */
 const changes =
@@ -32,8 +33,6 @@ export async function mortal(
   death?: Death,
   onHeard?: (text: string) => void,
 ) {
-  // The driver of MariaDB sends the text first, waits for an answer, and then lets the server do it.
-  const answersBefore = options.engine === "mariadb" ? 1 : 0;
   const open = new Set<Socket>();
   const heard: string[] = [];
   let asked = 0;
@@ -49,7 +48,7 @@ export async function mortal(
     open.add(client).add(server);
     client.on("error", () => {}).on("close", () => server.destroy());
     server.on("error", () => {}).on("close", () => client.destroy());
-    client.on("data", (data) => {
+    client.on("data", (data: Buffer) => {
       const said = data.toString("latin1");
       asked += /pg_stat_activity|information_schema\.processlist/.test(said) ? 1 : 0;
       const [text] = isProcedure.test(said) ? [] : (changes.exec(said) ?? []);
@@ -59,7 +58,7 @@ export async function mortal(
           kill();
           return;
         }
-        left = isEnd ? answersBefore : undefined;
+        left = isEnd ? answersBefore(options, data) : undefined;
         heard.push(text);
         onHeard?.(text);
       }

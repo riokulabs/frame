@@ -32,8 +32,18 @@ export type Locks = (
 ) => Promise<readonly string[]>;
 
 /** By the name of the collection and then by ID, so that two actions with the same records do not block each other. */
-export function locksOf({ tables, session }: Pick<Place, "tables" | "session">): Locks {
+export function locksOf(place: Pick<Place, "model" | "tables" | "session">, known?: Pick<Known, "lock">): Locks {
+  const { tables, session } = place;
   const held = new Set<string>();
+  const lock = async (wanted: AnyCollection, ids: readonly string[], version?: number): Promise<readonly string[]> => {
+    const collection = place.model.collections.find(({ name }) => name === wanted.name);
+    const [id, ...others] = ids;
+    if (known === undefined || collection === undefined || id === undefined || others.length > 0) {
+      return session.lock(tableIn(tables, wanted).name, ids, version);
+    }
+    // Its row comes along, as it is after the wait. So it is not read once more.
+    return (await known.lock({ collection, id }, version)) ? [id] : [];
+  };
   return async (wanted, version) => {
     const locked: string[] = [];
     const byName = Map.groupBy(wanted, ({ collection }) => collection.name);
@@ -42,7 +52,7 @@ export function locksOf({ tables, session }: Pick<Place, "tables" | "session">):
       const ids = [...new Set(records.map(({ id }) => id))].filter((id) => isId(id) && !held.has(`${name} ${id}`));
       const [first] = records;
       if (first !== undefined && ids.length > 0) {
-        const found = await session.lock(tableIn(tables, first.collection).name, ids, version);
+        const found = await lock(first.collection, ids, version);
         // Without a version, one that is not there counts as locked too: nobody asks for it again.
         const now = version === undefined ? ids : ids.filter((id) => found.includes(id));
         now.forEach((id) => {

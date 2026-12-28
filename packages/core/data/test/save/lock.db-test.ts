@@ -34,13 +34,20 @@ async function desk(t: TestContext) {
     await begun(session, tables).create({ id: kim, name: "Kim" }, "customer");
     await session.run(changeOf(session, first, { customer_id: kim }));
   });
-  /** Runs one action in a transaction of its own. `on` sees each lock before it is sent. */
+  /** Runs one action in a transaction of its own. `around` sends each lock. */
   const act = <T>(
     acting: Acting,
     work: (action: ReturnType<typeof begun>, session: Session) => Promise<T>,
-    lock: (session: Session) => Session["lock"] = (session) => session.lock,
+    around: <A>(table: string, lock: () => Promise<A>) => Promise<A> = (_, lock) => lock(),
   ) =>
-    database.transaction(acme, (session) => work(begun({ ...session, lock: lock(session) }, tables, acting), session));
+    database.transaction(acme, (session) => {
+      const locking: Session = {
+        ...session,
+        lock: (table, ...given) => around(table, () => session.lock(table, ...given)),
+        lockRow: (table, ...given) => around(table, () => session.lockRow(table, ...given)),
+      };
+      return work(begun(locking, tables, acting), session);
+    });
   const load = (named: Named, acting = does("ticket.close")) => act(acting, ({ save }) => save.load(named));
   /** What somebody else does meanwhile, from another process: a call inside that of an action would be part of it. */
   const change = (id: string, values: object, workspace = acme) =>
@@ -77,9 +84,9 @@ test(`${engine}: rule 2: two actions that name the same records in opposite orde
         await begins[own === 0 ? 1 : 0].promise;
         await save.load(named);
       },
-      (session) => async (table, ids) => {
+      async (table, lock) => {
         tables[own].push(table);
-        const there = await session.lock(table, ids);
+        const there = await lock();
         // Each holds its first lock until the other has one too. In one order, the other cannot get any.
         locked[own].resolve();
         await Promise.race([locked[own === 0 ? 1 : 0].promise, sleep(250)]);

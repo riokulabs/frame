@@ -3,7 +3,7 @@ import type { Asker, Principal } from "@unpublished/access";
 import type { DataAccess, Json, ReadAccess, RecordValues, Ref, Seen } from "@unpublished/contracts";
 import type { Happened } from "./happened.ts";
 
-export { DataError, isWrongQuestion, noteCall, notYet, RaisedDataError } from "../error.ts";
+export { DataError, isWrongQuestion, noteCall, notYet, RaisedDataError, RefusedWriteError } from "../error.ts";
 export {
   type About,
   type AskingPast,
@@ -173,13 +173,13 @@ export interface Save {
   /** Only the records and fields that each reader may read, and never a secret. */
   changed(readers: readonly Principal[]): readonly Change[];
   /**
-   * Step 11 of RFC 23. `follow` is called once all is checked and before anything of it is written. It can add to `jobs`, and
-   * what it throws ends the action.
+   * Step 11 of RFC 23. `follow` is called once all is checked and before the history is written. It can add to `jobs`, and what it throws
+   * ends the action. It calls `settle` before code of an app runs, so that nothing is refused after that code has heard of it.
    */
   end(
     events: readonly Emitted[],
     jobs?: readonly NewJob[],
-    follow?: (happened: readonly Happened[]) => Promise<void>,
+    follow?: (happened: readonly Happened[], settle: () => Promise<void>) => Promise<void>,
   ): Promise<void>;
 }
 

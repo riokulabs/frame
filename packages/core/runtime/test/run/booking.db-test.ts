@@ -11,6 +11,7 @@ import { untilQuiet } from "../support/until-quiet.ts";
 import { engine } from "../support/watched-server.ts";
 import { appOf } from "./support/people-app.ts";
 import { browserAt, ofAna, signedUp, signUpOn, started as startedFor, textOf } from "./support/signing-up.ts";
+import { twoCompanies } from "./support/two-companies.ts";
 
 const usual = { personal: false } as const;
 const files = {
@@ -39,6 +40,13 @@ const files = {
     ],
     takes: [{ id: "tak_ln_chair", thing: "pool", during: "period", of: "size", amount: "chairs" }],
   },
+  "schema/part.json": {
+    ...{ format: 1, id: "col_part", name: "part", plural: "parts", scope: "workspace" },
+    fields: [
+      { id: "fld_pt_code", name: "code", type: "string", max: 5, required: true, unique: true, ...usual },
+      { id: "fld_pt_pool", name: "pool", type: "relation", target: "pool", ...usual },
+    ],
+  },
   "schema/booking.json": {
     ...{ format: 1, id: "col_booking", name: "booking", plural: "bookings", scope: "workspace" },
     fields: [
@@ -64,7 +72,7 @@ const files = {
     const booking = ["create", "read", "update", "delete", "restore", "cancel", "reopen"].map((verb) => allow("booking." + verb));
     const orders = ["booking.order", "booking.promise", "desk.note.quick"].map((name) => allow(name));
     export const lead = defineRole("lead", { grants: [allow(["tent.create", "tent.read", "tent.update", "pool.create", "pool.read"]), allow("core.token.create"),
-      allow(["loan.create", "loan.read", "loan.update"]), ...booking, ...orders] });
+      allow(["loan.create", "loan.read", "loan.update"]), allow(["part.create", "part.read", "part.update", "part.twice", "pool.delete"]), ...booking, ...orders] });
     export const clerk = defineRole("clerk", { grants: [...booking, ...orders, allow("tent.read", {
       where: ({ record, principal }) => record.createdBy.eq(principal.member) })] });
     export const reader = defineRole("reader", { grants: [allow(["tent.read", "booking.read"])] });`,
@@ -79,6 +87,13 @@ const files = {
         else await data.booking!.create({ tent, period: { start, end } });
         // Its job is written after all is given out, and right before the end.
         if (how === "also") later(promised, { tent, start: "2098-01-01T08:00:00Z", end: "2098-01-01T09:00:00Z" });
+        return {};
+      } });`,
+  "features/parts.ts": `import { defineAction, string } from "@unpublished/sdk";
+    export const twice = defineAction("part.twice", { summary: "Adds", input: { code: string({ required: true }) }, output: {},
+      risk: "low", writes: ["part"],
+      async run({ data }, { code }) {
+        await data.part!.create({ code }).catch((error) => console.error("the code heard " + error.code + " of " + error.fields));
         return {};
       } });`,
   "node_modules/desk/package.json": { type: "module" },
@@ -178,6 +193,50 @@ test("(S) taken is said with the fields that were sent, over each way that an ap
   assert.deepEqual(await ask("POST", `/api/v1/bookings/${other.id}/restore`), taken);
 });
 
+test("S-055.1 whoever sends what the database refuses hears which field it was, and nothing of it is saved", async (t) => {
+  const { ask, holdAt, database, workspace, output } = await desk(t);
+  const pool = async () => String((await ask("POST", "/api/v1/pools", { size: 1 })).id);
+  await ask("POST", "/api/v1/parts", { code: "one" });
+  const { id } = await ask("POST", "/api/v1/parts", { code: "two", pool: await pool() });
+  const change = (body: object, seen = 1) =>
+    ask("PATCH", `/api/v1/parts/${id}`, body, ana, { "If-Match": `"${seen}"` });
+  const make = (body: object) => ask("POST", "/api/v1/parts", body);
+  /** Somebody deletes the pool after it was looked up, and right before the part is written. */
+  const withPoolGone = async (send: typeof make, code: string) => {
+    const gone = await pool();
+    const held = holdAt(code);
+    const answer = send({ code, pool: gone });
+    const letGo = await held;
+    await ask("DELETE", `/api/v1/pools/${gone}`);
+    letGo();
+    return answer;
+  };
+  const takenCode = [409, "data.conflict", ["code"]];
+  const goneTarget = [404, "data.not_found", ["pool"]];
+  const tooLong = [422, "input.invalid", ["code"]];
+  const cases: Readonly<Record<string, readonly [answer: () => Promise<unknown>, wanted: readonly unknown[]]>> = {
+    "a new record with a value that is taken": [() => make({ code: "one" }), takenCode],
+    "a change to a value that is taken": [() => change({ code: "one" }), takenCode],
+    "a new record whose target has just gone": [() => withPoolGone(make, "new-1"), goneTarget],
+    "a change whose target has just gone": [() => withPoolGone(change, "new-2"), goneTarget],
+    "a new record with a value that is too long": [() => make({ code: "longer" }), tooLong],
+    "a change to a value that is too long": [() => change({ code: "longer" }), tooLong],
+    "a change of an old version": [() => change({ code: "three" }, 7), [412, "data.version_conflict", undefined]],
+    "code that goes on after it was refused": [() => ask("POST", "/api/v1/parts/twice", { code: "one" }), takenCode],
+  };
+  for (const [name, [answer, wanted]] of Object.entries(cases)) {
+    assert.deepEqual(await answer(), wanted, name);
+  }
+  // It hears it where it asked, and not only after its end.
+  assert.match(output.stderr, /the code heard data\.conflict of code/);
+  const codes = await database.read(workspace, ({ build, rows }) =>
+    rows(build.selectFrom("part").select("code").where("workspace_id", "=", workspace).orderBy("code"), {
+      code: "text",
+    }),
+  );
+  assert.deepEqual(codes, [{ code: "one" }, { code: "two" }]);
+});
+
 test("(S) a tent that is hidden, of another company or not there gives one answer, taken or free", async (t) => {
   const { ask, tent, book, count, database, workspace } = await desk(t);
   const [free, busy, foreign, foreignBusy] = [await tent(), await tent(), randomUUIDv7(), randomUUIDv7()];
@@ -260,12 +319,12 @@ test("S-056.1 while many book one tent without a pause, whoever only looks at th
  */
 const messages = {
   postgres: {
-    token: { nothing: 1, list: 5, change: 12, booking: 14 },
-    cookie: { nothing: 4, list: 5, change: 15, booking: 17 },
+    token: { nothing: 1, list: 2, change: 7, booking: 10 },
+    cookie: { nothing: 4, list: 5, change: 10, booking: 13 },
   },
   mariadb: {
-    token: { nothing: 3, list: 16, change: 30, booking: 34 },
-    cookie: { nothing: 14, list: 16, change: 41, booking: 45 },
+    token: { nothing: 1, list: 2, change: 8, booking: 11 },
+    cookie: { nothing: 5, list: 6, change: 12, booking: 15 },
   },
 }[engine];
 type Counted = keyof typeof messages.token;
@@ -354,4 +413,85 @@ test("a request sends exactly so many messages to the database, with a token and
     }
   }
   assert.deepEqual(counted, messages);
+});
+
+// Poor sees the projects below 3, and no amount.
+const poor = `import { allow, defineRole } from "@unpublished/sdk";
+  export const poor = defineRole("poor", { grants: [
+    allow("project.read", { fields: ["name"], where: ({ record }) => record.amount.lt(3) })] });`;
+const listed = "api/v1/projects?sort=createdAt&select=name,amount&limit=9";
+
+test("(S) with a token, each list goes by the roles of that moment, and is empty for whoever may not ask any more", async (t) => {
+  const { ask, tokenFor, change } = await twoCompanies(t, {}, { "access/poor.ts": poor });
+  // Of one person. Each is remembered by itself, so both questions meet the roles of last time.
+  const [first, second] = [await tokenFor("acme"), await tokenFor("acme")];
+  const asked = async (token: string, more = "") => {
+    const { status, json } = await ask(`/w/acme/${listed}${more}`, { token });
+    return status === 200 ? json.records.map((one: object) => Object.values(one).slice(2)) : [status, json.code];
+  };
+  /** All, and then only P5, which gives an empty list to some. */
+  const seen = async () => [await asked(first), await asked(second, "&filter[name]=P5")];
+  const [row] = await change("acme", ({ build, rows, workspaceId }) =>
+    rows(build.selectFrom("sys_token").select("member_id").where("workspace_id", "=", workspaceId), {
+      member_id: "id",
+    }),
+  );
+  const member = String(row?.member_id);
+  const give = (role: string) =>
+    change("acme", ({ build, run, workspaceId }) => {
+      const given = { workspace_id: workspaceId, member_id: member, role };
+      return run(
+        build
+          .insertInto("sys_member_role")
+          .values({ ...given, given_at: stored("datetime", "2026-12-28T10:00:00.000Z") }),
+      );
+    });
+  const take = (role: string) =>
+    change("acme", ({ build, run, workspaceId }) =>
+      run(
+        build
+          .deleteFrom("sys_member_role")
+          .where("workspace_id", "=", workspaceId)
+          .where("member_id", "=", member)
+          .where("role", "=", role),
+      ),
+    );
+  const suspend = () =>
+    change("acme", ({ build, run, workspaceId }) =>
+      run(build.updateTable("sys_member").set({ state: "suspended" }).where("workspace_id", "=", workspaceId)),
+    );
+  const all = [[1, 2, 3, 4, 5].map((amount) => [`P${amount}`, amount]), [["P5", 5]]];
+  const few = [
+    [
+      ["P1", ["amount"]],
+      ["P2", ["amount"]],
+    ],
+    [],
+  ];
+  const refused = (status: number, code: string) => Array(2).fill([status, code]);
+  const steps: readonly (readonly [string, () => Promise<unknown>, unknown])[] = [
+    ["at first", async () => {}, all],
+    ["another role in its place", async () => [await take("lead"), await give("poor")], few],
+    ["one more role", () => give("worker"), all],
+    ["one role less", () => take("worker"), few],
+    ["no role", () => take("poor"), refused(403, "access.denied")],
+    ["a role again", () => give("worker"), all],
+    ["suspended", suspend, refused(401, "auth.principal_inactive")],
+  ];
+  for (const [what, happens, wanted] of steps) {
+    await happens();
+    // The first one finds other roles than last time, and the second one the same.
+    assert.deepEqual([await seen(), await seen()], [wanted, wanted], what);
+  }
+});
+
+test("(S) two companies ask the same with the same role, one right after the other, and each gets its own", async (t) => {
+  const { ask, tokenFor } = await twoCompanies(t, { APP__CORE__DATABASE_CONNECTIONS: "1" });
+  const [acme, birch] = [await tokenFor("acme"), await tokenFor("birch")];
+  const amounts = async (company: string, token: string) =>
+    (await ask(`/w/${company}/${listed}`, { token })).json.records.map(({ amount }: { amount: number }) => amount);
+  for (const time of ["the first time", "with what is known by then"]) {
+    assert.deepEqual(await amounts("acme", acme), [1, 2, 3, 4, 5], time);
+    assert.deepEqual(await amounts("birch", birch), [10, 20, 30, 40, 50], time);
+  }
 });

@@ -36,6 +36,8 @@ const cleaning =
   "CLOSE ALL; SET SESSION AUTHORIZATION DEFAULT; RESET ALL; UNLISTEN *; SELECT pg_catalog.pg_advisory_unlock_all(); " +
   "DISCARD TEMP; DISCARD SEQUENCES";
 
+const withBehind = (text: string, behind: string | undefined) => (behind === undefined ? text : `${text}; ${behind}`);
+
 /** The driver calls this for each statement of a message. Its types leave it out. */
 interface AnsweredQuery extends Query {
   handleCommandComplete?: (answer: { readonly text: string }, connection: unknown) => unknown;
@@ -106,15 +108,16 @@ export async function openPostgres(options: DatabaseOptions, socket: Socket): Pr
           client.query(Object.assign(query, { name }));
         }),
       ),
-    async clean() {
-      await client.query(cleaning);
+    async clean(behind) {
+      await client.query(withBehind(cleaning, behind));
       refuseIfOpen();
     },
-    async finish(how, onAnswer) {
+    async finish(how, onAnswer, { cleans, settings }) {
       // The driver has one error for the whole message, also when only the cleaning failed. So the answers are read as they come.
       await new Promise<void>((resolve, reject) => {
-        const query: AnsweredQuery = new DriverQuery(`${how}; ${cleaning}`, (error) =>
-          error ? reject(error) : resolve(),
+        const query: AnsweredQuery = new DriverQuery(
+          cleans ? withBehind(`${how}; ${cleaning}`, settings) : how,
+          (error) => (error ? reject(error) : resolve()),
         );
         const { handleCommandComplete } = query;
         query.handleCommandComplete = function (answer, connection) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ActionContext, type DataErrorCode, defineAction, id, string } from "@unpublished/contracts";
-import { RaisedDataError } from "@unpublished/data";
+import { RaisedDataError, RefusedWriteError } from "@unpublished/data";
 import { ana, appOf, codeOf, tom } from "../support/runner.ts";
 
 let runs = 0;
@@ -216,6 +216,23 @@ test("(S) what does not hold at the end of an action is told like at its beginni
       assert.partialDeepStrictEqual(await ends(code, action), told);
     }
   }
+});
+
+test("(S) S-055.1 a link whose target has just gone is named to whoever sent it, and the hidden record of an event is not", async () => {
+  const ends = async (error: Error, action: string) => {
+    const app = appOf({ definitions: [robot], rights: ["note.create", "note.robot"], refuseEnd: () => error });
+    const answer = await app.run(action, good);
+    assert.deepEqual(app.data.saved, []);
+    return answer;
+  };
+  const gone = ["data.not_found", "There is no such record, or you may not see it.", ["customer"]] as const;
+  const [code, message, fields] = gone;
+  assert.partialDeepStrictEqual(await ends(new RefusedWriteError(...gone), "note.create"), { code, message, fields });
+  const ofEvent = await ends(new RaisedDataError(...gone), "note.create");
+  assert.deepEqual([codeOf(ofEvent), "fields" in ofEvent], [code, false]);
+  // What code has written with the role of another is not for whoever asked.
+  const ofRole = await ends(new RefusedWriteError(...gone), "note.robot");
+  assert.deepEqual([codeOf(ofRole), "fields" in ofRole], ["action.failed", false]);
 });
 
 test("RFC 24 rule 20: a state that code gives is told like all else that no definition can name", async () => {

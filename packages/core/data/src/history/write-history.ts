@@ -2,6 +2,7 @@
 import { randomBytes } from "node:crypto";
 import type { Json } from "@unpublished/contracts";
 import { type Session, stored } from "@unpublished/database";
+import { atOnce, type Put } from "../held-writes.ts";
 import type { ChangePart, CommitHead } from "../save/save.ts";
 import { inGroups } from "../statement-size.ts";
 import type { FieldChange, RecordChange } from "./collect.ts";
@@ -30,8 +31,9 @@ export async function writeHistory(
   parts: readonly ChangePart[],
   runs: readonly RecordChange[],
   events: readonly WrittenEvent[] = [],
+  put: Put = atOnce(session),
 ): Promise<void> {
-  await writeCommit(session, head, parts, events);
+  await writeCommit({ session, put }, head, parts, events);
   // A new record is in the history also when all its fields are empty, and a deleted one has none.
   const entries = runs
     .filter(({ kind, fields }) => kind !== "update" || fields.length > 0)
@@ -41,25 +43,24 @@ export async function writeHistory(
   }
   // All rows of one action have the same time, and so stand in the same month.
   const always = { workspace_id: session.workspaceId, at: stored("datetime", head.now) };
-  await session.run(
-    session.build.insertInto("sys_change").values(
-      entries.map(({ run: { collection, id, version, part, kind }, fields }) => ({
-        ...{ ...always, record: id, version, commit: head.id, part, kind },
-        ...{ collection: `${collection.owner}.${collection.id}`, fields: stored("json", fields) },
-      })),
-    ),
-  );
+  const rows = entries.map(({ run: { collection, id, version, part, kind }, fields }) => ({
+    ...{ ...always, record: id, version, commit: head.id, part, kind },
+    ...{ collection: `${collection.owner}.${collection.id}`, fields: stored("json", fields) },
+  }));
+  const texts = entries.map(({ fields }) => fields);
+  await put({ into: "sys_change", query: session.build.insertInto("sys_change").values(rows), values: texts });
   const kept = entries.flatMap(({ run, values }) => (values === undefined ? [] : [{ run, values }]));
   for (const group of inGroups(kept, ({ values }) => values)) {
-    const rows = group.map(({ run: { id, version }, values }) => ({
+    const kept = group.map(({ run: { id, version }, values }) => ({
       ...{ ...always, record: id, version, values: stored("json", values) },
     }));
-    await session.run(session.build.insertInto("sys_change_values").values(rows));
+    const query = session.build.insertInto("sys_change_values").values(kept);
+    await put({ into: "sys_change_values", query, values: group.map(({ values }) => values) });
   }
 }
 
 async function writeCommit(
-  session: Session,
+  { session, put }: { readonly session: Session; readonly put: Put },
   head: WrittenHead,
   parts: readonly ChangePart[],
   events: readonly WrittenEvent[],
@@ -70,12 +71,11 @@ async function writeCommit(
     ...(by === undefined ? {} : { by }),
     ...(causedBy === undefined ? {} : { causedBy }),
   }));
-  await session.run(
-    session.build.insertInto("sys_commit").values({
-      ...{ workspace_id: session.workspaceId, id, at: stored("datetime", now), action, cause, member },
-      ...{ parts: stored("json", written as unknown as Json), events: stored("json", events as unknown as Json), form },
-    }),
-  );
+  const query = session.build.insertInto("sys_commit").values({
+    ...{ workspace_id: session.workspaceId, id, at: stored("datetime", now), action, cause, member },
+    ...{ parts: stored("json", written as unknown as Json), events: stored("json", events as unknown as Json), form },
+  });
+  await put({ into: "sys_commit", query, values: [written, events] });
 }
 
 type Written = Record<string, Json>;
