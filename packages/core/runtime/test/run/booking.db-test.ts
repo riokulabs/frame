@@ -11,7 +11,7 @@ import { untilQuiet } from "../support/until-quiet.ts";
 import { engine } from "../support/watched-server.ts";
 import { appOf } from "./support/people-app.ts";
 import { browserAt, ofAna, signedUp, signUpOn, started as startedFor, textOf } from "./support/signing-up.ts";
-import { twoCompanies } from "./support/two-companies.ts";
+import { collection, twoCompanies } from "./support/two-companies.ts";
 
 const usual = { personal: false } as const;
 const files = {
@@ -458,7 +458,10 @@ const changers = `import { allow, defineRole } from "@unpublished/sdk";
   export const full = defineRole("full", { grants: [allow("project.read"), allow("project.update")] });`;
 
 test("(S) S-055.1 with a token, each change goes by the roles of that moment: whoever lost them saves nothing, and whoever just got them does", async (t) => {
-  const { ask, tokenFor, change, projects } = await twoCompanies(t, {}, { "access/changers.ts": changers });
+  // The statement that says who asks gives the whole record too, whatever its fields are called.
+  const named = { id: "fld_project_who", name: "fwWho", type: "string", personal: false };
+  const own = { "access/changers.ts": changers, "schema/project.json": JSON.stringify(collection("project", named)) };
+  const { ask, tokenFor, change, projects } = await twoCompanies(t, {}, own);
   const token = await tokenFor("acme");
   const { give, take } = await rolesOfToken(change);
   const [small = "", large = ""] = [projects.acme[0], projects.acme[4]];

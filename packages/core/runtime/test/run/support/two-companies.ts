@@ -27,11 +27,12 @@ import { appOf, chosen, hashOf } from "./people-app.ts";
 const ofSender = "secret-that-the-sender-has";
 const password = "a long password";
 const known = ["lead", "worker"];
-const collection = (name: string) => ({
+export const collection = (name: string, ...more: readonly object[]) => ({
   ...{ format: 1, id: `col_${name}`, name, plural: `${name}s`, scope: "workspace" },
   fields: [
     { id: `fld_${name}_name`, name: "name", type: "string", required: true, personal: false },
     { id: `fld_${name}_amount`, name: "amount", type: "integer", required: true, personal: false },
+    ...more,
   ],
 });
 const files = {
