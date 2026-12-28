@@ -1,6 +1,6 @@
 // One transaction for all questions of a request that reads. So all of them see the database at one moment, and only the
 // first one pays for the beginning.
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncLocalStorage, AsyncResource } from "node:async_hooks";
 import { failedByName } from "./errors.ts";
 import { isConflict, repeat } from "./repeat.ts";
 import type { Session } from "./session.ts";
@@ -45,8 +45,10 @@ function hold(
   const { statementMs } = options;
   const run = (session: Session) => {
     held.began = performance.now();
-    // A call on the database inside a question is refused there as in any other transaction.
-    ready.resolve({ session, inside: AsyncLocalStorage.snapshot() });
+    // A call on the database inside a question is refused there as in any other transaction. It remembers what surrounds this code,
+    // as `AsyncLocalStorage.snapshot()` does, which costs ten times as much.
+    const inside = new AsyncResource("transaction");
+    ready.resolve({ session, inside: (run) => inside.runInAsyncScope(run) });
     return over.promise;
   };
   const held: Held = {
