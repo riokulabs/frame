@@ -9,7 +9,7 @@ node --run build
 node tests/trials/run.ts beside
 ```
 
-It takes about 15 minutes and needs Podman and a computer with 4 cores. Nothing else may run on it meanwhile. The packages of Fastify and NestJS are installed in a container, and never on your computer.
+It takes about 20 minutes and needs Podman and a computer with 4 cores. Nothing else may run on it meanwhile. The packages of Fastify and NestJS are installed in a container, and never on your computer.
 
 The app is small: tents that a shop rents out, for three companies with 20,005 tents together. Four requests are measured:
 
@@ -26,7 +26,7 @@ Each but the first looks up a token that is stored as a hash, then the member an
 
 An app that leaves something out is faster for it. So before anything is measured, all three get the same [questions](../tests/trials/beside/duties.ts): who gets in, what another company sees, 20 changes with the same version at once, 20 bookings for the same tent, wrong input, a token that has ended. One wrong answer stops the run. It also counts while it measures: any other answer than the expected one, or a history that does not fit, and there are no numbers.
 
-**The same for all three:** PostgreSQL 16, its database loaded anew before each start, 40 connections, one process of Node.js, the same processors, 128 people who send the next request as soon as they have an answer, `NODE_ENV=production`, no line in the log for a request, no compression.
+**The same for all three:** PostgreSQL 16, its database loaded anew before each start, 40 connections, one process of Node.js, the same processors, 128 people who send the next request as soon as they have an answer, 10,000 answers of each kind before it counts, `NODE_ENV=production`, no line in the log for a request, no compression.
 
 **Written as their users write it,** from their own documentation: [Fastify](./fastify-and-nestjs/with-packages/fastify/server.ts) with `@fastify/postgres`, SQL and a schema for each answer, and [NestJS](./fastify-and-nestjs/with-packages/nestjs/src/main.ts) on Express with a guard, `ValidationPipe` and TypeORM. Tell us if you would write something in another way.
 

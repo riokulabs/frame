@@ -17,8 +17,9 @@ const sides = ["ours", "fastify", "nestjs"] as const;
 type Side = (typeof sides)[number];
 const connections = 40;
 const people = 128;
-/** The first seconds after a start are slower, because Node.js has not seen the code yet. */
-const secondsBefore = 8;
+/** The first answers after a start are slower, because Node.js has not seen the code yet. By their number, so that no app gets more. */
+const answersBefore = 10_000;
+const secondsAtOnce = 2;
 const seconds = 8;
 const comparison = join(repository, "comparisons/fastify-and-nestjs");
 
@@ -310,7 +311,12 @@ class Measuring {
     const measured: Measured[] = [];
     for (const kind of kinds) {
       const historyBefore = await this.#historyOf(side);
-      const warm = await tell({ kind, seconds: secondsBefore });
+      let warm = 0;
+      while (warm < answersBefore) {
+        const { count, refused } = await tell({ kind, seconds: secondsAtOnce });
+        refuseIfAny(side, kind, refused);
+        warm += count;
+      }
       const watched = [app, container, callers];
       const workNow = () => Promise.all(watched.map((one) => containers.secondsOfWork(one)));
       const [before, begun] = [await workNow(), performance.now()];
@@ -319,13 +325,10 @@ class Measuring {
       const spent = after.map((one, index) => one - (before[index] ?? 0));
       const [ofApp = 0, ofDatabase = 0, ofCallersNow = 0] = spent.map((one) => one / took);
       const inHistory = (await this.#historyOf(side)) - historyBefore;
-      const wanted = kind === "change" || kind === "booking" ? warm.count + heard.count : 0;
-      const refused = { ...warm.refused, ...heard.refused };
-      if (Object.keys(refused).length > 0 || inHistory !== wanted) {
-        throw new Error(
-          `${side}, ${kind}: this round does not count. Refused: ${JSON.stringify(refused)}. ` +
-            `Of ${wanted} saved ones, ${inHistory} are in the history.`,
-        );
+      const wanted = kind === "change" || kind === "booking" ? warm + heard.count : 0;
+      refuseIfAny(side, kind, heard.refused);
+      if (inHistory !== wanted) {
+        throw new Error(`${side}, ${kind}: of ${wanted} saved ones, ${inHistory} are in the history.`);
       }
       const processorTime = ((spent[0] ?? 0) * 1_000_000) / heard.count;
       const work = { app: ofApp, database: ofDatabase, callers: ofCallersNow };
@@ -402,6 +405,13 @@ class Measuring {
       // It says something else first.
     }
     return container;
+  }
+}
+
+/** A refusal is quicker than the work, so a round with one says nothing. */
+function refuseIfAny(side: Side, kind: Kind, refused: Heard["refused"]): void {
+  if (Object.keys(refused).length > 0) {
+    throw new Error(`${side}, ${kind}: this round does not count. Refused: ${JSON.stringify(refused)}.`);
   }
 }
 
