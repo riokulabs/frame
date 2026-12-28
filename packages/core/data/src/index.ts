@@ -78,3 +78,4 @@ export {
   type TokenKeys,
   type TokenStore,
 } from "./tokens/tokens.ts";
+export { type Guesses, guessesOn } from "./who/who.ts";

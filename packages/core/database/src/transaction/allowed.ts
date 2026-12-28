@@ -41,6 +41,11 @@ const condition = node(...values, "AndNode");
 const value = node(...values);
 /** What a `select` gives under a name. Only there, `row_number` may stand. */
 const column = node(...values.filter((name) => name !== "AggregateFunctionNode"), "AggregateFunctionNode of a column");
+/** The values of one column in their order, as JSON: the roles of a member beside a list (RFC 81 rule 10). */
+const listOfColumn = (func: string): Shape => ({
+  ...{ func: oneOf(func), aggregated: nodes("ReferenceNode of a column") },
+  orderBy: node("OrderByNode of a part"),
+});
 const inPart = node("ReferenceNode of a column", "CaseNode");
 const sources = ["TableNode", "AliasNode of a source"];
 const functions = oneOf("count", "sum", "avg", "min", "max", "coalesce");
@@ -134,6 +139,7 @@ const nulls = oneOf("first", "last");
 const shapesOf: Readonly<Record<Engine, Readonly<Record<string, Shape>>>> = {
   postgres: {
     ...shapes,
+    "AggregateFunctionNode of a list": listOfColumn("json_agg"),
     // The server knows how large JSON is only once it is a text.
     "FunctionNode of a size": {
       ...shapes["FunctionNode of a size"],
@@ -146,6 +152,7 @@ const shapesOf: Readonly<Record<Engine, Readonly<Record<string, Shape>>>> = {
   },
   mariadb: {
     ...shapes,
+    "AggregateFunctionNode of a list": listOfColumn("json_arrayagg"),
     // RFC 21 rule 29: only for a value, and only to the two types that `stored` writes.
     CastNode: { expression: node("ValueNode"), dataType: node("RawNode of a type") },
     "RawNode of a type": aText(/^(?:signed|decimal\(38, (?:[12]?\d|3[0-8])\))$/),
@@ -202,10 +209,15 @@ function forbiddenIn(
   return undefined;
 }
 
-/** Two functions have a shape of their own. */
+/** These functions have a shape of their own. */
+const ofColumn: Readonly<Record<string, string>> = {
+  row_number: " of row_number",
+  json_agg: " of a list",
+  json_arrayagg: " of a list",
+};
 function shapeNameOf(given: string, func: unknown): string {
   if (given === "AggregateFunctionNode of a column") {
-    return `AggregateFunctionNode${func === "row_number" ? " of row_number" : ""}`;
+    return `AggregateFunctionNode${typeof func === "string" && Object.hasOwn(ofColumn, func) ? ofColumn[func] : ""}`;
   }
   return given === "FunctionNode" && func === "octet_length" ? "FunctionNode of a size" : given;
 }
