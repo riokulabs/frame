@@ -13,6 +13,8 @@ import { checkPackageSettings, checkSharedSettings, sharedSettings } from "./pac
 // The files that may load a package whose name is known only while the code runs. Every other rule holds for them too.
 // Such a file must not hand on a way to load any name. No check sees that, so whoever reviews it has to look.
 export const computedImports = [
+  // Loads the code of a migration in a closed process: two files, whose addresses the run gives it at the start (RFC 76).
+  "packages/core/database/src/run/by-code/code-child.ts",
   "packages/core/kernel/src/load/load-plugins.ts", // Loads the code of the plugins that an app enables (RFC 9).
 ];
 
