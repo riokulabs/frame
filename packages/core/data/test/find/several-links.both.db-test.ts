@@ -8,6 +8,7 @@ import { amongThese } from "../../src/find/find.ts";
 import { acme, now } from "../save/support/desk.ts";
 import { by, idOf, type Role, service, serviceDesk } from "../save/support/several-links.ts";
 import { engine } from "../support/database.ts";
+import { preparedBy } from "../support/prepared-by.ts";
 
 const ids = (...numbers: number[]) => numbers.map(idOf);
 const range = (from: number, count: number) => Array.from({ length: count }, (_, index) => from + index);
@@ -29,11 +30,12 @@ function counting(session: Session) {
   const sent = { count: 0 };
   const watch = (one: Session) => {
     const { rows, within } = one;
+    const counted = ((...given) => {
+      sent.count += 1;
+      return rows.apply(one, given);
+    }) as Session["rows"];
     Object.assign(one, {
-      rows: (...given: Parameters<Session["rows"]>) => {
-        sent.count += 1;
-        return rows.apply(one, given);
-      },
+      ...{ rows: counted, prepared: preparedBy(counted) },
       within: (...given: Parameters<Session["within"]>) => {
         const inner = within.apply(one, given);
         return inner === one ? one : watch(inner);

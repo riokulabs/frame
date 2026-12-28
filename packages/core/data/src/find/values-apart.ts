@@ -17,6 +17,7 @@ export interface ValuesOfList {
   readonly mark?: readonly Json[];
   /** Whoever asks, if the answer says who it is. */
   readonly asker?: { readonly token: string; readonly member: string };
+  /** One more than the page has, which says whether more follow. */
   readonly limit: number;
   readonly offset: number;
   /** The longest text that comes, or the longest that does not. */
@@ -66,7 +67,7 @@ export function splitOf(listed: Listed): {
   return {
     form,
     given: {
-      ...{ params: { ...params[checkedParams], ...filter?.values }, limit, offset },
+      ...{ params: { ...params[checkedParams], ...filter?.values }, limit: limit + 1, offset },
       ...(ids && { ids }),
       ...(after && { mark: [...after.values, after.id] }),
       ...(guess && { asker: guess.asker }),

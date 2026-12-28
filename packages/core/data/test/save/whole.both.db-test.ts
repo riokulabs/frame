@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openDatabase, type Session } from "@unpublished/database";
 import { engine } from "../support/database.ts";
+import { preparedBy } from "../support/prepared-by.ts";
 import { changingDesk, code, later, refusedWith, ticket } from "./support/changing.ts";
 import { lineTo } from "./support/cut-line.ts";
 import { type Acting, acme, begun, idOf, member } from "./support/desk.ts";
@@ -38,6 +39,7 @@ test(`${engine}: (S) cut at any statement, and while it is saved: all of the act
       const { run, runAll, rows, lock, lockRow } = session;
       const cutting: Session = {
         ...{ ...session, run: counted(run), runAll: counted(runAll), rows: counted(rows) },
+        prepared: preparedBy(counted(rows)),
         ...{ lock: counted(lock), lockRow: counted(lockRow) as Session["lockRow"] },
       };
       const action = begun(cutting, tables, acting);

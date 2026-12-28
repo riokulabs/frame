@@ -1,11 +1,12 @@
 // RFC 24 rules 53 and 54 on a server: what `data` says of records before a transaction.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { type Database, stored } from "@unpublished/database";
+import { type Database, type Session, stored } from "@unpublished/database";
 import { makeRecordStore } from "../../src/run/run.ts";
 import { DataError } from "../../src/save/save.ts";
 import { access, acme, begun, birch, catalog, idOf, member, model } from "../save/support/desk.ts";
 import { databaseFor, engine } from "../support/database.ts";
+import { preparedBy } from "../support/prepared-by.ts";
 
 const [open, hidden, deleted, unknown, theirs, kim] = [1, 2, 3, 4, 5, 6].map(idOf) as [
   ...[string, string, string],
@@ -39,15 +40,13 @@ async function desk(t: TestContext) {
   const counted = { sent: 0, begun: 0 };
   const read: Database["read"] = (workspace, run) => {
     counted.begun += 1;
-    return database.read(workspace, (session) =>
-      run({
-        ...session,
-        rows: (query, shape) => {
-          counted.sent += 1;
-          return session.rows(query, shape);
-        },
-      }),
-    );
+    return database.read(workspace, (session) => {
+      const rows: Session["rows"] = (query, shape) => {
+        counted.sent += 1;
+        return session.rows(query, shape);
+      };
+      return run({ ...session, rows, prepared: preparedBy(rows) });
+    });
   };
   const { missing, read: readFor } = makeRecordStore({ ...database, read }, { model, tables, access, catalog });
   return { missing, readFor, counted };

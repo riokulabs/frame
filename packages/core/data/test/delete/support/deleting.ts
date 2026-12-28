@@ -15,6 +15,7 @@ import { writeChange, writeNew } from "../../../src/save/write.ts";
 import { ana, anaId, idOf, member, now } from "../../save/support/desk.ts";
 import { rowsIn } from "../../save/support/everything.ts";
 import { databaseFor, engine } from "../../support/database.ts";
+import { preparedBy } from "../../support/prepared-by.ts";
 
 export const later = "2026-12-24T08:00:00.000Z";
 
@@ -43,16 +44,17 @@ type Row = Readonly<Record<string, unknown>>;
 
 /** Tells what is sent to the server: the text of a statement, or what else it is. */
 export function heardBy(session: Session, sent: (what: string) => void): Session {
-  const { run, rows, lock, whole } = session;
+  const { run, lock, whole } = session;
+  const rows: Session["rows"] = (query, shape) => {
+    sent(query.compile().sql);
+    return session.rows(query, shape);
+  };
   return {
     ...session,
+    ...{ rows, prepared: preparedBy(rows) },
     run: (query) => {
       sent(query.compile().sql);
       return run(query);
-    },
-    rows: (query, shape) => {
-      sent(query.compile().sql);
-      return rows(query, shape);
     },
     lock: (table, ids, version) => {
       sent("lock");

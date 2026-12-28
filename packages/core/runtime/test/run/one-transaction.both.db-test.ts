@@ -63,7 +63,7 @@ type Made = Readonly<Record<"PROMISE" | "Timeout" | "Immediate", number>>;
 /** For each request, on PostgreSQL. Whoever makes a request cheaper lowers its numbers here. */
 const making = {
   open: { PROMISE: 88, Timeout: 2, Immediate: 0 },
-  list: { PROMISE: 298, Timeout: 10, Immediate: 0 },
+  list: { PROMISE: 296, Timeout: 10, Immediate: 0 },
 };
 
 test("an open route and a list make exactly so many promises and timers", async (t) => {

@@ -7,6 +7,7 @@ import { type Asking, makeFinder } from "@unpublished/data";
 import { type Database, type Session, stored } from "@unpublished/database";
 import { type Collection, coreMember, type Field, type Model } from "@unpublished/schema";
 import { databaseFor } from "../../support/database.ts";
+import { preparedBy } from "../../support/prepared-by.ts";
 
 export const app = (id: string) => ({ owner: "app", id });
 export const free = { required: false, unique: false } as const;
@@ -133,6 +134,7 @@ export async function desk(t: TestContext, roles: Grants, given: Given = {}) {
 export const sendingBy = (session: Session, rows: Session["rows"]): Session => ({
   ...session,
   rows,
+  prepared: preparedBy(rows),
   within: () => sendingBy(session, rows),
 });
 export const numbersOf = (records: readonly FoundRecord[]) => records.map(({ id }) => Number(id.slice(-12)));

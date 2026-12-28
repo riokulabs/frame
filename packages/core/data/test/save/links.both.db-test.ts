@@ -5,6 +5,7 @@ import { inspect } from "node:util";
 import type { Session } from "@unpublished/database";
 import { DataError } from "../../src/save/save.ts";
 import { databaseFor, engine } from "../support/database.ts";
+import { preparedBy } from "../support/prepared-by.ts";
 import { type Acting, acme, begun, birch, idOf, member, model } from "./support/desk.ts";
 import { everythingIn } from "./support/everything.ts";
 import { somebodyElse } from "./support/somebody-else.ts";
@@ -73,7 +74,7 @@ async function desk(t: TestContext) {
         }
         return session.run(query);
       };
-      const { save, create } = begun({ ...session, rows, run }, tables, own);
+      const { save, create } = begun({ ...session, rows, prepared: preparedBy(rows), run }, tables, own);
       const answer = await create(values, "task");
       await save.end([]);
       return answer;

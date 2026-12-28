@@ -11,8 +11,7 @@ import {
 import type { Form, Ref } from "@unpublished/contracts";
 import { type ComparisonOperatorExpression, type Expression, expressionBuilder, type SqlBool } from "kysely";
 import { type Column, comparedColumns, systemNames, type Table } from "../tables/tables.ts";
-import { evenCount } from "../transaction/lists.ts";
-import { held, type Slot } from "../transaction/slots.ts";
+import { evenCount, held, type Slot } from "../transaction/transaction.ts";
 
 /** By its name, for a statement that is prepared: one that nobody gave has no value. */
 export type ParamSlots = (name: string) => Slot<Value | undefined>;
