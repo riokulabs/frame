@@ -8,10 +8,10 @@ import { engine } from "../support/watched-server.ts";
 import { twoCompanies } from "./support/two-companies.ts";
 
 const texts = "fwWho fwPart fwProof fwOpen fwRows0 part value0 value1 value2 grant0 grant1 target0 place0 place who more seen fits roles member token key count currency n0 moment counted numbered size t related0 sort0 keyText canSeal state role w1 last".split(" ");
-const field = (name: string, more: object = {}) => ({ id: `fld_${name.toLowerCase()}`, name, type: "string", personal: false, ...more });
+const field = (name: string, more: object = {}) => ({ id: `fld_${name.toLowerCase()}`, name, type: "string", max: 60, personal: false, ...more });
 const collection = (name: string, plural: string, fields: object[]) => JSON.stringify({ format: 1, id: `col_${name}`, name, plural, scope: "workspace", fields });
 const files = {
-  "schema/w0.json": collection("w0", "links", [...texts.map((name) => field(name)), field("value0size", { type: "text" }), field("total", { type: "integer" }), field("parent", { type: "relation", target: "who" }), field("target", { type: "relation", target: "who", many: true, onDelete: "unlink", inverse: "grants" })]),
+  "schema/w0.json": collection("w0", "links", [...texts.map((name) => field(name)), field("value0size", { type: "text", max: undefined }), field("total", { type: "integer", max: undefined }), field("parent", { type: "relation", target: "who", max: undefined }), field("target", { type: "relation", target: "who", max: undefined, many: true, onDelete: "unlink", inverse: "grants" })]),
   "schema/who.json": collection("who", "numbereds", [field("name", { id: "fld_whoname" }), field("value0", { id: "fld_whovalue" })]),
   "access/names.ts": `import { allow, defineRole } from "@unpublished/sdk";
     const all = ["read", "create", "update", "delete", "restore"]; const both = ["who.read", "who.create"];
