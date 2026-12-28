@@ -21,7 +21,7 @@ import { type Look, lookOnce } from "./look-alone.ts";
 import { type Alone, aloneOn } from "./proven.ts";
 import { type Ending, isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
-import { settingsFor } from "./settings.ts";
+import { plansOfWrites, settingsFor } from "./settings.ts";
 import { type Ask, checkedMs, limitsOf, usualMs } from "./sharing.ts";
 import type { Keyed } from "./through-keys.ts";
 
@@ -87,7 +87,7 @@ const access = { read: "READ ONLY", transaction: "READ WRITE" };
 const beginnings = {
   // Both in one message, which saves a way to the server and back. Behind BEGIN, the settings stand inside the transaction.
   postgres: (kind: keyof Calls, statementMs: number) => [
-    `BEGIN ISOLATION LEVEL ${levels[kind]} ${access[kind]}; ${settingsFor.postgres(statementMs)}`,
+    `BEGIN ISOLATION LEVEL ${levels[kind]} ${access[kind]}; ${settingsFor.postgres(statementMs, kind === "transaction" ? plansOfWrites : {})}`,
   ],
   // All in one message too: with `autocommit = 0`, the next statement begins a transaction. The cleaning takes these settings away.
   mariadb: (kind: keyof Calls, statementMs: number) => [
@@ -119,7 +119,8 @@ export function sessionsOn(
     isInCluster,
     collectionOf: collectionOf ?? (() => undefined),
   };
-  return (workspaceId: string, query: Ask, work: Work): Session => makeSession(server, workspaceId, query, work);
+  return (workspaceId: string, query: Ask, work: Work, kind: keyof Calls = "read"): Session =>
+    makeSession(server, workspaceId, query, work, kind);
 }
 
 export function callsOf(engine: Engine, pool: Pool, options?: CallsOptions): Calls {
@@ -127,7 +128,7 @@ export function callsOf(engine: Engine, pool: Pool, options?: CallsOptions): Cal
   const call =
     (kind: keyof Calls): Calls["read"] =>
     (workspaceId, run, options) => {
-      const inSession = (query: Ask, work: Work) => run(sessionOf(workspaceId, query, work));
+      const inSession = (query: Ask, work: Work) => run(sessionOf(workspaceId, query, work, kind));
       const { alone, statementMs = usualMs, signal } = options ?? {};
       return inWorkspace(engine, pool, kind, workspaceId, inSession, {
         ...{ ...options, isOfSession: true },

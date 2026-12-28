@@ -293,6 +293,40 @@ for (const [world, [workspace, last]] of Object.entries({
   );
 }
 
+once("postgres: S-055.1 a change stays quick when its table was small as the server made the plan", async (t) => {
+  const database = await emptyDatabase(t, "postgres");
+  const history = await historyOf(t, [crowded, {}]);
+  assert.ok((await expand({ database, history })).ok);
+  const built = tablesOf("postgres", realModel(...crowded));
+  const tables = built.ok ? built.tables : assert.fail("no tables");
+  const links = tables.find((table) => table.links !== undefined)?.name ?? assert.fail("no links");
+  await askServer(
+    database,
+    ...["ticket", "sys_member"].map((table) => `ALTER TABLE ${table} SET (autovacuum_enabled = false)`),
+    ...[...fill(links, "1", 1, 5), "ANALYZE"],
+  );
+  const keysOf = (name: string) => tables.find((table) => table.name === name)?.keys;
+  const open = await openDatabase({ ...database, keysOf, max: 1 });
+  const [own, one] = ["000000000001", "000000000003"].map((end) => `019b0000-0000-7000-8000-${end}`) as [string, string];
+  /** Ten, because the server makes a plan of its own for each of the first five. */
+  const changeTen = async () => {
+    for (let number = 0; number < 10; number += 1) {
+      await open.transaction(own, async ({ build, lock, run }) => {
+        await lock("ticket", [one]);
+        const change = build.updateTable("ticket").set({ version: number }).where("workspace_id", "=", own);
+        assert.equal(await run(change.where("id", "=", one)), 1);
+      });
+    }
+  };
+  await changeTen();
+  // A team of its own for each, so that the first part of the filling is left out.
+  await askServer(database, ...fill(links, "1", 100_001, 108_000).slice(1), "SELECT pg_stat_reset()");
+  await changeTen();
+  await open.close();
+  const read = await rowsRead(database);
+  assert.ok(read < 500, `${read} rows were read.`);
+});
+
 once(
   "postgres: S-055.1 each table with a workspace has the hint, also a month, and one of an older release gets it",
   async (t) => {

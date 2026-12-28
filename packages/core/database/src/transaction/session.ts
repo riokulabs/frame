@@ -24,7 +24,7 @@ import type { Work } from "./repeat.ts";
 import { type Row, rowsOf, type Shape, type Whole, wholeOf } from "./rows.ts";
 import { type Ask, sharing } from "./sharing.ts";
 import { treeOf } from "./tied.ts";
-import { countsOf, writesTogether } from "./together.ts";
+import { countsOf, isOfOneRow, writesTogether } from "./together.ts";
 import { type TokenKeyRow, tokenKeyStatements, tokenKeysFrom } from "./token-keys.ts";
 
 export interface Session {
@@ -41,7 +41,12 @@ export interface Session {
   jsonSize(column: string): AliasableExpression<number>;
   /** For a selection: the values of this column in their order, as one list. Read it with the form `json`. */
   listOf(column: string): AliasableExpression<string | null>;
-  rows<const S extends Shape>(query: Compilable<unknown>, shape: S): Promise<readonly Row<S>[]>;
+  /** `isByKey`: it finds its rows by a whole key alone. Then one plan is right for every workspace, and PostgreSQL may keep it. */
+  rows<const S extends Shape>(
+    query: Compilable<unknown>,
+    shape: S,
+    about?: { readonly isByKey?: boolean },
+  ): Promise<readonly Row<S>[]>;
   /** Gives the number of rows that the condition found. */
   run(query: Compilable<unknown>): Promise<number>;
   /**
@@ -95,14 +100,27 @@ export interface Server {
 }
 
 /** `query` has to be that of a transaction, and `work` sees whatever fails here (rule 16). */
-export function makeSession(server: Server, workspaceId: string, query: Ask, work: Work): Session {
+export function makeSession(
+  server: Server,
+  workspaceId: string,
+  query: Ask,
+  work: Work,
+  kind: "read" | "transaction",
+): Session {
   const { engine, check, isInCluster, collectionOf } = server;
   // The check stands outside `work` and throws at once. What is refused there never reached the server, so it is no failed
   // statement: whoever catches it can go on, and when nobody does, the function throws and all is undone.
-  const send = <A>(statement: ReturnType<Check>, take: (answer: Answer) => A, about?: NewPart) =>
-    work(async () =>
-      take(await aboutStatement(about, () => query(statement.sql, statement.parameters, undefined, isKept(statement)))),
+  const send = <A>(statement: ReturnType<Check>, take: (answer: Answer) => A, about?: NewPart, isByKey = false) => {
+    // In a transaction that writes, PostgreSQL keeps the plan of what has a name. For a list, it would be the wrong one.
+    const mayHaveName = isByKey || kind === "read" || engine === "mariadb";
+    return work(async () =>
+      take(
+        await aboutStatement(about, () =>
+          query(statement.sql, statement.parameters, undefined, mayHaveName && isKept(statement)),
+        ),
+      ),
     );
+  };
   const aboutOf = (tree: () => unknown) => (isTraced() ? aboutQuery(tree(), collectionOf) : undefined);
   const aboutTable = (kind: "SelectQueryNode" | "InsertQueryNode", table: string) => {
     const node = { kind: "TableNode", table: { identifier: { name: table } } };
@@ -128,17 +146,19 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
         .agg<string | null>(engine === "postgres" ? "json_agg" : "json_arrayagg", [ref(column)])
         .orderBy(ref(column));
     },
-    rows: (statement, shape) =>
+    rows: (statement, shape, { isByKey = false } = {}) =>
       send(
         checked(statement),
         (answer) => rowsOf(answer, shape),
         aboutOf(() => treeOf(statement)),
+        isByKey,
       ),
     run: (statement) =>
       send(
         checked(statement),
         ({ count }) => count,
         aboutOf(() => treeOf(statement)),
+        isOfOneRow(treeOf(statement)),
       ),
     runAll: (writes) => {
       const [first] = writes;
@@ -148,6 +168,7 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
             writesTogether(engine, check, writes, workspaceId),
             (answer) => countsOf(answer, writes),
             aboutOf(() => treeOf(first)),
+            true,
           );
     },
     lock: (table, ids, version) =>
@@ -157,22 +178,27 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
             lockStatement(own, engine, table, ids, check, { version }),
             (answer) => rowsOf(answer, { id: "id" }).map(({ id }) => String(id)),
             aboutTable("SelectQueryNode", table),
+            true,
           ),
     lockRow: (table, id, shape, version) =>
       send(
         lockStatement(own, engine, table, [id], check, { version, isWhole: true }),
         (answer) => wholeOf(answer, shape)[0],
         aboutTable("SelectQueryNode", table),
+        true,
       ),
     claim: (table, row) => {
       const statement = checked(own.build.insertInto(table).values(row));
       const about = aboutTable("InsertQueryNode", table);
       return work(() => aboutStatement(about, () => claimWith(engine, query, statement)));
     },
-    within: (allMs) => makeSession(server, workspaceId, sharing(query, allMs), work),
+    within: (allMs) => makeSession(server, workspaceId, sharing(query, allMs), work, kind),
     now: () =>
-      send(asKept({ sql: clocks[engine], parameters: [] }), (answer) =>
-        String(rowsOf(answer, { moment: "datetime" })[0]?.moment),
+      send(
+        asKept({ sql: clocks[engine], parameters: [] }),
+        (answer) => String(rowsOf(answer, { moment: "datetime" })[0]?.moment),
+        undefined,
+        true,
       ),
     tokenKeys: () => send(asKept({ sql: tokenKeyStatements[engine], parameters: [] }), tokenKeysFrom),
     whole: (table, ids, shape) =>
@@ -182,6 +208,7 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
             checked(everything(own, table, ids)),
             (answer) => wholeOf(answer, shape),
             aboutTable("SelectQueryNode", table),
+            true,
           ),
   };
 }

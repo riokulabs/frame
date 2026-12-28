@@ -75,3 +75,36 @@ test("S-055.1 what would lose a change or read an old value never goes together 
     }
   }
 });
+
+test("S-055.1 in a change, only what goes by a whole key keeps its plan, or a list in a large workspace would get that of a small one", async () => {
+  const named = async (kind: "read" | "transaction", ask: (session: Session) => Promise<unknown>) => {
+    let isNamed = false;
+    const query = async (_text: string, _values: readonly unknown[], _ms?: number, isKept = false) => {
+      isNamed ||= isKept;
+      return { rows: [], columns: ["id"], types: [], count: 0 };
+    };
+    await ask(sessionsOn("postgres")(acme, query, (work) => work(), kind));
+    return isNamed;
+  };
+  const listOf = ({ build }: Session) => build.selectFrom("note").select("id").where("workspace_id", "=", acme);
+  const rename = ({ build }: Session) => build.updateTable("note").set({ title: "Tent" }).where("workspace_id", "=", acme);
+  const asks: Readonly<Record<string, (session: Session) => Promise<unknown>>> = {
+    list: (session) => session.rows(listOf(session), { id: "id" }),
+    "one by its key": (session) =>
+      session.rows(listOf(session).where("id", "=", one), { id: "id" }, { isByKey: true }),
+    lock: (session) => session.lock("note", [one]),
+    "a change of one": (session) => session.run(change(session.build, "Tent")),
+    "a change of all": (session) => session.run(rename(session)),
+  };
+  const found = async (kind: "read" | "transaction") => {
+    const all: string[] = [];
+    for (const [what, ask] of Object.entries(asks)) {
+      if (await named(kind, ask)) {
+        all.push(what);
+      }
+    }
+    return all;
+  };
+  assert.deepEqual(await found("transaction"), ["one by its key", "lock", "a change of one"]);
+  assert.deepEqual(await found("read"), Object.keys(asks));
+});

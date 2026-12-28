@@ -61,7 +61,7 @@ export function holdingOver(session: Session | HoldingSession): HoldingSession {
     held.length === 0 && sending === undefined ? ask() : settle().then(ask);
   const over = (one: Session): Session => ({
     ...one,
-    rows: (query, shape) => behindThem(() => one.rows(query, shape)),
+    rows: (query, shape, about) => behindThem(() => one.rows(query, shape, about)),
     run: (query) => behindThem(() => one.run(query)),
     runAll: (writes) => behindThem(() => one.runAll(writes)),
     lock: (table, ids, version) => behindThem(() => one.lock(table, ids, version)),
