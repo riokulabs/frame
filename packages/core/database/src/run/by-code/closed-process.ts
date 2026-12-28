@@ -106,6 +106,8 @@ class Running {
   /** Whose records the process has seen. */
   #workspaceId: string | undefined;
   #isWorking = false;
+  /** Whoever opened it wants nothing more of it, also while it works. */
+  #isOver = false;
   #hasPrinted = false;
   /** Records without an answer, one after the other. */
   #silent = 0;
@@ -119,6 +121,9 @@ class Running {
   async ask(question: ChildQuestion, patience: number, workspaceId?: string): Promise<ChildAnswer | undefined> {
     if (this.#workspaceId !== undefined && this.#workspaceId !== workspaceId) {
       this.close();
+    }
+    if (this.#isOver) {
+      return undefined;
     }
     this.#workspaceId = workspaceId;
     this.#child ??= new ClosedChild(this.#code.text, this.#limits.memoryBytes);
@@ -142,7 +147,10 @@ class Running {
     return {
       changes,
       hasPrinted: () => this.#hasPrinted,
-      close: () => this.close(),
+      close: () => {
+        this.#isOver = true;
+        this.close();
+      },
       work: async (change, workspaceId, records) => {
         if (this.#isWorking) {
           // Two workspaces would end each other's process, and all their records would seem to have no answer.

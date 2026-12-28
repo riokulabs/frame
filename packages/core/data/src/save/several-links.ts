@@ -174,6 +174,23 @@ export async function linksOfAll(
   return all;
 }
 
+/** How many each of these records has. One without any is not in it. */
+export async function countOfLinks(
+  { build, rows, workspaceId }: Session,
+  tables: readonly Table[],
+  { collection, field, ids }: Holders,
+): Promise<ReadonlyMap<string, number>> {
+  const query = build
+    .selectFrom(linkTableIn(tables, { holder: collection, field }).name)
+    .select(({ fn }) => ["record", fn.countAll().as("count")])
+    .where("workspace_id", "=", workspaceId)
+    .where("record", "in", ids)
+    .groupBy("record");
+  return new Map(
+    (await rows(query, { record: "id", count: "integer" })).map(({ record, count }) => [String(record), Number(count)]),
+  );
+}
+
 /** How many these records have together. The server stops at `most`. */
 export async function countLinks(
   { build, rows, workspaceId }: Session,

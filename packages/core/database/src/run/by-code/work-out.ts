@@ -76,7 +76,8 @@ interface About {
   readonly before: Finished[number];
   readonly table: string;
   readonly collection: Ref;
-  readonly onCount: (count: CodeCount) => void;
+  /** Hears of each collection, also of what is left in it. */
+  readonly onCount: (count: CodeCount, left: LeftRecords | undefined) => void;
 }
 
 const isSame = (one: Ref, other: Ref) => one.owner === other.owner && one.id === other.id;
@@ -95,6 +96,7 @@ export const workOutRecords =
     };
     const first = await open();
     const workers = new CodeWorkers(first, open);
+    let hasLeft = false;
     const { name } = one.migration.model.collections.find((other) => isSame(other, collection)) ?? { name: "" };
     try {
       for (const [index, change] of first.changes.entries()) {
@@ -118,10 +120,12 @@ export const workOutRecords =
         };
         await walkPages(engine, inTrash, give(true))(turn, signal);
         await workers.settle();
-        refuseLeft(one, tally, workers.hasPrinted());
-        const { value, empty, nothing, kept } = tally;
-        onCount({ collection: name, value, empty, nothing, kept });
+        const { value, empty, nothing, kept, left } = tally;
+        hasLeft ||= left.size > 0;
+        const more = left.size > 0 ? { collection: name, reasons: left, hasPrinted: workers.hasPrinted() } : undefined;
+        onCount({ collection: name, value, empty, nothing, kept }, more);
       }
+      return hasLeft ? "unfinished" : undefined;
     } finally {
       // What still runs would save after the end of the run.
       workers.close();
@@ -221,25 +225,34 @@ async function workGroup(
 }
 const otherFields = "`change` gave other fields than those in `to`";
 
-function refuseLeft({ name }: Finished[number], { collection, left }: Tally, hasPrinted: boolean): void {
-  if (left.size === 0) {
-    return;
-  }
-  const all = [...left];
-  const number = all.reduce((sum, [, { count }]) => sum + count, 0);
-  const why = listOf(all.map(([reason, { count }]) => `${reason} (${count})`));
-  const printed = hasPrinted ? " The code printed something, which nobody sees." : "";
-  throw new RunStopped({
+/** Why records of one collection are left, with those that are named. */
+export interface LeftRecords {
+  readonly collection: string;
+  readonly reasons: Tally["left"];
+  readonly hasPrinted: boolean;
+}
+
+/** All of a migration at once, so that nobody corrects one collection and only then hears of the next. */
+export function leftProblem({ name }: Pick<Finished[number], "name">, all: readonly LeftRecords[]): MigrationProblem {
+  const sentences = all.map(({ collection, reasons: own }) => {
+    const number = [...own.values()].reduce((sum, { count }) => sum + count, 0);
+    const why = listOf([...own].map(([reason, { count }]) => `${reason} (${count})`));
+    return `${number} records of ${collection}: ${why}.`;
+  });
+  const printed = all.some(({ hasPrinted }) => hasPrinted) ? " The code printed something, which nobody sees." : "";
+  return {
     code: "migration.records_left",
-    message: `The migration ${name} could not work out ${number} records of ${collection}: ${why}. The others are done.${printed}`,
+    message: `The migration ${name} could not work out ${sentences.join(" ")} The others are done.${printed}`,
     where: [
       { file: `migrations/${name}.ts` },
-      ...all.flatMap(([, { places }]) =>
-        places.map(({ workspaceId, id, isInTrash }) => ({
-          place: `${collection}: workspace ${workspaceId}, record ${id}${isInTrash ? ", in the trash" : ""}`,
-        })),
+      ...all.flatMap(({ collection, reasons: own }) =>
+        [...own.values()].flatMap(({ places }) =>
+          places.map(({ workspaceId, id, isInTrash }) => ({
+            place: `${collection}: workspace ${workspaceId}, record ${id}${isInTrash ? ", in the trash" : ""}`,
+          })),
+        ),
       ),
     ],
     fix: `Correct these records in the release that runs, or the code and finish it again. Then start again. At most ${mostNamed} are named for each reason.`,
-  });
+  };
 }

@@ -5,7 +5,7 @@ import type { History, Migration } from "../plan/plan.ts";
 import { createIndex, createStatements, partForLater, type Table, tokenKeyTable } from "../tables/tables.ts";
 import { makeKeyBesideRecords } from "../tokens/tokens.ts";
 import { DatabaseError, isConflict } from "../transaction/transaction.ts";
-import { finishLine, hasKey, type Line, namesOnServer, type Query, type readJournal, writeLines } from "./journal.ts";
+import { dropLine, finishLine, hasKey, type Line, namesOnServer, type Query, type readJournal, writeLines } from "./journal.ts";
 import { type Lease, RunStopped } from "./lease.ts";
 import type { Give } from "./rights.ts";
 
@@ -56,9 +56,13 @@ export interface Task {
 }
 /** Asks for the lease before `work`, also when `work` sends nothing. */
 type Turn = <T>(work: (query: Query) => Promise<T>) => Promise<T>;
-/** A step in many small parts. Between two of them it keeps no connection. */
-export type Walk = (turn: Turn, signal: AbortSignal | undefined) => Promise<void>;
-export type LongTask = Pick<Task, "name"> & { readonly walk: Walk };
+/** A step in many small parts. Between two of them it keeps no connection. After the answer "unfinished", it runs again next time. */
+export type Walk = (turn: Turn, signal: AbortSignal | undefined) => Promise<unknown>;
+export type LongTask = Pick<Task, "name"> & {
+  readonly walk: Walk;
+  /** Steps that did the same in another way. They count as not done from the moment at which this one begins. */
+  readonly replaces?: (step: string) => boolean;
+};
 
 /** What the journal knows of a migration of the app, or of a form of our own tables. */
 export interface Carried {
@@ -92,9 +96,16 @@ export async function carryOut(run: Run, one: Carried, part: Part, tasks: readon
     if ("walk" in task) {
       // It only reads, so it keeps nobody waiting.
       const turn: Turn = (work) => takeTurn(run, { name: task.name, isQuiet: true }, work);
-      await turn(begin);
-      await task.walk(turn, signal);
-      await turn(finish);
+      const replaced = lines.filter(({ step }) => task.replaces?.(step));
+      await turn(async (query) => {
+        for (const old of replaced) {
+          await dropLine(query, engine, old);
+        }
+        await begin(query);
+      });
+      if ((await task.walk(turn, signal)) !== "unfinished") {
+        await turn(finish);
+      }
     } else {
       await takeTurn(run, task, async (query, closeAfter) => {
         await begin(query);

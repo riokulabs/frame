@@ -296,6 +296,16 @@ export async function dropContracting(query: Query, engine: Engine, migration: s
   await query(`DELETE FROM sys_migration WHERE migration = ${mark} AND part = 'contract'`, [migration]);
 }
 
+/** As if this step had never begun. */
+export async function dropLine(query: Query, engine: Engine, { migration, part, step }: Line): Promise<void> {
+  const [first, second, third] = engine === "postgres" ? ["$1", "$2", "$3"] : ["?", "?", "?"];
+  await query(`DELETE FROM sys_migration WHERE migration = ${first} AND part = ${second} AND step = ${third}`, [
+    migration,
+    part,
+    step,
+  ]);
+}
+
 export async function finishLine(query: Query, engine: Engine, { migration, part, step }: Line): Promise<void> {
   const [first, second, third] = engine === "postgres" ? ["$1", "$2", "$3"] : ["?", "?", "?"];
   await query(

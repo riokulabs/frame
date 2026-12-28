@@ -3,8 +3,13 @@
 import { availableParallelism } from "node:os";
 import type { ClosedCode } from "./closed-process.ts";
 
-/** Each can take 512 MB. */
 const mostProcesses = 4;
+/** What each can take. */
+const processBytes = 512_000_000;
+
+/** On a small server the older release runs beside, so half of what is free stays free. */
+export const processesAtOnce = (processors = availableParallelism(), freeBytes = process.availableMemory()): number =>
+  Math.max(1, Math.min(mostProcesses, processors, Math.floor(freeBytes / 2 / processBytes)));
 
 interface Worker {
   readonly code: ClosedCode;
@@ -20,7 +25,7 @@ export class CodeWorkers {
   #failed: { readonly error: unknown } | undefined;
 
   /** `first` is open already. Another one is opened only when there is a second workspace while the first one is at work. */
-  constructor(first: ClosedCode, open: () => Promise<ClosedCode>, most = Math.min(mostProcesses, availableParallelism())) {
+  constructor(first: ClosedCode, open: () => Promise<ClosedCode>, most = processesAtOnce()) {
     this.#workers.push({ code: first });
     this.#open = open;
     this.#most = most;
@@ -59,6 +64,7 @@ export class CodeWorkers {
     worker.running = work(worker.code)
       .catch((error: unknown) => {
         this.#failed ??= { error };
+        this.close(); // What the others work out is not saved any more.
       })
       .finally(() => {
         worker.running = undefined;

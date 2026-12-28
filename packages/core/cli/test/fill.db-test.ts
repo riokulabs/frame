@@ -120,16 +120,24 @@ const surname = { id: "fld_last", name: "last", type: "text", required: false, p
 const codeWith = (change: string) => `import { changeRecords } from "@unpublished/sdk";
 import type { After, Before } from "./next.types.ts";
 
-export default changeRecords<Before, After>()("customer", {
+const customers = changeRecords<Before, After>()("customer", {
   from: ["name", "last"],
   to: ["fullName"],
   change({ name, last }) {
     ${change}
   },
 });
+const pets = changeRecords<Before, After>()("pet", { from: ["name"], to: ["tag"], change: ({ name }) => ({ tag: name }) });
+export default [customers, pets];
 `;
+const pets = (...fields: readonly object[]) =>
+  JSON.stringify({
+    ...{ format: 1, id: "col_pet", name: "pet", plural: "pets", scope: "workspace" },
+    fields: [{ id: "fld_call", name: "name", type: "text", required: false, personal: false }, ...fields],
+  });
+const tag = { id: "fld_tag", name: "tag", type: "string", max: 5, required: false, personal: false };
 
-/** Customers with a first and a last name, and a migration whose code makes one name of both. */
+/** Customers with a first and a last name, and a migration whose code makes one name of both. Pets get a short tag. */
 async function customersWithCode(t: TestContext, change: string) {
   const { app, name, send } = await appAfter(t, "resolve");
   const works = async (...args: string[]) => {
@@ -140,6 +148,7 @@ async function customersWithCode(t: TestContext, change: string) {
     writeFileSync(join(app, "schema/customer.json"), JSON.stringify({ ...customer, fields: [...customer.fields, ...fields] }));
   const expand = (variables = addressOf(name)) => runBeside(app, ["migrate", "expand", "--json"], variables);
   withFields(surname);
+  writeFileSync(join(app, "schema/pet.json"), pets());
   await works("plan");
   await works("finish", "--name=first");
   assert.equal((await expand()).status, 0);
@@ -157,6 +166,7 @@ async function customersWithCode(t: TestContext, change: string) {
       }
     });
   withFields(surname, fullName());
+  writeFileSync(join(app, "schema/pet.json"), pets(tag));
   await works("plan", "--code=customer");
   writeFileSync(join(app, "migrations/next.ts"), codeWith(change));
   await works("plan");
@@ -244,9 +254,32 @@ test(`S-088.1 ${engine}: a record that does not fit is named without its value, 
   assert.equal(second.status, 0, second.stdout);
   assert.deepEqual(JSON.parse(second.stdout).result.workedOut, [
     { collection: "customer", value: 13, empty: 0, nothing: 0, kept: 1 },
+    { collection: "pet", value: 0, empty: 0, nothing: 0, kept: 0 },
   ]);
   assert.deepEqual(
     (await names(acme)).map((one) => one.full_name),
     ["Berg, Kim", "Entered", ...Array.from({ length: 12 }, (_, at) => `xxxxx, Tom ${at}`)],
   );
+});
+
+test(`S-088.1 ${engine}: code that is corrected and then put back works out the records again that the other one had changed`, async (t) => {
+  const { expand, correct, add, names, send } = await customersWithCode(t, joined);
+  await add(acme, [{ id: 1000, name: "Kim", last: "Berg" }]);
+  await send(
+    `INSERT INTO pet (workspace_id, id, version, edit_version, created_at, updated_at, name)
+      VALUES ('${acme}', '${id(2000)}', 1, 1, '2027-01-01', '2027-01-01', 'Rexington')`,
+  );
+  const outcome = async () => {
+    const { stdout } = await expand();
+    const { problems } = JSON.parse(stdout);
+    return [problems.map(({ code }: { code: string }) => code), (await names(acme))[0]?.full_name];
+  };
+  // The customers are done each time, and the pet is left.
+  assert.deepEqual(await outcome(), [["migration.records_left"], "Kim Berg"]);
+  await correct('return { fullName: last + ", " + name };');
+  assert.deepEqual(await outcome(), [["migration.records_left"], "Berg, Kim"]);
+  await correct(joined);
+  await send("UPDATE pet SET name = 'Rex'");
+  assert.deepEqual(await outcome(), [[], "Kim Berg"]);
+  assert.equal((await send("SELECT tag FROM pet"))[0]?.["tag"], "Rex");
 });

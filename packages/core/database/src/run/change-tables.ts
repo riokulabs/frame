@@ -19,7 +19,7 @@ import {
   type Walk,
   writeAs,
 } from "./carry-out.ts";
-import { type CodeCount, workOutRecords } from "./by-code/by-code.ts";
+import { type CodeCount, type LeftRecords, leftProblem, workOutRecords } from "./by-code/by-code.ts";
 import { fillRecords, type RecordWork } from "./fill.ts";
 import { addKey } from "./foreign-key.ts";
 import { hasKey, isInvalid, namesOnServer, type Query, readJournal } from "./journal.ts";
@@ -55,23 +55,25 @@ export async function expandLater(
       await refuseGivenOutTwice(turn, engine, work, one, tablesBefore(engine, finished, one));
     }
     await writeAs(run, [lineOf(one, "expand", "begin")]);
-    await carryOut(
-      run,
-      one,
-      "expand",
-      steps.map((step) =>
-        step.kind === "work-out" && work !== undefined
-          ? {
-              name: step.name,
-              walk: workOutRecords({
-                ...{ engine, work, one, table: step.table, collection: step.collection },
-                before: beforeOf(finished, one),
-                onCount: (count) => counts.push(count),
-              }),
-            }
-          : taskOf(run, step, work, one),
-      ),
+    const left: LeftRecords[] = [];
+    const tasks = steps.map((step) =>
+      step.kind === "work-out" && work !== undefined
+        ? codeTask({ engine, work, one, table: step.table, collection: step.collection }, step.name, {
+            before: beforeOf(finished, one),
+            onCount: (count, more) => {
+              counts.push(count);
+              left.push(...(more === undefined ? [] : [more]));
+            },
+          })
+        : taskOf(run, step, work, one),
     );
+    // What comes behind the code can count with the values that it works out.
+    const last = steps.findLastIndex(({ kind }) => kind === "work-out") + 1;
+    await carryOut(run, one, "expand", tasks.slice(0, last));
+    if (left.length > 0) {
+      throw stop(leftProblem(one, left));
+    }
+    await carryOut(run, one, "expand", tasks.slice(last));
     const { code } = one.migration;
     const ended = [`${codeMark}${code?.hash}`, "end"].slice(code === undefined ? 1 : 0);
     await writeAs(
@@ -81,6 +83,17 @@ export async function expandLater(
   }
   return counts;
 }
+
+type CodeAbout = Parameters<typeof workOutRecords>[0];
+/** Code that was corrected works out all of it anew. So what the code before it did counts no more, also if that one comes back. */
+const codeTask = (
+  about: Omit<CodeAbout, "before" | "onCount">,
+  name: string,
+  more: Pick<CodeAbout, "before" | "onCount">,
+): LongTask => ({
+  ...{ name, walk: workOutRecords({ ...about, ...more }) },
+  replaces: (step) => step.startsWith("work-out ") && step.split(" ").at(-1) !== name.split(" ").at(-1),
+});
 
 /** The journal keeps under this which code has worked out the records. */
 const codeMark = "code ";

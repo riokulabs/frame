@@ -14,7 +14,7 @@ import {
   stored,
   type Table,
 } from "@unpublished/database";
-import { checkValue, type Collection, type Field, plainForm, type Ref } from "@unpublished/schema";
+import { checkValue, type Collection, type Field, plainForm, pointsToSeveral, type Ref } from "@unpublished/schema";
 import { columnsOf as columnsFor, valueFrom } from "../find/find.ts";
 import { type RecordChange, writeHistory } from "../history/history.ts";
 import { columnsOf } from "./columns.ts";
@@ -22,6 +22,7 @@ import { asSaved } from "./content.ts";
 import { valuesOf } from "./current.ts";
 import { changeAllFolds } from "./folds.ts";
 import { tableIn } from "./places.ts";
+import { countOfLinks, linksOfAll } from "./several-links.ts";
 
 export interface CodePlace {
   readonly database: Database;
@@ -43,7 +44,10 @@ const keyOf = ({ owner, id }: Ref) => `${owner}.${id}`;
 interface Fields {
   readonly collection: Collection;
   readonly table: Table;
+  /** As it was before the migration. */
+  readonly old: Collection;
   readonly oldTable: Table;
+  readonly before: readonly Table[];
   readonly from: readonly Field[];
   readonly to: readonly Field[];
 }
@@ -59,7 +63,8 @@ function fieldsOf(place: CodePlace, task: CodeTask): Fields {
   const those = ({ fields }: Collection, refs: readonly Ref[]) =>
     refs.flatMap((ref) => fields.find((field) => keyOf(field) === keyOf(ref)) ?? []);
   return {
-    ...{ collection, table: tableIn(place.tables, collection), oldTable: tableIn(place.before, old) },
+    ...{ collection, table: tableIn(place.tables, collection) },
+    ...{ old, oldTable: tableIn(place.before, old), before: place.before },
     ...{ from: those(old, task.from), to: those(collection, task.to) },
   };
 }
@@ -125,13 +130,19 @@ export async function readForCode(place: CodePlace, task: CodeTask, ids: readonl
   return place.database.read(task.workspaceId, work, { statementMs });
 }
 
-/** In bytes, by the ID of each record. Nothing if none of its fields can be large. */
+/** A short text takes 2,048 bytes at most, so 1,000 records with three of them always fit. */
+const mostShort = 3;
+/** An ID and its quotes. */
+const bytesOfLink = 39;
+
+/** In bytes, by the ID of each record. Only what can be large is asked for. */
 async function sizesOf(
-  { build, rows, jsonSize, workspaceId }: Session,
+  session: Session,
   { isInTrash }: CodeTask,
-  { oldTable, from }: Fields,
+  { before, old, oldTable, from }: Fields,
   ids: readonly string[],
 ): Promise<ReadonlyMap<string, number>> {
+  const { build, rows, jsonSize, workspaceId } = session;
   if (isInTrash) {
     const query = build.selectFrom("sys_trash").select(["record", jsonSize("values").as("size")]);
     const found = await rows(query.where("workspace_id", "=", workspaceId).where("record", "in", ids), {
@@ -139,21 +150,32 @@ async function sizesOf(
     });
     return new Map(found.map(({ record, size }) => [String(record), Number(size)]));
   }
-  const names = from.filter(({ type }) => type === "text").flatMap((field) => columnsFor(oldTable, field));
-  if (names.length === 0) {
-    return new Map();
+  const several = from.filter(pointsToSeveral);
+  const columns = from.flatMap((field) => columnsFor(oldTable, field)).filter(({ form }) => form === "text" || form === "json");
+  const sizes = new Map(ids.map((id) => [id, 0]));
+  const add = (id: unknown, size: unknown) => sizes.set(String(id), (sizes.get(String(id)) ?? 0) + Number(size ?? 0));
+  if (from.some(({ type }) => type === "text") || columns.some(({ form }) => form === "json") || columns.length > mostShort) {
+    const query = build
+      .selectFrom(oldTable.name)
+      .select("id")
+      .select(({ fn }) =>
+        columns.map(({ name, form }, at) =>
+          (form === "json" ? jsonSize(name) : fn<number>("octet_length", [name])).as(`size${at}`),
+        ),
+      )
+      .where("workspace_id", "=", workspaceId)
+      .where("id", "in", ids);
+    const shape = Object.fromEntries(columns.map((_, at): [string, "integer"] => [`size${at}`, "integer"]));
+    for (const { id, ...own } of await rows(query, { id: "id", ...shape })) {
+      Object.values(own).forEach((size) => void add(id, size));
+    }
   }
-  const shape = Object.fromEntries(names.map((_, at): [string, "integer"] => [`size${at}`, "integer"]));
-  const query = build
-    .selectFrom(oldTable.name)
-    .select("id")
-    .select(({ fn }) => names.map(({ name }, at) => fn<number>("octet_length", [name]).as(`size${at}`)))
-    .where("workspace_id", "=", workspaceId)
-    .where("id", "in", ids);
-  const found = await rows(query, { id: "id", ...shape });
-  return new Map(
-    found.map(({ id, ...sizes }) => [String(id), Object.values(sizes).reduce<number>((sum, one) => sum + Number(one), 0)]),
-  );
+  for (const field of several) {
+    for (const [id, links] of await countOfLinks(session, before, { collection: old, field, ids })) {
+      add(id, links * bytesOfLink);
+    }
+  }
+  return sizes;
 }
 
 /** Those that are there, in the order of `ids`. */
@@ -170,8 +192,16 @@ async function nowOf(
   return ids.flatMap((id) => found.get(id) ?? []);
 }
 
-async function inTable(session: Session, { table, oldTable, from, to }: Fields, ids: readonly string[]) {
+async function inTable(
+  session: Session,
+  { table, old, oldTable, before, from, to }: Fields,
+  ids: readonly string[],
+) {
   const { build, rows, workspaceId } = session;
+  const links = new Map<Field, ReadonlyMap<string, readonly string[]>>();
+  for (const field of from.filter(pointsToSeveral)) {
+    links.set(field, await linksOfAll(session, before, { collection: old, field, ids }));
+  }
   const read = await valuesOf(session, oldTable, ids, from);
   const made = await valuesOf(session, table, ids, to);
   const query = build
@@ -185,7 +215,11 @@ async function inTable(session: Session, { table, oldTable, from, to }: Fields, 
   return new Map(
     (await rows(query, shape)).map((row): [string, Now] => {
       const id = String(row.id);
-      const own = { from: mapOf(read.get(id)), to: mapOf(made.get(id)), digests: Object(row[byCodeColumn] ?? {}) };
+      const values = (read.get(id) ?? []).map(({ field, value }) => ({
+        field,
+        value: (links.get(field)?.get(id) as Json | undefined) ?? value,
+      }));
+      const own = { from: mapOf(values), to: mapOf(made.get(id)), digests: Object(row[byCodeColumn] ?? {}) };
       return [id, { id, ...own, version: Number(row.version) }];
     }),
   );
