@@ -4,7 +4,7 @@ import type { Loaded } from "@unpublished/conditions";
 import type { HistoryOptions, HistoryPage, Json, RecordValues, Seen } from "@unpublished/contracts";
 import { type Collection, type Field, nameIn, plainForm, pointsToSeveral } from "@unpublished/schema";
 import { notFound, RaisedDataError } from "../error.ts";
-
+import type { Put } from "../held-writes.ts";
 import type { Collected, FieldChange, KeptFor } from "../history/history.ts";
 import { changeOf, type Filled } from "./content.ts";
 import type { Current } from "./current.ts";
@@ -53,6 +53,8 @@ export interface Updating extends Changing {
   readonly late: ReadonlySet<string>;
   readonly lookedUp: LookedUp;
   readonly known: Known;
+  /** How a change of this part is written: together with the history, or at once if code can wait for it. */
+  putOf(part: PartOf): Put;
 }
 
 export interface About {
@@ -278,11 +280,12 @@ async function save(changing: Updating, about: About, { rule }: Changer, change:
   const replaced = compared.filter(({ differs, filled }) => differs || restricted.has(filled.name));
   const isReplacing = replaced.some(({ filled }) => given.some((one) => one.field === filled.field && !isSingle(one)));
   const editVersion = isReplacing ? version : current.editVersion;
-  await writeChange(session, tables, {
+  const written = {
     ...{ collection, id, editVersion },
     system: { version, updatedAt: head.now, updatedBy: head.member ?? null },
     filled: compared.filter(({ differs }) => differs).map(({ filled }) => filled),
-  });
+  };
+  await writeChange(session, tables, written, changing.putOf(part));
   const several = compared.flatMap(({ filled, old, now }) =>
     pointsToSeveral(filled.field)
       ? [{ filled, ...differenceOf(old as readonly string[], now as readonly string[]) }]
