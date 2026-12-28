@@ -24,6 +24,7 @@ function noting(refusal?: DatabaseError) {
       await send(query);
       return [];
     },
+    prepared: () => ({ about: {}, count: 1, rows: () => send("list") }),
   } as unknown as Session;
   return { sent, session: holdingOver(plain) };
 }
@@ -36,8 +37,13 @@ test("S-055.1 whoever reads sees what was changed before, and all of it goes in 
   // Two rows of one table cannot go together: on PostgreSQL, one of them would be lost.
   await session.hold(write("ticket"));
   await session.hold(write("ticket"));
+  await session.prepared({ form: "all", given: {}, make: () => ({ about: {}, statements: [] }) }).rows(0, {}, {});
+  await session.hold(write("ticket"));
   await session.settle();
-  assert.deepEqual(sent, ["write ticket + write search", "read", "write ticket", "write ticket"]);
+  assert.deepEqual(sent, [
+    ...["write ticket + write search", "read"],
+    ...["write ticket", "write ticket", "list", "write ticket"],
+  ]);
 });
 
 test("S-055.1 what a write still has to do after its message does not wait for itself, or the record would stay locked", async () => {

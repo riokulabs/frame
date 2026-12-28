@@ -4,6 +4,7 @@ import { test } from "node:test";
 import type { Seen } from "@unpublished/contracts";
 import { DataError } from "../../src/save/save.ts";
 import { engine, onceOf } from "../support/database.ts";
+import { preparedBy } from "../support/prepared-by.ts";
 import { acme } from "./support/desk.ts";
 import { by, idOf, type Role, service, serviceDesk } from "./support/several-links.ts";
 
@@ -156,16 +157,15 @@ test(`${engine}: (S) of a link and the deletion of its target, the first one cou
     // It was there when somebody looked for it, and is gone before the link is written.
     const lookedAt = session.rows;
     let isGone = false;
-    Object.assign(session, {
-      rows: async (...asked: Parameters<typeof lookedAt>) => {
-        const found = await lookedAt(...asked);
-        if (!isGone && found.some((row) => Object.values(row).includes(idOf(2)))) {
-          isGone = true;
-          await drop(2);
-        }
-        return found;
-      },
-    });
+    const rows = (async (...asked: Parameters<typeof lookedAt>) => {
+      const found = await lookedAt(...asked);
+      if (!isGone && found.some((row) => Object.values(row).includes(idOf(2)))) {
+        isGone = true;
+        await drop(2);
+      }
+      return found;
+    }) as typeof lookedAt;
+    Object.assign(session, { rows, prepared: preparedBy(rows) });
     return data("service").update(service, { devices: { add: ids(2) } });
   });
   assert.deepEqual(await named(late), ["data.not_found", "devices"]);

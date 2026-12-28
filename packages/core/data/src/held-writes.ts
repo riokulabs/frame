@@ -59,9 +59,15 @@ export function holdingOver(session: Session | HoldingSession): HoldingSession {
   };
   const behindThem = <Answer>(ask: () => Promise<Answer>): Promise<Answer> =>
     held.length === 0 && sending === undefined ? ask() : settle().then(ask);
+  /** Each by its name: a new way to send something must not go past what is held. */
   const over = (one: Session): Session => ({
-    ...one,
+    ...{ workspaceId: one.workspaceId, isInCluster: one.isInCluster, build: one.build },
+    ...{ emptyLowest: one.emptyLowest, jsonSize: one.jsonSize, listOf: one.listOf },
     rows: (query, shape) => behindThem(() => one.rows(query, shape)),
+    prepared(question) {
+      const ready = one.prepared(question);
+      return { ...ready, rows: (index, given, shape) => behindThem(() => ready.rows(index, given, shape)) };
+    },
     run: (query) => behindThem(() => one.run(query)),
     runAll: (writes) => behindThem(() => one.runAll(writes)),
     lock: (table, ids, version) => behindThem(() => one.lock(table, ids, version)),

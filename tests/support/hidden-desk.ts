@@ -124,8 +124,18 @@ export async function deskOf(
   const { access } = read;
   /** How often the server was asked for rows. */
   const counted = { sent: 0 };
-  const countingIn = <S extends Pick<Session, "rows">>(session: S): S => ({
+  const countingIn = <S extends Pick<Session, "rows" | "prepared">>(session: S): S => ({
     ...session,
+    prepared: (question) => {
+      const ready = session.prepared(question);
+      return {
+        ...ready,
+        rows: (index, given, shape) => {
+          counted.sent += 1;
+          return ready.rows(index, given, shape);
+        },
+      };
+    },
     rows: (query, shape) => {
       counted.sent += 1;
       return session.rows(query, shape);

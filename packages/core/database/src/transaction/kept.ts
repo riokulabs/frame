@@ -68,7 +68,8 @@ export function checkFor(engine: Engine, keeping: Keeping = "compared", onBuilt:
     case "anew":
       return (query, workspaceId) => checkedStatement(query, engine, workspaceId);
     default:
-      return (query, workspaceId) => same(kept(query, workspaceId), toSql(readyTree(query, workspaceId).tree, engine));
+      return (query, workspaceId) =>
+        sameStatement(kept(query, workspaceId), toSql(readyTree(query, workspaceId).tree, engine));
   }
 }
 
@@ -76,7 +77,7 @@ function filled({ sql, places }: Slotted, values: readonly unknown[]): Checked {
   return asKept({ sql, parameters: places.map((place) => asParameter(values[place])) });
 }
 
-function same(kept: Checked, anew: Checked): Checked {
+export function sameStatement(kept: Checked, anew: Checked): Checked {
   const isSame =
     kept.sql === anew.sql &&
     kept.parameters.length === anew.parameters.length &&

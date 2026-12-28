@@ -1,6 +1,6 @@
 // Who asks, with the roles that they have now (RFC 38 rules 3 and 5 to 8, RFC 39 rule 11).
 import type { Asker, Principal } from "@unpublished/access";
-import type { Session } from "@unpublished/database";
+import { asItIs, held, type Session, type Slot } from "@unpublished/database";
 
 export type MemberWithRoles = Extract<Principal, { readonly kind: "member" }>;
 
@@ -81,16 +81,22 @@ async function membersWithTokens(session: Session, askers: readonly ByToken[]): 
   );
 }
 
+/** Where a statement gets the token and the member of whoever asks. */
+export type AskerSlots = { readonly [Name in "token" | "member"]: Slot<string> };
+
 type Selected = ReturnType<ReturnType<Session["build"]["selectFrom"]>["select"]>;
 /**
  * Whether this member may ask with this token now, and their roles: one value for the columns of another statement, with the form `json`.
  * It is empty for nobody, and a list with an empty entry for somebody without a role. The conditions are those of above.
  */
-export const rolesWith = (session: Session, { token, member }: ByToken): Selected =>
+export const rolesWith = (session: Session, { token, member }: AskerSlots): Selected =>
   withToken(session, active(session))
     .select(session.listOf("r.role").as("roles"))
-    .where("token.id", "=", token)
-    .where("m.id", "=", member);
+    .where("token.id", "=", token.send(asItIs))
+    .where("m.id", "=", member.send(asItIs));
+
+/** Whoever asks, for a statement of its own. */
+export const heldAsker = ({ token, member }: ByToken): AskerSlots => ({ token: held(token), member: held(member) });
 
 /** What `rolesWith` gave, as the same code makes a principal from rows. */
 export function principalFrom({ member }: ByToken, roles: unknown): MemberWithRoles | undefined {

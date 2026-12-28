@@ -9,6 +9,7 @@ import { outOfReach } from "../../src/save/reach.ts";
 import type { NamedRecord } from "../../src/save/save.ts";
 import { acme, desk, idOf, model } from "../find/support/desk.ts";
 import { engine } from "../support/database.ts";
+import { preparedBy } from "../support/prepared-by.ts";
 
 const now = "2026-12-23T10:00:00.000Z";
 // biome-ignore lint/suspicious/noExplicitAny: the fields are those of the desk.
@@ -104,14 +105,13 @@ async function listening(t: TestContext, access = accessWith()) {
   const counted = <T>(run: (session: Session) => Promise<T>, company = acme) =>
     database.read(company, async (session) => {
       let statements = 0;
-      const counting = (whole: Session): Session => ({
-        ...whole,
-        within: (ms) => counting(whole.within(ms)),
-        rows(...asked) {
+      const counting = (whole: Session): Session => {
+        const rows: Session["rows"] = (...asked) => {
           statements += 1;
           return whole.rows(...asked);
-        },
-      });
+        };
+        return { ...whole, within: (ms) => counting(whole.within(ms)), rows, prepared: preparedBy(rows) };
+      };
       return { found: await run(counting(session)), statements };
     });
   return {

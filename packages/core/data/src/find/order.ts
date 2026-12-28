@@ -1,13 +1,12 @@
 // The order of a list, and in which parts it is read (RFC 27 rules 16 to 18, 21 and 22, RFC 28 rules 16, 21 and 26, RFC 17
 // rule 16).
 import { foldNumber } from "@unpublished/conditions";
-import type { Ref } from "@unpublished/contracts";
-import type { Table } from "@unpublished/database";
+import type { Json, Ref } from "@unpublished/contracts";
+import type { Slot, Table } from "@unpublished/database";
 import { type AnyCollection, collectionIn, hashOf, type Model } from "@unpublished/schema";
 import { LastUsed } from "../last-used.ts";
-import { behind, type Condition, type Step } from "./behind.ts";
+import { behind, type Condition, isNull, type Step } from "./behind.ts";
 import { columnsOf } from "./columns.ts";
-import type { LastRecord } from "./mark.ts";
 import type { SortPart } from "./names.ts";
 import type { ReadQuestion } from "./read-question.ts";
 
@@ -43,8 +42,8 @@ export interface Sorted {
   readonly sort: readonly SortPart[];
   /** Whether the page begins with the first record. Otherwise nobody knows how many of the first half to skip. */
   readonly isFirst: boolean;
-  /** The last record of the page before. */
-  readonly after?: LastRecord;
+  /** The last record of the page before: its values for the fields of `sort`, and its ID. */
+  readonly mark?: readonly Slot<Json>[];
 }
 interface Found extends Step {
   /** No two records have the same value. */
@@ -93,10 +92,13 @@ export function orderOf(sorted: Sorted): Order {
   return { joined, marked: found, halves: halvesOf(sorted, steps, found[0]) };
 }
 
-function halvesOf({ isFirst, after }: Sorted, steps: readonly Step[], first: Found | undefined): readonly Half[] {
+function halvesOf(
+  { isFirst, mark: values }: Sorted,
+  steps: readonly Step[],
+  first: Found | undefined,
+): readonly Half[] {
   // The index of a unique key ends with it, and has the order of the server.
   const own = first?.isUnique ? [{ ...first, saysEmpty: false }] : steps.map((step) => byFolds(step, first?.folds));
-  const values = after && [...after.values, after.id];
   if (!first?.mayBeEmpty) {
     return [{ steps: own, ...(values && { behind: behind(own, values) }) }];
   }
@@ -110,7 +112,7 @@ function halvesOf({ isFirst, after }: Sorted, steps: readonly Step[], first: Fou
   if (values === undefined) {
     return descending ? [others, empty] : [empty, others];
   }
-  if (values[0] === null) {
+  if (values[0]?.ask(isNull)) {
     const rest: Half = { ...empty, behind: behind(steps.slice(1), values.slice(1)) };
     return descending ? [rest] : [rest, others];
   }

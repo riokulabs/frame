@@ -11,6 +11,11 @@ import {
 import type { Form, Ref } from "@unpublished/contracts";
 import { type ComparisonOperatorExpression, type Expression, expressionBuilder, type SqlBool } from "kysely";
 import { type Column, comparedColumns, systemNames, type Table } from "../tables/tables.ts";
+import { evenCount, held, type Slot } from "../transaction/transaction.ts";
+
+/** By its name, for a statement that is prepared: one that nobody gave has no value. */
+export type ParamSlots = (name: string) => Slot<Value | undefined>;
+type Value = Item | readonly Item[];
 
 /** Where the condition stands. */
 export interface ConditionAt {
@@ -34,7 +39,7 @@ interface Source {
 }
 interface Statement {
   readonly tables: readonly Table[];
-  readonly params: Params | undefined;
+  readonly params: ParamSlots;
   readonly stored: StoredValue;
   /** A name that no other table of the statement has. */
   newName(): string;
@@ -50,7 +55,12 @@ const relatedName = /^sys_r\d+$/;
  * An empty column passes no comparison. So a record fits where this is true, and `null` and `false` are the same. It
  * throws a `TypeError` for what it does not know, and never leaves it out: without it, more records would fit.
  */
-export function whereOf(at: ConditionAt, plain: Plain, stored: StoredValue, params?: Params): Expression<SqlBool> {
+export function whereOf(
+  at: ConditionAt,
+  plain: Plain,
+  stored: StoredValue,
+  given?: Params | ParamSlots,
+): Expression<SqlBool> {
   if (relatedName.test(at.name)) {
     throw new TypeError("The name of the table is one that a condition gives to related tables.");
   }
@@ -59,6 +69,7 @@ export function whereOf(at: ConditionAt, plain: Plain, stored: StoredValue, para
     count += 1;
     return `sys_r${count}`;
   };
+  const params: ParamSlots = typeof given === "function" ? given : (param) => held(paramIn(given, param));
   const { tables, collection, name } = at;
   const table = tableOf(tables, collection);
   return partOf({ tables, params, stored, newName }, { table, name, tied: isGlobal(table) ? undefined : name }, plain);
@@ -74,7 +85,7 @@ function partOf(statement: Statement, source: Source, plain: Plain): Expression<
     return parts.length === 0 ? always(false) : build.or(parts);
   }
   if ("isMissing" in plain) {
-    return always(paramIn(statement.params, plain.isMissing) === undefined);
+    return always(statement.params(plain.isMissing).ask(isMissing));
   }
   if ("relation" in plain) {
     return related(statement, source, plain);
@@ -183,42 +194,54 @@ function compared(statement: Statement, source: Source, plain: Comparison): Expr
   if (op === "isEmpty" || op === "isPresent") {
     return build(column, op === "isEmpty" ? "is" : "is not", null);
   }
-  const value = valueIn(statement.params, plain);
+  const given = slotIn(statement.params, plain);
   if (columnsOf(source.table, plain.field).length > 1) {
-    return comparedAmount(statement, source, plain, value);
+    return comparedAmount(statement, source, plain, given);
   }
   const isList = op === "in" || op === "notIn";
   const comparison = Object.hasOwn(comparisons, op) ? comparisons[op] : undefined;
   if (!isList && comparison === undefined) {
     throw new TypeError("Nobody knows this comparison.");
   }
-  if (value === undefined) {
+  if (given.ask(isMissing)) {
     return always(false);
   }
-  if (value === "" && plain.whenEmpty !== undefined && typeof plain.value === "object") {
+  if (plain.whenEmpty !== undefined && typeof plain.value === "object" && given.ask((value) => value === "")) {
     return plain.whenEmpty ? build(column, "is not", null) : always(false);
   }
-  if (Array.isArray(value) !== isList) {
+  if (given.ask((value) => Array.isArray(value)) !== isList) {
     throw new TypeError(`The comparison ${op} ${isList ? "needs a list" : "takes no list"}.`);
   }
   const { stored } = statement;
   if (comparison === undefined) {
-    const items = (value as readonly Item[]).map((item) => sent(stored, form, item));
-    if (items.length === 0) {
+    const count = given.ask((value) => evenCount(listIn(value).length));
+    if (count === 0) {
       return op === "in" ? always(false) : build(column, "is not", null);
     }
+    // The last one comes again until the list is full.
+    const items = Array.from({ length: count }, (_, index) =>
+      given.send((value) => sent(stored, form, listIn(value)[index] ?? listIn(value).at(-1))),
+    );
     return build(column, op === "in" ? "in" : "not in", items);
   }
   const { operator, sends, behind } = comparison;
   if (sends === undefined) {
-    return build(column, operator, sent(stored, form, value));
+    return build(
+      column,
+      operator,
+      given.send((value) => sent(stored, form, value)),
+    );
   }
-  const text = textIn(form, value);
-  const first = build(column, operator, sent(stored, form, sends(text)));
-  const end = behind && firstBehind(text);
-  return behind === undefined || end === undefined
-    ? first
-    : build[behind.join]([first, build(column, behind.operator, sent(stored, form, end))]);
+  const first = build(
+    column,
+    operator,
+    given.send((value) => sent(stored, form, sends(textIn(form, value)))),
+  );
+  if (behind === undefined || !given.ask((value) => firstBehind(textIn(form, value)) !== undefined)) {
+    return first;
+  }
+  const end = given.send((value) => sent(stored, form, firstBehind(textIn(form, value))));
+  return build[behind.join]([first, build(column, behind.operator, end)]);
 }
 
 /**
@@ -248,12 +271,16 @@ function comparedFolded(
   return isEmpty ? build.not(build.exists(rows)) : build.exists(rows);
 }
 
-/** Nothing for a param without a value, which passes no comparison, also none of the opposites (rule 21). */
-function valueIn(params: Params | undefined, { op, value }: Comparison): Item | readonly Item[] | undefined {
+/** A param without a value passes no comparison, also none of the opposites (rule 21). */
+const isMissing = (value: Value | undefined) => value === undefined;
+const listIn = (value: Value | undefined): readonly unknown[] => (Array.isArray(value) ? value : []);
+
+function slotIn(params: ParamSlots, { op, value }: Comparison): Slot<Value | undefined> {
   if (value === undefined) {
     throw new TypeError(`The comparison ${op} needs a value.`);
   }
-  return typeof value === "object" && "param" in value ? paramIn(params, value.param) : value;
+  // What the rule of a role says itself is the same for everybody with this role.
+  return typeof value === "object" && "param" in value ? params(value.param) : held<Value | undefined>(value);
 }
 
 const orders: Readonly<Record<string, ComparisonOperatorExpression>> = { lt: "<", lte: "<=", gt: ">", gte: ">=" };
@@ -263,7 +290,7 @@ function comparedAmount(
   { stored }: Statement,
   source: Source,
   { field, op, form }: Comparison,
-  value: Item | readonly Item[] | undefined,
+  value: Slot<Value | undefined>,
 ): Expression<SqlBool> {
   const order = Object.hasOwn(orders, op) ? orders[op] : undefined;
   if (order === undefined && op !== "isOther") {
@@ -271,16 +298,27 @@ function comparedAmount(
   }
   const amount = columnOf(source, field, form);
   const currency = "system" in field || "currencyOf" in field ? "" : columnOf(source, { currencyOf: field }, "text");
-  if (value === undefined) {
+  if (value.ask(isMissing)) {
     return always(false);
   }
+  const given = value.send((one) => sent(stored, "text", amountIn(one).currency));
+  return order === undefined
+    ? build(currency, "<>", given)
+    : build.and([
+        build(currency, "=", given),
+        build(
+          amount,
+          order,
+          value.send((one) => sent(stored, form, amountIn(one).amount)),
+        ),
+      ]);
+}
+
+function amountIn(value: Value | undefined): { readonly amount?: unknown; readonly currency: unknown } {
   if (typeof value !== "object" || !("currency" in value)) {
     throw new TypeError("An amount is compared with an amount and its currency.");
   }
-  const given = sent(stored, "text", value.currency);
-  return order === undefined
-    ? build(currency, "<>", given)
-    : build.and([build(currency, "=", given), build(amount, order, sent(stored, form, value.amount))]);
+  return value;
 }
 
 function textIn(form: Form, value: unknown): string {

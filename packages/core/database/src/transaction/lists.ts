@@ -1,6 +1,12 @@
 // Lists behind `in` get one of a few lengths, so that a page of 19 and one of 20 share a kept statement.
 type Node = Readonly<Record<string, unknown>>;
 
+/** With more, a text for each length costs less than all the values that come twice. */
+const mostEven = 1024;
+/** How many values a list with so many gets: 1, 2, 4 and so on. */
+export const evenCount = (count: number): number =>
+  count === 0 || count > mostEven ? count : 2 ** Math.ceil(Math.log2(count));
+
 /**
  * The right side of a comparison. Behind `in` and `not in`, the last value is repeated until there are 1, 2, 4 and so on.
  * A value that comes twice changes nothing there.

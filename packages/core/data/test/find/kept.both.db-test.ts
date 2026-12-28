@@ -85,6 +85,35 @@ test(`${engine}: two members with one role, and two workspaces, never get the re
   }
 });
 
+/** By their form, with a role that sees all and one that sees 1 to 3: the same filter with values that need another text. */
+const titled = (op: string, value: unknown) => ({ field: "title", op, value });
+const values: readonly (readonly [where: object, all: number[], red: number[]])[] = [
+  [titled("startsWith", "T1"), [1], [1]],
+  [titled("startsWith", ""), [1, 2, 3, 4, 5, 6], [1, 2, 3]],
+  // No text comes behind this one.
+  [titled("startsWith", "\u{10ffff}"), [], []],
+  [titled("in", ["T5"]), [5], []],
+  [titled("in", ["T1", "T2", "T5"]), [1, 2, 5], [1, 2]],
+  [titled("in", ["T6", "T5", "T4", "T3", "T2"]), [2, 3, 4, 5, 6], [2, 3]],
+  [{ or: [titled("eq", "T1"), titled("eq", "T1")] }, [1], [1]],
+  [{ or: [titled("eq", "T1"), titled("eq", "T4")] }, [1, 4], [1]],
+  [titled("eq", ""), [], []],
+  [titled("eq", "T4"), [4], []],
+];
+test(`${engine}: (S) S-055.1 whatever was asked before, a value and a role get their own records`, async (t) => {
+  const find = await shared(t);
+  const asked = values.flatMap(([where, ofAll, ofRed]) => [
+    { where, role: "all", numbers: ofAll },
+    { where, role: "red", numbers: ofRed },
+  ]);
+  for (const before of asked) {
+    for (const { where, role, numbers } of [before, ...asked]) {
+      const { records } = await find(as(ana, role), { where, sort: ["title"] });
+      assert.deepEqual(numbersOf(records), numbers, `${role}: ${JSON.stringify(where)}`);
+    }
+  }
+});
+
 test(`${engine}: 50 requests with a new form at the same moment each get their own values`, async (t) => {
   const find = await shared(t);
   const asked = Array.from({ length: 50 }, async (_, index) => {

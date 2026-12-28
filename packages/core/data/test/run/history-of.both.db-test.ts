@@ -11,6 +11,7 @@ import { tableIn } from "../../src/save/places.ts";
 import { collectionIn } from "../../src/save/save.ts";
 import { acme, ana, begun, birch, idOf, member, model } from "../save/support/desk.ts";
 import { databaseFor, engine } from "../support/database.ts";
+import { preparedBy } from "../support/prepared-by.ts";
 
 const now = "2026-12-26T12:00:00.000Z";
 const daysAgo = (days: number) => new Date(Date.parse(now) - days * 86_400_000).toISOString();
@@ -259,14 +260,14 @@ test(`${engine}: (S) S-050 pages with long texts have every entry once, end by w
     "col_sample",
   );
   let largest = 0;
-  const watched = (session: Session): Session => ({
-    ...session,
-    rows: (async (query, shape) => {
+  const watched = (session: Session): Session => {
+    const rows = (async (query, shape) => {
       const found = await session.rows(query, shape);
       largest = Math.max(largest, JSON.stringify(found).length);
       return found;
-    }) as Session["rows"],
-  });
+    }) as Session["rows"];
+    return { ...session, rows, prepared: preparedBy(rows) };
+  };
   const pagesOf = async (role: string) => {
     const pages: number[][] = [];
     for (let before: number | undefined; ; ) {
