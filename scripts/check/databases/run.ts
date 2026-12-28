@@ -7,7 +7,7 @@ import { repositoryFiles } from "../files.ts";
 import { testOnDatabases } from "./databases.ts";
 import { filesOf } from "./parts.ts";
 import { brokenServers, realCases } from "./real-cases.ts";
-import { secondsOf, secondsOfCases } from "./seconds.ts";
+import { secondsOf, secondsOfCases, usualSeconds } from "./seconds.ts";
 
 const patterns = process.argv.slice(2);
 if (patterns.length === 0) {
@@ -40,11 +40,12 @@ try {
     program: "podman",
     seconds: 60,
     secondsToWarn: 40,
+    secondsListed: (file) => secondsOf[file] ?? usualSeconds,
     secondsToStart: 60,
     cases: hasCases ? realCases(folder) : [],
     broken: hasCases ? brokenServers : [],
     report: (line) =>
-      console.log(isOnGitHub && line.startsWith("SLOW") ? `::warning title=Slow test file::${line}` : line),
+      console.log(isOnGitHub && /^(?:SLOW|OLD) /u.test(line) ? `::warning title=Slow test file::${line}` : line),
   });
   process.exitCode = passed ? 0 : 1;
 } finally {

@@ -75,6 +75,7 @@ async function run(program: string, files: string[], settings: Partial<Settings>
     program,
     seconds: 30,
     secondsToWarn: 30,
+    secondsListed: () => 30,
     secondsToStart: 30,
     cases: [],
     broken: [],
