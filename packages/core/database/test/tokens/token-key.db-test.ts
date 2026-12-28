@@ -224,11 +224,14 @@ for (const [engine, way] of engines.flatMap((one) =>
   });
 }
 
-/** How many rows of a table were read without a key. The server says it once every connection of the app has gone. */
-async function readWithoutKey(options: DatabaseOptions, table: string): Promise<number> {
+/**
+ * How many rows of a table the server has read, whether by an index or not. It says so once every connection of the app has gone. By an
+ * index that begins with the workspace, all of a workspace could be read to find one.
+ */
+async function rowsRead(options: DatabaseOptions, table: string): Promise<number> {
   const others = "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()";
   await until(async () => (await askServer(options, others)).length === 0, "A connection of the app is still there.");
-  const read = `SELECT seq_tup_read AS count FROM pg_stat_user_tables WHERE relname = '${table}'`;
+  const read = `SELECT seq_tup_read + idx_tup_fetch AS count FROM pg_stat_user_tables WHERE relname = '${table}'`;
   return Number((await askServer(options, read))[0]?.["count"]);
 }
 // MariaDB plans each statement when it runs.
@@ -279,7 +282,8 @@ for (const isShared of [false, true]) {
     await askBoth();
     await opened.close();
     for (const table of tables) {
-      assert.ok((await readWithoutKey(options, table)) < 1000, `All rows of ${table} were read to find one.`);
+      const count = await rowsRead(options, table);
+      assert.ok(count > 0 && count < 1000, `${count} rows of ${table} were read to find one of them 11 times.`);
     }
   });
 }
