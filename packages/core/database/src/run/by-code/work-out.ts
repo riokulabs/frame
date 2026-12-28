@@ -1,0 +1,226 @@
+// Works out new fields of the records that are there, with the code of a migration, while others go on saving them.
+import { safeText } from "@unpublished/contracts";
+import { listOf, type Model, type Ref } from "@unpublished/schema";
+import type { Engine } from "../../connect/connect.ts";
+import { type MigrationProblem, storedCollections } from "../../plan/plan.ts";
+import { quoted } from "../../tables/tables.ts";
+import type { Finished, Walk } from "../carry-out.ts";
+import type { CodeTask, RecordWork } from "../fill.ts";
+import { RunStopped } from "../lease.ts";
+import { walkPages } from "../pages.ts";
+import { type ClosedCode, type CodeChange, openCode, type WorkedOut } from "./closed-process.ts";
+import { CodeWorkers } from "./code-workers.ts";
+
+/** How it went for the records of one collection. */
+export interface CodeCount {
+  readonly collection: string;
+  readonly value: number;
+  /** They had something to read, and are empty now. */
+  readonly empty: number;
+  /** They had nothing to read, and stay empty. */
+  readonly nothing: number;
+  /** Somebody entered another value. */
+  readonly kept: number;
+}
+interface Place {
+  readonly workspaceId: string;
+  readonly id: string;
+  readonly isInTrash: boolean;
+}
+
+/** An error names this many records at most for each reason. */
+const mostNamed = 20;
+
+class Tally {
+  readonly collection: string;
+  value = 0;
+  empty = 0;
+  nothing = 0;
+  kept = 0;
+  readonly left = new Map<string, { count: number; readonly places: Place[] }>();
+
+  constructor(collection: string) {
+    this.collection = collection;
+  }
+
+  leave(why: string, place: Place): void {
+    const known = this.left.get(why) ?? { count: 0, places: [] };
+    known.count += 1;
+    if (known.places.length < mostNamed) {
+      known.places.push(place);
+    }
+    this.left.set(why, known);
+  }
+}
+
+type LeftOver = Extract<WorkedOut, { readonly left: unknown }>;
+const reasons = {
+  threw: "`change` threw",
+  nothing: "`change` gave nothing",
+  promise: "`change` gave a promise",
+  "no answer": "`change` gave no answer in time, or took too much memory",
+} as const;
+/** With the place in the code, and never with the text of an error: that can hold a value. */
+const whyOf = ({ left, at }: LeftOver): string =>
+  at === undefined ? reasons[left] : `${reasons[left]} at line ${at.line}, column ${at.column}`;
+
+interface About {
+  readonly engine: Engine;
+  readonly work: RecordWork;
+  readonly one: Finished[number];
+  /** The migration before it. The fields that the code reads are those of this one. */
+  readonly before: Finished[number];
+  readonly table: string;
+  readonly collection: Ref;
+  readonly onCount: (count: CodeCount) => void;
+}
+
+const isSame = (one: Ref, other: Ref) => one.owner === other.owner && one.id === other.id;
+
+export const workOutRecords =
+  (about: About): Walk =>
+  async (turn, signal) => {
+    const { engine, one, table, collection, onCount } = about;
+    const file = { file: `migrations/${one.name}.ts`, text: one.code ?? "" };
+    const open = async () => {
+      const opened = await openCode(file);
+      if (!opened.ok) {
+        throw stopped(opened.problems);
+      }
+      return opened.code;
+    };
+    const first = await open();
+    const workers = new CodeWorkers(first, open);
+    const { name } = one.migration.model.collections.find((other) => isSame(other, collection)) ?? { name: "" };
+    try {
+      for (const [index, change] of first.changes.entries()) {
+        if (change.collection !== name) {
+          continue;
+        }
+        const tally = new Tally(name);
+        const task = taskOf(about, change);
+        const give = (isInTrash: boolean) => (page: { readonly workspaceId: string; readonly ids: readonly string[] }) =>
+          workers.give(page.workspaceId, (code) =>
+            workPage({ ...about, task, tally, index, code, turn, signal }, { ...page, isInTrash }),
+          );
+        const rows = { from: quoted(engine, table), workspace: "workspace_id", id: "id" };
+        await walkPages(engine, rows, give(false))(turn, signal);
+        // Only now: what is deleted meanwhile is in the trash by then.
+        await workers.settle();
+        const mark = engine === "postgres" ? "$1" : "?";
+        const inTrash = {
+          ...{ from: "sys_trash", workspace: "workspace_id", id: "record" },
+          where: { text: `collection = ${mark}`, value: `${collection.owner}.${collection.id}` },
+        };
+        await walkPages(engine, inTrash, give(true))(turn, signal);
+        await workers.settle();
+        refuseLeft(one, tally, workers.hasPrinted());
+        const { value, empty, nothing, kept } = tally;
+        onCount({ collection: name, value, empty, nothing, kept });
+      }
+    } finally {
+      // What still runs would save after the end of the run.
+      workers.close();
+      await workers.settle().catch(() => {});
+    }
+  };
+
+const stopped = ([first]: readonly MigrationProblem[]) =>
+  first === undefined ? new TypeError("The code was refused without a reason.") : new RunStopped(first);
+
+type Task = Omit<CodeTask, "workspaceId" | "isInTrash">;
+
+/** The code names fields, and the same names were compared with the file of the migration. */
+function taskOf({ one, before, collection }: About, change: CodeChange): Task {
+  const collections = storedCollections(before.migration);
+  const old: Model = { ...before.migration.model, collections };
+  const refsIn = (all: Model["collections"], names: readonly string[]) => {
+    const fields = all.find((other) => isSame(other, collection))?.fields ?? [];
+    return names.map((name) => {
+      const field = fields.find((other) => other.name === name);
+      if (field === undefined) {
+        throw new TypeError("The code and the file of the migration name other fields.");
+      }
+      return { owner: field.owner, id: field.id };
+    });
+  };
+  const { model } = one.migration;
+  return { collection, before: old, model, from: refsIn(collections, change.from), to: refsIn(model.collections, change.to) };
+}
+
+interface PageOf extends Pick<About, "work"> {
+  readonly task: Task;
+  readonly tally: Tally;
+  readonly index: number;
+  readonly code: ClosedCode;
+  readonly turn: Parameters<Walk>[0];
+  readonly signal: AbortSignal | undefined;
+}
+
+async function workPage(
+  { work, task, tally, index, code, turn, signal }: PageOf,
+  { workspaceId, ids, isInTrash }: { readonly workspaceId: string; readonly ids: readonly string[]; readonly isInTrash: boolean },
+): Promise<void> {
+  let left = ids;
+  /** Restored since the trash was read. */
+  const live: string[] = [];
+  while (left.length > 0) {
+    signal?.throwIfAborted();
+    const read = await work.readForCode({ ...task, workspaceId, isInTrash }, left);
+    left = read.rest;
+    live.push(...read.away);
+    tally.kept += read.kept;
+    const worked = await code.work(index, workspaceId, read.records.map(({ values }) => values));
+    if (!worked.ok) {
+      throw stopped(worked.problems);
+    }
+    const done = read.records.flatMap(({ id, seen }, at) => {
+      const result = worked.results[at] ?? { left: "no answer" };
+      if ("left" in result) {
+        tally.leave(whyOf(result), { workspaceId, id, isInTrash });
+        return [];
+      }
+      return [{ id, seen, values: result.values }];
+    });
+    // The code can work for long, so this asks for the lease once more.
+    await turn(async () => {});
+    const saved = await work.saveWorkedOut({ ...task, workspaceId, isInTrash }, done);
+    for (const { id, field } of saved.refused) {
+      const why = field === undefined ? "`change` gave other fields than those in `to`" : `a value that ${safeText(field)} does not take`;
+      tally.leave(why, { workspaceId, id, isInTrash });
+    }
+    const readOf = new Map(read.records.map((record) => [record.id, record.values]));
+    for (const { id, hasValue } of saved.done) {
+      const hadNothing = Object.values(readOf.get(id) ?? {}).every((value) => value === null);
+      tally[hasValue ? "value" : hadNothing ? "nothing" : "empty"] += 1;
+    }
+    live.push(...saved.away);
+    left = [...saved.again, ...left];
+  }
+  if (isInTrash && live.length > 0) {
+    await workPage({ work, task, tally, index, code, turn, signal }, { workspaceId, ids: live, isInTrash: false });
+  }
+}
+
+function refuseLeft({ name }: Finished[number], { collection, left }: Tally, hasPrinted: boolean): void {
+  if (left.size === 0) {
+    return;
+  }
+  const all = [...left];
+  const number = all.reduce((sum, [, { count }]) => sum + count, 0);
+  const why = listOf(all.map(([reason, { count }]) => `${reason} (${count})`));
+  const printed = hasPrinted ? " The code printed something, which nobody sees." : "";
+  throw new RunStopped({
+    code: "migration.records_left",
+    message: `The migration ${name} could not work out ${number} records of ${collection}: ${why}. The others are done.${printed}`,
+    where: [
+      { file: `migrations/${name}.ts` },
+      ...all.flatMap(([, { places }]) =>
+        places.map(({ workspaceId, id, isInTrash }) => ({
+          place: `${collection}: workspace ${workspaceId}, record ${id}${isInTrash ? ", in the trash" : ""}`,
+        })),
+      ),
+    ],
+    fix: `Correct these records in the release that runs, or the code and finish it again. Then start again. At most ${mostNamed} are named for each reason.`,
+  });
+}

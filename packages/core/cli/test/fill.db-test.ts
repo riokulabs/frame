@@ -1,6 +1,6 @@
 // `migrate expand` on records that are there: the real program gives them the fill values (RFC 19 rules 31 to 35).
 import assert from "node:assert/strict";
-import { rmSync, writeFileSync } from "node:fs";
+import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { openDatabase, type Shape, stored } from "@unpublished/database";
@@ -113,4 +113,140 @@ test(`${engine}: a run that loses its connection in a batch leaves no half, and 
   assert.deepEqual(await customers(acme), { "  1 1": 600 }); // Neither a level nor a state.
   assert.deepEqual(doneIn(await expand()), ["fill", "note"]);
   assert.deepEqual(await customers(acme), { "Élan st_open 3 1": 600 });
+});
+
+const fullName = (required = false) => ({ id: "fld_full", name: "fullName", type: "string", max: 60, required, personal: true });
+const surname = { id: "fld_last", name: "last", type: "text", required: false, personal: true };
+const codeWith = (change: string) => `import { changeRecords } from "@unpublished/sdk";
+import type { After, Before } from "./next.types.ts";
+
+export default changeRecords<Before, After>()("customer", {
+  from: ["name", "last"],
+  to: ["fullName"],
+  change({ name, last }) {
+    ${change}
+  },
+});
+`;
+
+/** Customers with a first and a last name, and a migration whose code makes one name of both. */
+async function customersWithCode(t: TestContext, change: string) {
+  const { app, name, send } = await appAfter(t, "resolve");
+  const works = async (...args: string[]) => {
+    const { status, stdout } = await runBeside(app, ["migrate", ...args]);
+    assert.equal(status, 0, stdout);
+  };
+  const withFields = (...fields: readonly object[]) =>
+    writeFileSync(join(app, "schema/customer.json"), JSON.stringify({ ...customer, fields: [...customer.fields, ...fields] }));
+  const expand = (variables = addressOf(name)) => runBeside(app, ["migrate", "expand", "--json"], variables);
+  withFields(surname);
+  await works("plan");
+  await works("finish", "--name=first");
+  assert.equal((await expand()).status, 0);
+  const database = await openDatabase({ ...setup, name });
+  t.after(() => database.close(AbortSignal.timeout(2000)));
+  const add = (workspace: string, records: readonly { readonly id: number; readonly name: string; readonly last: string | null }[]) =>
+    database.transaction(workspace, async ({ build, run }) => {
+      const at = stored("datetime", "2026-12-01T00:00:00Z");
+      const rows = records.map((one) => ({
+        ...{ workspace_id: workspace, version: 1, edit_version: 1, created_at: at, updated_at: at },
+        ...{ ...one, id: id(one.id) },
+      }));
+      for (let from = 0; from < rows.length; from += 1000) {
+        await run(build.insertInto("customer").values(rows.slice(from, from + 1000)));
+      }
+    });
+  withFields(surname, fullName());
+  await works("plan", "--code=customer");
+  writeFileSync(join(app, "migrations/next.ts"), codeWith(change));
+  await works("plan");
+  await works("finish", "--name=names");
+  /** The code of the finished migration, corrected. */
+  const correct = async (changed: string) => {
+    const file = readdirSync(join(app, "migrations")).find((one) => one.endsWith("-names.ts")) ?? assert.fail("no code");
+    const types = `./${file.replace(/ts$/, "types.ts")}`;
+    writeFileSync(join(app, "migrations", file), codeWith(changed).replace("./next.types.ts", types));
+    await works("finish");
+  };
+  const names = async (workspace: string) => {
+    const shape = { id: "id", full_name: "text", version: "integer", edit_version: "integer" } as const;
+    return database.read(workspace, ({ build, rows }) =>
+      rows(build.selectFrom("customer").select(Object.keys(shape)).where("workspace_id", "=", workspace).orderBy("id"), shape),
+    );
+  };
+  return { name, expand, correct, database, add, names, send };
+}
+const joined = 'return { fullName: last === null ? name : name + " " + last };';
+
+test(`S-088.1 ${engine}: code that is stopped among 3,000 records goes on, changes none twice, and leaves what somebody entered`, async (t) => {
+  const { name, expand, database, add, names, send } = await customersWithCode(t, joined);
+  await add(acme, Array.from({ length: 2999 }, (_, at) => ({ id: 1000 + at, name: "Kim", last: `Berg ${at}` })));
+  await add(birch, [{ id: 1000, name: "Tom", last: null }]);
+  const [at, form] = [stored("datetime", new Date().toISOString()), 1];
+  await database.transaction(birch, ({ build, run }) =>
+    run(
+      build.insertInto("sys_trash").values({
+        ...{ workspace_id: birch, record: id(1001), collection: "app.col_customer", deletion: id(9), at, form, version: 2 },
+        values: stored("json", { "app.fld_name": "Ana", "app.fld_last": "Lind", createdAt: "2026-12-01T00:00:00.000Z" }),
+      }),
+    ),
+  );
+  let saved = 0;
+  const { port } = await line(t, (sent, _, cutThis) => {
+    if (/INSERT INTO .sys_change.? /iu.test(sent)) {
+      saved += 1;
+      if (saved === 2) {
+        cutThis();
+      }
+    }
+  });
+  const stoppedRun = await expand(addressOf(name, port));
+  assert.equal(stoppedRun.status, 1, stoppedRun.stdout);
+  assert.equal((await names(acme)).filter((one) => one.full_name !== null).length, 1000);
+  // Somebody enters another name, and the history of that is gone by now.
+  await send(`UPDATE customer SET full_name = 'Entered', version = 3, edit_version = 3 WHERE id = '${id(1000)}'`);
+
+  const { status, stdout } = await expand();
+  assert.equal(status, 0, stdout);
+  const seen = await names(acme);
+  assert.deepEqual({ ...seen[0] }, { id: id(1000), full_name: "Entered", version: 3, edit_version: 3 });
+  assert.deepEqual(
+    seen.slice(1).filter((one, index) => one.full_name !== `Kim Berg ${index + 1}` || one.version !== 2 || one.edit_version !== 1),
+    [],
+  );
+  const entries = await send("SELECT id FROM sys_change");
+  assert.deepEqual([entries.length, new Set(entries.map((row) => String(row["id"]))).size], [3000, 3000]);
+  const [trashed] = await database.read(birch, ({ build, rows }) =>
+    rows(build.selectFrom("sys_trash").select(["values", "version"]).where("workspace_id", "=", birch), {
+      ...{ values: "json", version: "integer" },
+    }),
+  );
+  assert.deepEqual([Object(trashed?.values)["app.fld_full"], trashed?.version], ["Ana Lind", 2]);
+});
+
+test(`S-088.1 ${engine}: a record that does not fit is named without its value, and corrected code goes over all others again`, async (t) => {
+  const { expand, correct, add, names, send } = await customersWithCode(t, joined);
+  const large = "x".repeat(1_000_000);
+  await add(acme, [
+    { id: 1000, name: "Kim", last: "Berg" },
+    { id: 1001, name: "Ana", last: "Lind" },
+    // Together they are more than the code gets at once.
+    ...Array.from({ length: 12 }, (_, at) => ({ id: 1002 + at, name: `Tom ${at}`, last: large })),
+  ]);
+  const first = await expand();
+  const [problem] = JSON.parse(first.stdout).problems;
+  assert.deepEqual([first.status, problem.code, first.stdout.includes("xxx")], [1, "migration.records_left", false]);
+  assert.match(problem.message, /could not work out 12 records of customer: a value that fullName does not take \(12\)/u);
+  await send(`UPDATE customer SET full_name = 'Entered', version = 3 WHERE id = '${id(1001)}'`);
+
+  await correct('return { fullName: (last ?? "").slice(0, 5) + ", " + name };');
+  const second = await expand();
+  assert.equal(second.status, 0, second.stdout);
+  assert.deepEqual(JSON.parse(second.stdout).result.workedOut, [
+    { collection: "customer", value: 13, empty: 0, nothing: 0, kept: 1 },
+  ]);
+  assert.deepEqual(
+    (await names(acme)).map((one) => one.full_name),
+    ["Berg, Kim", "Entered", ...Array.from({ length: 12 }, (_, at) => `xxxxx, Tom ${at}`)],
+  );
 });

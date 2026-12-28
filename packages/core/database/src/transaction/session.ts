@@ -79,6 +79,8 @@ export interface Session {
    * nothing. What `shape` does not name stands in `others`, so that a value of a newer release is not lost (rule 71).
    */
   whole<const S extends Shape>(table: string, ids: readonly string[], shape: S): Promise<readonly Whole<S>[]>;
+  /** Whether the table has this column now: a migration that runs can add one of which the model says nothing. */
+  hasColumn(table: string, column: string): Promise<boolean>;
 }
 
 const clocks: Readonly<Record<Engine, string>> = {
@@ -183,6 +185,12 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
             (answer) => wholeOf(answer, shape),
             aboutTable("SelectQueryNode", table),
           ),
+    hasColumn: (table, column) =>
+      send(
+        checked(own.build.selectFrom(table).selectAll().where("workspace_id", "=", workspaceId).limit(0)),
+        ({ columns }) => columns.includes(column),
+        aboutTable("SelectQueryNode", table),
+      ),
   };
 }
 

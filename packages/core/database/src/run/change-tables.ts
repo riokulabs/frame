@@ -1,7 +1,7 @@
 // Changes tables that hold records, while the release before goes on (RFC 19 rules 2, 5 to 9, 12, 23, 28 and 58).
 import type { Model } from "@unpublished/schema";
 import type { Engine } from "../connect/connect.ts";
-import { type MigrationProblem, storedNames, tooLargeWith } from "../plan/plan.ts";
+import { type Migration, type MigrationProblem, storedNames, tooLargeWith } from "../plan/plan.ts";
 import { quoted, type Table } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
 import {
@@ -19,11 +19,12 @@ import {
   type Walk,
   writeAs,
 } from "./carry-out.ts";
+import { type CodeCount, workOutRecords } from "./by-code/by-code.ts";
 import { fillRecords, type RecordWork } from "./fill.ts";
 import { addKey } from "./foreign-key.ts";
 import { hasKey, isInvalid, namesOnServer, type Query, readJournal } from "./journal.ts";
 import { RunStopped } from "./lease.ts";
-import { type About, type Step, stepsOf } from "./steps.ts";
+import { type About, byCodeColumn, type Step, stepsOf } from "./steps.ts";
 import { storedTables } from "./stored-tables.ts";
 import { refuseGivenOutTwice, takeAll } from "./taken.ts";
 
@@ -34,8 +35,9 @@ export async function expandLater(
   means: Omit<Run, "lines" | "names"> & { readonly work: RecordWork | undefined },
   finished: Finished,
   later: Finished,
-): Promise<void> {
+): Promise<readonly CodeCount[]> {
   const { lease, engine, give, signal, waits, makesKey, work } = means;
+  const counts: CodeCount[] = [];
   const read = () =>
     lease.hold(async (query) => ({ lines: await readJournal(query), names: await namesOnServer(query, engine) }));
   const { lines } = await read();
@@ -57,9 +59,53 @@ export async function expandLater(
       run,
       one,
       "expand",
-      steps.map((step) => taskOf(run, step, work, one)),
+      steps.map((step) =>
+        step.kind === "work-out" && work !== undefined
+          ? {
+              name: step.name,
+              walk: workOutRecords({
+                ...{ engine, work, one, table: step.table, collection: step.collection },
+                before: beforeOf(finished, one),
+                onCount: (count) => counts.push(count),
+              }),
+            }
+          : taskOf(run, step, work, one),
+      ),
     );
-    await writeAs(run, [lineOf(one, "expand", "end")]);
+    const { code } = one.migration;
+    const ended = [`${codeMark}${code?.hash}`, "end"].slice(code === undefined ? 1 : 0);
+    await writeAs(
+      run,
+      ended.map((name) => lineOf(one, "expand", name)),
+    );
+  }
+  return counts;
+}
+
+/** The journal keeps under this which code has worked out the records. */
+const codeMark = "code ";
+export const hasRunCode = (lines: Run["lines"], { migration }: Finished[number]): boolean =>
+  startedInAny(lines, migration).some((step) => step.startsWith(codeMark));
+const startedInAny = (lines: Run["lines"], migration: Migration): readonly string[] => [
+  ...startedIn(lines, migration, "expand"),
+];
+
+/**
+ * Code that was corrected after it had worked out all records: nobody would work them out again. A database that was made
+ * without running the code has none in its journal, and takes each.
+ */
+export function refuseOtherCode(lines: Run["lines"], finished: Finished): void {
+  for (const { name, migration } of finished) {
+    const ran = startedInAny(lines, migration).find((step) => step.startsWith(codeMark));
+    const isOver = startedIn(lines, migration, "contract").has("end");
+    if (ran !== undefined && !isOver && ran !== `${codeMark}${migration.code?.hash}`) {
+      throw stop({
+        code: "migration.changed",
+        message: `The code of the migration ${name} is another one than the one that worked out the records here.`,
+        where: [{ file: `migrations/${name}.ts` }],
+        fix: "Bring back the code that ran. To correct what it worked out, fill the field with an action of the app.",
+      });
+    }
   }
 }
 
@@ -94,6 +140,14 @@ function tablesBefore(engine: Engine, finished: Finished, one: Finished[number])
 export const tablesAfter = (engine: Engine, finished: Finished, one: Finished[number]): readonly Table[] =>
   tablesOfStored(engine, finished, one, one.migration.model);
 
+function beforeOf(finished: Finished, one: Finished[number]): Finished[number] {
+  const before = finished[finished.indexOf(one) - 1];
+  if (before === undefined) {
+    throw new Error("The first migration has nothing before it, so the first run makes its tables.");
+  }
+  return before;
+}
+
 function tablesOfStored(engine: Engine, finished: Finished, { migration }: Finished[number], core: Model) {
   const made = storedTables(engine, migration, core, storedNames({ finished }));
   return made.ok ? made.tables : [];
@@ -102,11 +156,7 @@ function tablesOfStored(engine: Engine, finished: Finished, { migration }: Finis
 /** Of both parts. */
 export function allStepsOf(engine: Engine, finished: Finished, one: Finished[number]) {
   const file = `migrations/${one.name}.json`;
-  const before = finished[finished.indexOf(one) - 1];
-  if (before === undefined) {
-    throw new Error("The first migration has nothing before it, so the first run makes its tables.");
-  }
-  const steps = stepsOf(engine, before.migration, one.migration, storedNames({ finished }));
+  const steps = stepsOf(engine, beforeOf(finished, one).migration, one.migration, storedNames({ finished }));
   if (!steps.ok) {
     // Planning refuses these too, so only a file from another version of the framework comes here.
     const [first] = steps.problems;
@@ -124,7 +174,7 @@ export function allStepsOf(engine: Engine, finished: Finished, one: Finished[num
 
 function stepsFor(engine: Engine, finished: Finished, one: Finished[number], canFill: boolean): readonly ExpandStep[] {
   return allStepsOf(engine, finished, one).expand.map((step) => {
-    if (step.kind === "sql" || ((step.kind === "fill" || step.kind === "take") && canFill)) {
+    if (step.kind === "sql" || (isWithRecords(step) && canFill)) {
       return step;
     }
     throw cannotFill(one, step);
@@ -149,7 +199,10 @@ export const walkOf = (
   step.kind === "fill" ? fillRecords(run.engine, step, work, one.migration.model) : takeAll(run, step, work, one);
 
 export type SqlStep = Extract<Step, { kind: "sql" }>;
-type ExpandStep = Extract<Step, { kind: "sql" | "fill" | "take" }>;
+type RecordStep = Extract<Step, { kind: "fill" | "take" | "work-out" }>;
+type ExpandStep = SqlStep | RecordStep;
+const isWithRecords = (step: Step): step is RecordStep =>
+  step.kind === "fill" || step.kind === "take" || step.kind === "work-out";
 
 /**
  * The tables and columns that a step would add, that are there, and that no run began (rule 23). An index only if it is
@@ -167,7 +220,8 @@ async function madeByOthers({ lease, engine, lines, names }: Run, one: Finished[
       if (about?.does === "make-table" && names.has(about.table.name)) {
         made.push(`table ${about.table.name}`);
       }
-      if (about?.does === "add-column" && (await hasKey(query, engine, "column", about.table.name, about.name))) {
+      // Another migration that is not contracted can have added the one for the code. No app can have such a name.
+      if (about?.does === "add-column" && about.name !== byCodeColumn && (await hasKey(query, engine, "column", about.table.name, about.name))) {
         made.push(name.replace("add-", ""));
       }
       if (about?.does === "add-index" && (await isInvalid(query, engine, about.table.name, about.key.name))) {
@@ -182,7 +236,7 @@ function taskOf(run: Run, step: ExpandStep, work: RecordWork | undefined, one: F
   if (step.kind === "sql") {
     return changeOf(run, step);
   }
-  if (work === undefined) {
+  if (work === undefined || step.kind === "work-out") {
     throw new Error("A run without `work` refuses a fill value before its first step.");
   }
   return { name: step.name, walk: walkOf(run, step, work, one) };

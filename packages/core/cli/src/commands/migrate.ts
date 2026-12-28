@@ -244,9 +244,22 @@ type Expanded = {
   production: boolean | null;
   /** Only if the control database has another name than the one to which the list of workspaces went. */
   renamed?: { before: string; now: string };
+  /** For each collection whose records the code of a migration worked out. */
+  workedOut?: WorkedOutResult[];
 } & ProgramBetween;
 
 /** With the account for migrations, if there is one. Then that of the app gets its rights. */
+/** How it went for the records that the code of a migration worked out. */
+interface WorkedOutResult {
+  collection: string;
+  value: number;
+  empty: number;
+  nothing: number;
+  kept: number;
+}
+const countInWords = ({ collection, value, empty, nothing, kept }: WorkedOutResult): string =>
+  `Worked out for ${collection}: ${value} got a value, ${empty} are empty now, ${nothing} had nothing to read, ${kept} kept what was entered.`;
+
 const expandAt = (core: Settings, history: History, warning: ReturnType<typeof warningTo>) =>
   runAt(core, history, warning.run(expandApp));
 
@@ -255,8 +268,9 @@ export const migrateExpand: Command<Expanded> = {
   usesDatabase: true,
   about: [
     "Bring the finished migrations to the database, and give the account of the app its rights",
-    "It runs no code of the app or a plugin, but it sends the password of the database to the host that the app names. So",
-    "expand only an app that you trust. It removes no data.",
+    "The code of a migration runs in a process that reaches no file, no network and no password. No other code of the app or a",
+    "plugin runs. It sends the password of the database to the host that the app names, so expand only an app that you trust.",
+    "It removes no data.",
   ],
   options: {},
   async run({ folder, warn }) {
@@ -284,10 +298,12 @@ export const migrateExpand: Command<Expanded> = {
     const renamed = outcome.renamed && { renamed: { ...outcome.renamed } };
     const own = changesOfForms(outcome.framework ?? []).filter(({ part }) => part === "expand");
     const framework = own.length > 0 && { framework: own };
+    const workedOut = outcome.workedOut && { workedOut: outcome.workedOut.map((one) => ({ ...one })) };
     const production = read.target.mode.mode === "production";
-    return { ok: true, result: { done, production, ...framework, ...renamed, ...warning.between }, problems: [] };
+    const result = { done, production, ...framework, ...workedOut, ...renamed, ...warning.between };
+    return { ok: true, result, problems: [] };
   },
-  inWords: ({ done, framework = [], production }) => [
+  inWords: ({ done, framework = [], workedOut = [], production }) => [
     ...(framework.length === 0 ? [] : ["The framework brought its own tables along:"]),
     ...framework.map(frameworkInWords),
     ...(production === null
@@ -299,6 +315,7 @@ export const migrateExpand: Command<Expanded> = {
               : "The app has nothing new.",
           ]
         : ["Brought to the database:", ...done.map((file) => `  ${file}`)]),
+    ...workedOut.map(countInWords),
     ...(production ? ["This database counts as production."] : []),
   ],
   note: ({ renamed }) =>

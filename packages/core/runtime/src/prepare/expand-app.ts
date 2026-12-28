@@ -1,5 +1,5 @@
 // Runs the migrations of an app, with what `data` does for them (RFC 19 rule 31). It runs no code of the app.
-import { fillRecords, givenOutTwice, takeAnew } from "@unpublished/data";
+import { fillRecords, givenOutTwice, readForCode, saveWorkedOut, takeAnew } from "@unpublished/data";
 import {
   contract,
   type Database,
@@ -31,15 +31,21 @@ async function withRecords(run: typeof expand, options: AppRun): ReturnType<type
     tables.set(model, made);
     return made;
   };
-  // Most runs fill nothing, and need no more connections.
+  // Most runs fill nothing, and need no more connections. Code works for several workspaces at once.
   let opened: Promise<Database> | undefined;
   const place = async (model: Model, now = tablesFor(model)) => {
-    opened ??= openDatabase({ ...address, max: 1 });
+    opened ??= openDatabase({ ...address, max: 4 });
     return { database: await opened, model, tables: now };
   };
+  const placeOfCode = async ({ before, model }: { readonly before: Model; readonly model: Model }) => ({
+    ...(await place(model)),
+    before: tablesFor(before),
+  });
   const work: NonNullable<RunOptions["work"]> = {
     fill: async (task, model) => fillRecords(await place(model), task),
     takeAnew: async (task, model) => takeAnew(await place(model), task),
+    readForCode: async (task, ids) => readForCode(await placeOfCode(task), task, ids),
+    saveWorkedOut: async (task, records) => saveWorkedOut(await placeOfCode(task), task, records),
     givenOutTwice: async ({ tables: now, ...task }, model) => givenOutTwice(await place(model, now), task),
   };
   try {

@@ -70,6 +70,7 @@ export function holdingOver(session: Session | HoldingSession): HoldingSession {
     now: () => behindThem(() => one.now()),
     tokenKeys: () => behindThem(() => one.tokenKeys()),
     whole: (table, ids, shape) => behindThem(() => one.whole(table, ids, shape)),
+    hasColumn: (table, column) => behindThem(() => one.hasColumn(table, column)),
     within: (allMs) => over(one.within(allMs)),
   });
   return {

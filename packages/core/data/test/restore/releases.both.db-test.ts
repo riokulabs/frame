@@ -9,7 +9,7 @@ import type { StoredPast } from "../../src/save/save.ts";
 import { actingFor, releaseOn } from "../delete/support/acting.ts";
 import { link, modelOf, text } from "../delete/support/models.ts";
 import { acme, model as desk, idOf, member } from "../save/support/desk.ts";
-import { engine } from "../support/database.ts";
+import { databaseFor, engine } from "../support/database.ts";
 
 const code = { ...text("code"), unique: true } as Field;
 const price = { ...text("price"), type: "money" } as Field;
@@ -257,4 +257,27 @@ test(`${engine}: (S) S-049.3: what comes along is asked for by what lies in the 
       [third, first],
     ],
   );
+});
+
+test(`${engine}: S-088.1: what the run has noted of a value that code worked out comes back while its column is there`, async (t) => {
+  const { database, tables, send } = await databaseFor(t, model);
+  const { act, restore } = releaseOn({ model, own, database, tables, from: 700_000 });
+  await send(`ALTER TABLE ticket ADD COLUMN sys_by_code ${engine === "postgres" ? "jsonb" : "json"}`);
+  await act(all, "ticket.create", (data) => data("ticket").create({ title: "worked out" }));
+  const noted = { "app.fld_title": "salt:digest" };
+  const ofTicket = async () => {
+    const [row] = await send("SELECT id, title, sys_by_code AS noted FROM ticket");
+    const text = row?.["noted"];
+    return { id: String(row?.["id"]), title: row?.["title"], noted: typeof text === "string" ? JSON.parse(text) : text };
+  };
+  await send(`UPDATE ticket SET sys_by_code = '${JSON.stringify(noted)}'`);
+  const { id } = await ofTicket();
+  await act(all, "ticket.delete", (data) => data("ticket").delete(id));
+  await restore(all, "ticket", id);
+  assert.deepEqual(await ofTicket(), { id, title: "worked out", noted });
+  // Once the migration is over, the column is gone, and the record comes back all the same.
+  await act(all, "ticket.delete", (data) => data("ticket").delete(id));
+  await send("ALTER TABLE ticket DROP COLUMN sys_by_code");
+  await restore(all, "ticket", id);
+  assert.equal((await send("SELECT title FROM ticket"))[0]?.["title"], "worked out");
 });
