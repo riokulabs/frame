@@ -37,6 +37,7 @@ export {
   type ServerCause,
   unavailable,
 } from "./errors.ts";
+export { columnAs } from "./form.ts";
 export { countedOn, type FormInUse, formsOf, formTable, ownForm, trackForms } from "./form-in-use.ts";
 export type { Keeping } from "./kept.ts";
 export { type Reading, readingOn } from "./reading.ts";
