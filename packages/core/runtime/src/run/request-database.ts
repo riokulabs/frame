@@ -3,7 +3,7 @@
 import type { Asker, Principal } from "@unpublished/access";
 import { type Beforehand, CallerLeft } from "@unpublished/actions";
 import { WorkspaceError } from "@unpublished/control-plane";
-import { atOf, type BearersIn, type makeRecordStore, roleStore } from "@unpublished/data";
+import { atOf, type BearersIn, guessesOn, type makeRecordStore, roleStore } from "@unpublished/data";
 import { type Database, readingOn, type Session } from "@unpublished/database";
 import { togetherNow } from "./look.ts";
 import { arriveAt, heardOfCaller } from "./queues.ts";
@@ -19,6 +19,8 @@ export interface RequestDatabase {
   lookUp(asker: Asker, workspaceId: string): Promise<readonly Principal[]>;
   /** With the roles that count in the transaction of a question. Each transaction looks them up once. */
   bearersOf(asker: Asker): BearersIn;
+  /** Who they were last time. It only says how a question is written (RFC 81 rule 9). */
+  guessFor(workspaceId: string, asker: Asker): ReturnType<ReturnType<typeof guessesOn>["for"]>;
   /** What an action asks before it begins, with a `store` on this database. */
   beforehand(store: Store, at: { readonly workspaceId: string; readonly asker: Asker }): Beforehand;
   /** Whether this failed only because the caller is gone. Nobody waits for the answer then, and it is no fault of the app. */
@@ -31,6 +33,7 @@ export interface RequestDatabase {
 
 export function databaseForRequest(database: Database, signal?: AbortSignal): RequestDatabase {
   const { read, renew, end } = readingOn(database, signal);
+  const guesses = guessesOn(database);
   /** They go with the transaction in which they were read, so a right that was taken away counts in none after it. */
   const known = new WeakMap<Session, Map<Asker, readonly Principal[]>>();
   const knownIn = (session: Session) => {
@@ -47,6 +50,7 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
     }
     const bearers = await roleStore.principalsOf(atOf(session), asker);
     knownIn(session).set(asker, bearers);
+    guesses.remember(session.workspaceId, asker, bearers);
     return bearers;
   };
   /** The server knows this reason, whatever failed because of it. */
@@ -104,6 +108,7 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
       return inLook.get(asker) ?? reached(together.ask(`roles in ${workspaceId}`, asker, each));
     },
     bearersOf,
+    guessFor: (workspaceId, asker) => guesses.for(workspaceId, asker),
     beforehand: ({ answerOf, missing, read: readAs }, { workspaceId, asker }) => ({
       principals: () => unlessLeft(read(workspaceId, bearersOf(asker))),
       answerOf: (...given) => unlessLeft(answerOf(...given)),

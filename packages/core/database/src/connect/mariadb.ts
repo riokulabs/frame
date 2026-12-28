@@ -29,6 +29,8 @@ export function settingsOf(options: DatabaseOptions, socket: Socket) {
     jsonStrings: true,
     // connect.ts has the only time limit.
     connectTimeout: 0,
+    // A connection can stay for long, and each prepared statement takes memory of the server.
+    prepareCacheLength: 100,
     // Without `setNoDelay`, which the driver calls only for a socket of its own, a call waits 40 milliseconds for TCP.
     stream: (use: (error: undefined, stream: Socket) => void) =>
       use(undefined, socket.setNoDelay(true).connect(port, host)),
@@ -104,7 +106,11 @@ export async function openMariadb(options: DatabaseOptions, socket: Socket): Pro
   connection.on("error", () => {});
   return {
     async query(text, values) {
-      const given = await connection.execute<Rows | UpsertResult | readonly [Rows, UpsertResult]>(text, [...values]);
+      type Given = Rows | UpsertResult | readonly [Rows, UpsertResult];
+      // Without values there is nothing to keep apart from the text, and a text alone is one message. To prepare it first makes two.
+      const given = await (values.length === 0
+        ? connection.query<Given>(text)
+        : connection.execute<Given>(text, [...values]));
       const answer = isOfBlock(given) ? given[0] : given;
       return Array.isArray(answer)
         ? {
@@ -123,7 +129,12 @@ export async function openMariadb(options: DatabaseOptions, socket: Socket): Pro
       const [row] = await connection.query<Record<string, unknown>[]>(questionOfPart);
       return partOfBlock(text, Number(row?.["part"]));
     },
-    clean: () => connection.reset(),
+    async clean(behind) {
+      await connection.reset();
+      if (behind !== undefined) {
+        await connection.query(behind);
+      }
+    },
     openedAs: connection.threadId ?? undefined,
     end: () => connection.end(),
   };

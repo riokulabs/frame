@@ -4,7 +4,6 @@ import { type TestContext, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { addMember } from "@unpublished/control-plane";
 import { ana, kim, started } from "../support/app-with-rest.ts";
-import { engine } from "../support/watched-server.ts";
 
 const files = {
   "app.config.json": { app: "helpdesk", plugins: ["@unpublished/edge-rest"] },
@@ -62,7 +61,7 @@ const files = {
 const known = ["clerk", "remover", "robot", "local"];
 
 async function desk(t: TestContext, more: Readonly<Record<string, string>> = {}, own: object = {}) {
-  const app = await started(t, undefined, { ...more, ENGINE: engine }, { ...files, ...own });
+  const app = await started(t, undefined, more, { ...files, ...own });
   const { database, workspace, send } = app;
   await addMember(database, workspace, { user: ana, roles: ["clerk"], known });
   await addMember(database, workspace, { user: kim, roles: ["remover"], known });

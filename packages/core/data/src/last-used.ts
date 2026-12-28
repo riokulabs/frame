@@ -20,6 +20,16 @@ export class LastUsed<Value extends object | string> {
     return value;
   }
 
+  /** Nothing if it was never made, or not used for a long time. */
+  known(key: string): Value | undefined {
+    return this.#all.get(key);
+  }
+
+  put(key: string, value: Value): void {
+    this.#all.delete(key);
+    this.get(key, () => value);
+  }
+
   /** Only if it is still this one: another can have taken its place since. */
   forget(key: string, value: Value): void {
     if (this.#all.get(key) === value) {

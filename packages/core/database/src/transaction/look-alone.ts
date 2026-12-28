@@ -1,7 +1,8 @@
 // Who asks is looked up with one statement and no transaction (RFC 16 rules 93 to 98). So nothing says before it how the server is
 // set, and what somebody has left on the connection must not change its answer.
 import type { Answer, AppPool, Connection, Engine } from "../connect/connect.ts";
-import { DatabaseError, failedByName, isAway, isFull, notBegun, unavailable } from "./errors.ts";
+import { failedByName, unavailable } from "./errors.ts";
+import { onAnother, proofColumns, provedBy, withoutBeginning } from "./proven.ts";
 import { type Ending, isConflict } from "./repeat.ts";
 import { type Ask, usualMs } from "./sharing.ts";
 
@@ -17,9 +18,15 @@ export interface Look {
   readonly kind: LookKind;
   readonly statement: Readonly<Record<Engine, (own: string) => string>>;
   readonly values: Readonly<Record<Engine, readonly unknown[]>>;
+  /** A column that is never empty in a row that was found. */
+  readonly key: string;
 }
 /** With this in front of a look, a server that is set to give fewer rows, or no time, gives the same answer. */
 const limits = `SET STATEMENT max_statement_time = ${usualMs / 1000}, sql_select_limit = 18446744073709551615 FOR `;
+
+/** On a connection that keeps its settings, the answer also proves them, and it has a row for that when nothing was found. */
+const proving = (engine: Engine, text: string) =>
+  `SELECT p.*, l.* FROM (SELECT ${proofColumns[engine]}) AS p LEFT JOIN (${text}) AS l ON true`;
 
 /** Of one opened database. */
 class LooksAlone {
@@ -65,40 +72,52 @@ function looksOn(pool: AppPool): LooksAlone {
 /** How one look gets its rows, over a connection that it has for itself. */
 export interface LookOnce {
   /** Nothing: it has to go in a transaction. */
-  alone(connection: Connection, hasNames: boolean): Promise<Ending<Rows>> | undefined;
+  alone(connection: Connection, hasNames: boolean): Promise<Ending<Rows> | undefined>;
   inTransaction(query: Ask): Promise<Rows>;
 }
 
-export function lookOnce(engine: Engine, pool: AppPool, { kind, statement, values }: Look): LookOnce {
+export function lookOnce(engine: Engine, pool: AppPool, { kind, statement, values, key }: Look): LookOnce {
   const all = looksOn(pool);
   const text = statement[engine](pool.ownSchema);
   let wasOpen = false;
+  let needsTransaction = false;
+  /** The rows, and whether the connection was as it should be. */
+  const ask = async (connection: Connection, hasNames: boolean) => {
+    if (connection.proof?.() !== undefined) {
+      // The server itself ends what is too slow here, so any number of them can go at once.
+      const answer = await connection.query(proving(engine, text), values[engine], hasNames);
+      return { rows: answer.rows.filter((row) => row[key] !== null), found: await provedBy(connection, answer) };
+    }
+    const asks = () => connection.query(engine === "mariadb" ? limits + text : text, values[engine], hasNames);
+    const { rows } = await all.run(kind, connection, asks);
+    return { rows, found: (await connection.isAsFound()) ? "as given" : "open" };
+  };
   const send = async (connection: Connection, hasNames: boolean): Promise<Ending<Rows>> => {
-    let isHung = false;
-    const limit = setTimeout(() => {
-      isHung = true;
-      connection.breakOff();
-    }, usualMs + 1000);
-    try {
-      const asks = () => connection.query(engine === "mariadb" ? limits + text : text, values[engine], hasNames);
-      const { rows } = await all.run(kind, connection, asks);
-      if (await connection.isAsFound()) {
-        return { value: rows };
-      }
-    } catch (error) {
-      return endOf(error, isHung);
-    } finally {
-      clearTimeout(limit);
+    const answer = await withoutBeginning(connection, () => ask(connection, hasNames)).catch(endOf);
+    if (!("rows" in answer)) {
+      return answer;
+    }
+    if (answer.found === "as given") {
+      return { value: answer.rows };
+    }
+    if (answer.found === "other") {
+      needsTransaction = true; // It gives its own settings.
+      throw onAnother(connection);
     }
     // Its time and its records are those of the beginning of a transaction that somebody has left open. That says nothing about how
     // quick the database is, so the second look goes alone too: a transaction would not notice another open one.
-    connection.breakOff();
-    const isSecond = wasOpen;
+    if (wasOpen) {
+      connection.breakOff();
+      throw unavailable();
+    }
     wasOpen = true;
-    throw isSecond ? unavailable() : notBegun(unavailable(), "broke");
+    throw onAnother(connection);
   };
   return {
-    alone: (connection, hasNames) => (all.mayBegin(kind) ? send(connection, hasNames) : undefined),
+    async alone(connection, hasNames) {
+      const mayBegin = connection.proof?.() !== undefined || all.mayBegin(kind);
+      return mayBegin && !needsTransaction ? send(connection, hasNames) : undefined;
+    },
     async inTransaction(query) {
       const { rows } = await query(text, values[engine], undefined, true);
       all.hasRead(kind);
@@ -107,16 +126,12 @@ export function lookOnce(engine: Engine, pool: AppPool, { kind, statement, value
   };
 }
 
-function endOf(error: unknown, isHung: boolean): Ending<never> {
+function endOf(error: unknown): Ending<never> {
   if (failedByName(error)) {
     return { again: error.cause, withoutNames: true };
   }
   if (isConflict(error)) {
     return { again: error.cause };
-  }
-  if (error instanceof DatabaseError && error.code === "database.unavailable") {
-    const { cause } = error;
-    throw cause === undefined || isAway(cause) || isFull(cause) ? notBegun(error, isHung ? "hung" : "broke") : error;
   }
   throw error;
 }

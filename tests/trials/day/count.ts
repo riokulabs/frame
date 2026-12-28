@@ -30,6 +30,8 @@ export interface DayLists {
   readonly countedByApp: AppCounts;
 }
 export interface Hits extends AnswerHits, RequestHits, JobHits {
+  /** All answers that were lost after the change was saved. */
+  readonly answerLost: number;
   /** Of each kind, how many faults began while a change was on its way to a server that they hit. */
   readonly faults: Readonly<Record<string, number>>;
 }
@@ -62,7 +64,14 @@ export function countDay(lists: DayLists, lowest: Lowest): DayCount {
   for (const { kind } of requests.met) {
     met[kind] = (met[kind] ?? 0) + 1;
   }
-  const hits: Hits = { ...requests.lost.hits, ...requests.hits, ...jobs.hits, faults: met };
+  const { newLost, changeLost, paymentLost } = requests.lost.hits;
+  const hits: Hits = {
+    answerLost: newLost + changeLost + paymentLost,
+    ...requests.lost.hits,
+    ...requests.hits,
+    ...jobs.hits,
+    faults: met,
+  };
   const all = rows.all();
   const isWhole = requestKinds.every((kind) => requests.confirmedKinds.has(kind)) && hasLooked(all, lowest);
   const isWrong = all.some(({ wrong }) => wrong > 0);

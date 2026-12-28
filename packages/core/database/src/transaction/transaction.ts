@@ -18,8 +18,10 @@ import {
 import { type FormStage, formsOf, formTable, stageAlone } from "./form-in-use.ts";
 import { checkFor, type Keeping } from "./kept.ts";
 import { type Look, lookOnce } from "./look-alone.ts";
+import { type Alone, aloneOn } from "./proven.ts";
 import { type Ending, isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
+import { settingsFor } from "./settings.ts";
 import { type Ask, checkedMs, limitsOf, usualMs } from "./sharing.ts";
 
 export { forbiddenPart } from "./allowed.ts";
@@ -38,6 +40,7 @@ export {
   type ServerCause,
   unavailable,
 } from "./errors.ts";
+export { columnAs } from "./form.ts";
 export { countedOn, type FormInUse, formsOf, formTable, ownForm, trackForms } from "./form-in-use.ts";
 export type { Keeping } from "./kept.ts";
 export type { Look } from "./look-alone.ts";
@@ -45,6 +48,7 @@ export { type Reading, readingOn } from "./reading.ts";
 export { isConflict, tryAgain, type Work } from "./repeat.ts";
 export type { Row, Shape, Whole } from "./rows.ts";
 export type { Session } from "./session.ts";
+export { asNumber, numberOf, proofOfSettings, settingsThatStay } from "./settings.ts";
 export { checkedStatement } from "./tied.ts";
 export { TooManyValues } from "./to-sql.ts";
 export { isTogether, partOfBlock, questionOfPart } from "./together.ts";
@@ -58,6 +62,11 @@ export interface CallOptions {
   readonly signal?: AbortSignal;
   /** Only for a question that failed because one of its statements had a name. */
   readonly withoutNames?: boolean;
+  /**
+   * Only for `read`, and for a function that sends one statement. If its answer has no row, another one follows that gives a row whatever
+   * it finds. On a connection that nobody shares they go without a transaction. Everywhere else, and if more is sent, there is one as always.
+   */
+  readonly alone?: Alone;
 }
 
 /** The two ways to reach records. Both name one workspace (rule 9). */
@@ -67,24 +76,7 @@ export interface Calls {
 }
 
 // Each time and not once for a connection, because a program between app and server may share it with others (rule 42).
-// On PostgreSQL they end with the transaction. The schema stands before the function, because the path is not ours yet.
-// Without `pg_temp` at its end, PostgreSQL looks there first, and reads a temporary table of somebody else in place of ours.
-// The limits of time: for a row that somebody else has, for a transaction in which nothing is sent, so that a process that
-// stands still lets go of its locks, and for a statement. MariaDB counts in seconds.
-const settings = {
-  postgres: (statementMs: number) =>
-    "SELECT pg_catalog.set_config('search_path', 'public, pg_temp', true), pg_catalog.set_config('TimeZone', 'UTC', true), " +
-    "pg_catalog.set_config('DateStyle', 'ISO', true), pg_catalog.set_config('extra_float_digits', '1', true), " +
-    "pg_catalog.set_config('client_encoding', 'UTF8', true), pg_catalog.set_config('lock_timeout', '3000', true), " +
-    "pg_catalog.set_config('idle_in_transaction_session_timeout', '10000', true), " +
-    // A statement with a name would else get one plan for a small and for a huge workspace.
-    "pg_catalog.set_config('plan_cache_mode', 'force_custom_plan', true), " +
-    `pg_catalog.set_config('statement_timeout', '${statementMs}', true)`,
-  mariadb: (statementMs: number) =>
-    "SET NAMES utf8mb4, time_zone = '+00:00', foreign_key_checks = 1, sql_select_limit = 18446744073709551615, " +
-    "sql_mode = 'STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,NO_ZERO_DATE,NO_ZERO_IN_DATE', " +
-    `innodb_lock_wait_timeout = 3, idle_transaction_timeout = 10, max_statement_time = ${statementMs / 1000}`,
-};
+// On PostgreSQL they end with the transaction.
 
 // Said each time, because a server can be set to any level. All statements of a `read` see the database at the moment of
 // the first one, so nobody gets a record that was written after their right had ended.
@@ -92,14 +84,15 @@ const levels = { read: "REPEATABLE READ", transaction: "READ COMMITTED" };
 const access = { read: "READ ONLY", transaction: "READ WRITE" };
 const beginnings = {
   // Both in one message, which saves a way to the server and back. Behind BEGIN, the settings stand inside the transaction.
-  // The driver of MariaDB sends one statement at a time.
   postgres: (kind: keyof Calls, statementMs: number) => [
-    `BEGIN ISOLATION LEVEL ${levels[kind]} ${access[kind]}; ${settings.postgres(statementMs)}`,
+    `BEGIN ISOLATION LEVEL ${levels[kind]} ${access[kind]}; ${settingsFor.postgres(statementMs)}`,
   ],
+  // All in one message too: with `autocommit = 0`, the next statement begins a transaction. The cleaning takes these settings away.
   mariadb: (kind: keyof Calls, statementMs: number) => [
-    settings.mariadb(statementMs),
-    `SET TRANSACTION ISOLATION LEVEL ${levels[kind]}`,
-    `START TRANSACTION ${access[kind]}`,
+    settingsFor.mariadb(statementMs, {
+      transaction_isolation: `'${levels[kind].replace(" ", "-")}'`,
+      ...{ transaction_read_only: kind === "read" ? "1" : "0", autocommit: "0" },
+    }),
   ],
 };
 
@@ -129,7 +122,14 @@ export function callsOf(engine: Engine, pool: Pool, options?: CallsOptions): Cal
     (kind: keyof Calls): Calls["read"] =>
     (workspaceId, run, options) => {
       const inSession = (query: Ask, work: Work) => run(sessionOf(workspaceId, query, work));
-      return inWorkspace(engine, pool, kind, workspaceId, inSession, options);
+      const { alone, statementMs = usualMs, signal } = options ?? {};
+      return inWorkspace(engine, pool, kind, workspaceId, inSession, {
+        ...{ ...options, isOfSession: true },
+        alone:
+          kind === "read" && alone !== undefined && statementMs === usualMs
+            ? aloneOn(engine, alone, inSession, signal)
+            : undefined,
+      });
     };
   return { read: call("read"), transaction: call("transaction") };
 }
@@ -144,7 +144,7 @@ export async function inWorkspace<T>(
   kind: keyof Calls,
   workspaceId: string,
   run: (query: Ask, work: Work) => Promise<T>,
-  options?: CallOptions,
+  options?: InTransactionOptions<T>,
 ): Promise<T> {
   if (!checkValue({ type: "id" }, workspaceId).ok) {
     throw new DatabaseError(
@@ -155,15 +155,20 @@ export async function inWorkspace<T>(
   return inTransaction(engine, pool, kind, run, options);
 }
 
-interface InTransactionOptions<T> extends CallOptions {
+interface InTransactionOptions<T> extends Omit<CallOptions, "alone"> {
+  /** Every statement goes through a session, whose rules allow none that leaves something on the connection. */
+  readonly isOfSession?: boolean;
   /** Gives the result without a transaction, or nothing if it needs one. */
-  readonly alone?: (connection: Connection, hasNames: boolean) => Promise<Ending<T>> | undefined;
+  readonly alone?: ((connection: Connection, hasNames: boolean) => Promise<Ending<T> | undefined>) | undefined;
 }
 
 /** Who has this token or this cookie. It counts like a transaction that reads, and needs none while the database is quick. */
 export function lookUp(engine: Engine, pool: AppPool, look: Look): Promise<Answer["rows"]> {
   const { alone, inTransaction: rowsWith } = lookOnce(engine, pool, look);
-  return inTransaction(engine, pool, "read", (query, work) => work(() => rowsWith(query)), { alone });
+  return inTransaction(engine, pool, "read", (query, work) => work(() => rowsWith(query)), {
+    alone,
+    isOfSession: true,
+  });
 }
 
 /** For each pool, what runs inside the function of a call. It outlives the call in whatever the function left behind. */
@@ -179,7 +184,7 @@ export async function inTransaction<T>(
   pool: Pick<Pool, "use" | "onRepeat">,
   kind: keyof Calls,
   run: (query: Ask, work: Work, stage: (form: number) => Promise<FormStage>) => Promise<T>,
-  { statementMs = usualMs, signal, withoutNames = false, alone }: InTransactionOptions<T> = {},
+  { statementMs = usualMs, signal, withoutNames = false, alone, isOfSession = false }: InTransactionOptions<T> = {},
 ): Promise<T> {
   const beginning = beginnings[engine](kind, checkedMs(statementMs));
   const inside = outer.get(pool) ?? new AsyncLocalStorage();
@@ -203,12 +208,12 @@ export async function inTransaction<T>(
         // From before the transaction begins, so `contract` waits for each one that may have read an older form.
         const open = formsOf(pool)?.enter();
         try {
-          const looking = alone?.(connection, hasNames);
-          if (looking !== undefined) {
-            return await looking;
+          const ended = alone && (await inside.run(own, alone, connection, hasNames && !withoutNames));
+          if (ended !== undefined) {
+            return ended;
           }
           const transaction = await begin(engine, connection, kind, beginning, {
-            statementMs,
+            ...{ statementMs, isOfSession },
             hasNames: hasNames && !withoutNames,
           });
           const commit = async () => {
@@ -262,31 +267,33 @@ async function begin(
   connection: Connection,
   kind: keyof Calls,
   statements: readonly string[],
-  { statementMs, hasNames }: { readonly statementMs: number; readonly hasNames: boolean },
+  {
+    statementMs,
+    hasNames,
+    isOfSession,
+  }: { readonly statementMs: number; readonly hasNames: boolean; readonly isOfSession: boolean },
 ): Promise<Transaction> {
   let hasEnded = false;
   let isHung = false;
   // A server that hangs keeps no limit, so the connection is broken off here (rules 47 and 48). Whoever waits for it
   // then hears `database.unavailable`.
-  const ask = async (
-    text: string,
-    values: readonly unknown[],
-    ms = Math.min(statementMs + 1000, longestMs),
-    isKept = false,
-  ) => {
+  const within = async <T>(ms: number, send: () => Promise<T>): Promise<T> => {
     const limit = setTimeout(() => {
       isHung = true;
       connection.breakOff();
     }, ms);
     try {
-      return await connection.query(text, values, isKept && hasNames);
+      return await send();
     } catch (error) {
       const cause = error instanceof DatabaseError ? error.cause : undefined;
-      throw kind === "transaction" && cause !== undefined && readOnly.has(cause.code) ? unavailable(cause) : error;
+      throw kind === "transaction" && cause !== undefined && readOnly.has(cause.code) ? takesNoChanges(cause) : error;
     } finally {
       clearTimeout(limit);
     }
   };
+  const usual = Math.min(statementMs + 1000, longestMs);
+  const ask = (text: string, values: readonly unknown[], ms = usual, isKept = false) =>
+    within(ms, () => connection.query(text, values, isKept && hasNames));
   const limits = limitsOf(engine, statementMs, (text, values, ms, isKept) =>
     ask(text, values, Math.min(ms + 1000, longestMs), isKept),
   );
@@ -296,11 +303,12 @@ async function begin(
       throw unavailable(); // It broke before, so nothing was saved (rule 20).
     }
     await limits.restore();
-    try {
-      await ask("COMMIT", [], saveMs);
-    } catch (error) {
+    const hasSaved = await within(saveMs, () => connection.finish("COMMIT", isOfSession)).catch((error: unknown) => {
       // A `read` had nothing to save.
       throw kind === "read" || isConflict(error) ? error : outcomeUnknown(error);
+    });
+    if (!hasSaved && kind === "transaction") {
+      throw new DatabaseError("database.failed", "The database undid this transaction in place of saving it.");
     }
   };
   try {
@@ -328,7 +336,7 @@ async function begin(
     undo: async () => {
       hasEnded = true;
       try {
-        await ask("ROLLBACK", []);
+        await within(usual, () => connection.finish("ROLLBACK"));
       } catch {
         connection.breakOff();
       }

@@ -61,7 +61,12 @@ export function tries(call: Ready, signal: AbortSignal): Tries {
   const from = job && { name: action.name, chain: chainOf(action.name, job.chain), job };
   const ids: string[] = [];
   const nextTry = rememberHooks();
-  const caller = callerOf(request);
+  let known: string | undefined;
+  /** Only a new record whose ID was given needs it, and working it out costs a hash. */
+  const callerWhenNeeded = () => {
+    known ??= callerOf(request);
+    return known;
+  };
   const member = "member" in asker ? { member: asker.member } : {};
   const askingIn = async (attempt: Attempt) => {
     await endJobOf(request, attempt);
@@ -80,7 +85,12 @@ export function tries(call: Ready, signal: AbortSignal): Tries {
       next += 1;
       return own;
     };
-    const save = attempt.begin({ id, now, newId, action: action.name, cause, caller, waits, ...member });
+    const save = attempt.begin({
+      ...{ id, now, newId, action: action.name, cause, waits, ...member },
+      get caller() {
+        return callerWhenNeeded();
+      },
+    });
     const sent = withTarget(fromTrash(readBy(names, action, asking), names, action, now), names, action, asking);
     // Then a record that has another version by now is not locked, and nobody waits behind a request that is refused.
     // Code never compares the version, so its target is always locked.
@@ -119,15 +129,19 @@ export function tries(call: Ready, signal: AbortSignal): Tries {
     const output = outputOf(world, action, checked);
     endIf(await look()); // The log has what was rejected.
     if (!part.repeated) {
+      const refusedLate = (error: unknown) => endOfSave(world, action, request, error);
       const ofRequest = { found: sent, isJob: job !== undefined };
-      await refuseHidden(world, save, enqueued.named(), ofRequest);
-      const follow = async (happened: readonly Happened[]) => {
+      // It can read, and then what the action has changed is written before that.
+      await refuseHidden(world, save, enqueued.named(), ofRequest).catch(refusedLate);
+      const follow = async (happened: readonly Happened[], settle: () => Promise<void>) => {
+        if (happened.some(({ name }) => world.follows?.has(name))) {
+          await settle();
+        }
         const named = startFollowing({ world, action, now, save }, happened, enqueued);
         await refuseHidden(world, save, named, ofRequest);
         dueJobs.count = jobs.filter(({ after }) => after === 0).length;
       };
-      const ended = save.end(events, jobs, follow);
-      await ended.catch((error: unknown) => endOfSave(world, action, request, error));
+      await save.end(events, jobs, follow).catch(refusedLate);
     }
     // Always with the rights of who asks: the role of `runsAs` may know more.
     const sight = sightOf(save, about, asking);

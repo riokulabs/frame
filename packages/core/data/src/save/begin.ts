@@ -12,6 +12,7 @@ import type { Session, Table } from "@unpublished/database";
 import { type Collection, type Model, pointsToSeveral } from "@unpublished/schema";
 import { notYet, RaisedDataError } from "../error.ts";
 import { findingIn, type MarkKey } from "../find/find.ts";
+import { atOnce, holdingOver } from "../held-writes.ts";
 import { type Collected, collect, type KeptFor, type RecordChange, writeHistory } from "../history/history.ts";
 import {
   type About,
@@ -100,7 +101,8 @@ export function savesOf(
   },
 ): (session: Session, head: CommitHead) => Save {
   const { model, access } = options;
-  return (session, head) => {
+  return (given, head) => {
+    const session = holdingOver(given);
     const place = { ...options, session };
     const seen = sightings();
     const { checkMany, ...history } = counting(collect());
@@ -118,7 +120,9 @@ export function savesOf(
     const { during, end } = untilEnd();
     const late = new Set<string>();
     const lookedUp = lookedUpIn();
-    const locks = seen.noting(locksOf(place));
+    const locks = seen.noting(locksOf(place, known));
+    // Only what the request itself asked for: nobody else waits for its result.
+    const putOf = ({ asked }: PartOf) => (asked ? session.hold : atOnce(session));
     const own: Try = {
       ...place,
       head,
@@ -130,7 +134,7 @@ export function savesOf(
       known,
       during,
       ...turns(),
-      ...{ late, lookedUp, givenTo },
+      ...{ late, lookedUp, givenTo, putOf },
       ...{ remove: others.remove, restore: others.restore, historyOf: others.historyOf },
     };
     const hasRead: Save["hasRead"] = ({ id, readers }) => {
@@ -209,13 +213,14 @@ export function savesOf(
           return last?.kind === "delete" ? last.record : undefined;
         };
         const told = await eventsOf(place, { bearers: bearersOf, runs, deleted, hasRead }, [...moved, ...events]);
-        await follow?.(happenedIn(model, runs, told, parts));
+        await follow?.(happenedIn(model, runs, told, parts), session.settle);
         // No code of an app or a plugin runs after this: whoever asks for the same thing waits until this is saved.
         await others.giveOut(place, head, runs);
         if (runs.length + told.length > 0) {
-          await writeHistory(session, head, parts, runs, told);
+          await writeHistory(session, head, parts, runs, told, session.hold);
         }
-        await writeJobs(session, head.newId, jobs, options.jobsNow);
+        await writeJobs(session, head.newId, jobs, options.jobsNow, session.hold);
+        await session.settle();
       },
     };
     return openToCore(save, {
@@ -343,7 +348,8 @@ function changesOf(
     add: async () => notYet("add"),
     create: (values) =>
       during(async () => {
-        const created = await create({ ...own, part: part.name, asked: part.asked, bearers, collection }, values);
+        const creation = { ...own, part: part.name, asked: part.asked, bearers, collection, put: own.putOf(part) };
+        const created = await create(creation, values);
         if ("repeated" in created) {
           own.onRepeated();
           return created.repeated;

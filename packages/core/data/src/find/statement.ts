@@ -3,9 +3,10 @@
 import type { Part as Granted, Rule } from "@unpublished/access";
 import { type Checked, type Part, type Plain, plainOf } from "@unpublished/conditions";
 import type { Forms, Json, Ref } from "@unpublished/contracts";
-import { type Session, stored, type Table, TooManyValues, whereOf } from "@unpublished/database";
+import { columnAs, type Session, stored, type Table, TooManyValues, whereOf } from "@unpublished/database";
 import type { AnyCollection, Field, Model } from "@unpublished/schema";
 import { RaisedDataError } from "../error.ts";
+import type { Guess } from "../who/who.ts";
 import type { Condition } from "./behind.ts";
 import { columnsOf } from "./columns.ts";
 import { tooLargeWith } from "./limits.ts";
@@ -13,6 +14,7 @@ import type { LastRecord } from "./mark.ts";
 import { fieldsOf, keyOf, type SortPart } from "./names.ts";
 import { type Half, type Joined, orderOf } from "./order.ts";
 import { linkTableIn } from "./several-links.ts";
+import { askWho, rowsWithWho } from "./with-who.ts";
 
 export interface Listed {
   readonly model: Model;
@@ -37,6 +39,8 @@ export interface Listed {
   readonly offset: number;
   /** The last record of the page before. */
   readonly after?: LastRecord;
+  /** The rule is that of these roles. The answer says whether whoever asks has them. */
+  readonly guess?: Guess;
   /**
    * "short": in the place of a text with more than `bytes`, its size. "long": only the texts with more. Absent: each text. One that
    * whoever asks may not read never comes, and neither does its size.
@@ -72,7 +76,7 @@ export async function readRows(session: Session, listed: Listed) {
   const given = givenIn(listed);
   const places = marked.map(({ column, form }, index) => ({ column, form, as: `place${index}` }));
   const shape = { ...given.shape, ...Object.fromEntries(places.map(({ as, form }) => [as, form])) };
-  const columns = [...given.columns, ...places.map(({ column, as }) => `${column} as ${as}`)];
+  const columns = [...given.columns, ...places.map(({ column, as }) => columnAs(column, as))];
   const rows: Values[] = [];
   for (const half of halves) {
     const missing = limit + 1 - rows.length;
@@ -83,8 +87,19 @@ export async function readRows(session: Session, listed: Listed) {
         .reduce((all, { value, direction }) => all.orderBy(value, direction), selection)
         .limit(missing)
         .offset(offset);
-      rows.push(...(await rowsOf(session, listed, query, shape)));
+      // A row says who asks, and the next statement is in the same transaction.
+      const { guess } = rows.length === 0 ? listed : {};
+      rows.push(
+        ...(await (guess === undefined
+          ? rowsOf(session, listed, query, shape)
+          : rowsWithWho(session, guess, (column, form) =>
+              rowsOf(session, listed, query.select(column), { ...shape, ...form }),
+            ))),
+      );
     }
+  }
+  if (rows.length === 0 && listed.guess !== undefined) {
+    await askWho(session, listed.guess);
   }
   const end = rows.length > limit ? rows[limit - 1] : undefined;
   const last = end && { values: places.map(({ as }) => end[as] ?? null), id: String(end["id"]) };
@@ -209,7 +224,7 @@ function givenIn(listed: Unlimited) {
     shape[flag] = "boolean";
     return { target: flag };
   };
-  const columns: string[] = [];
+  const columns: ReturnType<typeof columnAs>[] = [];
   const texts: TextColumn[] = [];
   const wanted = fieldsOf(listed).map(({ name, part, field }): Wanted => {
     const needs = field === undefined ? [] : needsOf(rule, field, flagOf);
@@ -220,7 +235,7 @@ function givenIn(listed: Unlimited) {
       if (field !== undefined && isText({ field }) && (listed.texts !== undefined || needs.length > 0)) {
         texts.push({ column: `t.${column}`, as, grants: needsOf(rule, field, (grant) => grant) });
       } else {
-        columns.push(`t.${column} as ${as}`);
+        columns.push(columnAs(`t.${column}`, as));
       }
       shape[as] = form;
       return as;
@@ -288,36 +303,45 @@ function selectionOf(session: Session, listed: Unlimited, { columns, texts, flag
   const at = { tables, collection: table.collection, name: "t" };
   let query = shownIn(session, listed)
     .select(["t.id", "t.version", ...columns])
-    // The text, and the size of one that is too long, each only for a record of which whoever asks may read it.
-    .select((build) => {
-      const mayRead = ({ grants }: TextColumn) =>
-        grants.map((some) => build.or(some.map(({ before }) => whereOf(at, before, rule.params))));
-      const textOf = (text: TextColumn, fits: ReturnType<typeof mayRead>) =>
-        build
-          .case()
-          .when(build.and([...mayRead(text), ...fits]))
-          .then(build.ref(text.column))
-          .end()
-          .as(text.as);
-      return texts.flatMap((text) => {
-        if (which === undefined) {
-          return [textOf(text, [])];
-        }
-        const size = build.fn<number>("octet_length", [text.column]);
-        const isLong = build(size, ">", which.bytes);
-        if (which.only === "long") {
-          return [textOf(text, [isLong])];
-        }
-        const sizeOfLong = build
-          .case()
-          .when(build.and([...mayRead(text), isLong]))
-          .then(size)
-          .end();
-        return [textOf(text, [build(size, "<=", which.bytes)]), sizeOfLong.as(`${text.as}size`)];
-      });
-    })
-    .select(({ and }) => [...flags].map(([grant, flag]) => and([whereOf(at, grant.before, rule.params)]).as(flag)))
-    .select(({ and }) => targets.map(({ plain, flag }) => and([whereOf(at, plain, rule.params)]).as(flag)))
+    // Only what there is: Kysely builds something for an empty list too, and most lists have none of these.
+    .$if(texts.length > 0, (all) =>
+      // The text, and the size of one that is too long, each only for a record of which whoever asks may read it.
+      all.select((build) => {
+        const mayRead = ({ grants }: TextColumn) =>
+          grants.map((some) => build.or(some.map(({ before }) => whereOf(at, before, rule.params))));
+        const textOf = (text: TextColumn, fits: ReturnType<typeof mayRead>) =>
+          build
+            .case()
+            .when(build.and([...mayRead(text), ...fits]))
+            .then(build.ref(text.column))
+            .end()
+            .as(text.as);
+        return texts.flatMap((text) => {
+          if (which === undefined) {
+            return [textOf(text, [])];
+          }
+          const size = build.fn<number>("octet_length", [text.column]);
+          const isLong = build(size, ">", which.bytes);
+          if (which.only === "long") {
+            return [textOf(text, [isLong])];
+          }
+          const sizeOfLong = build
+            .case()
+            .when(build.and([...mayRead(text), isLong]))
+            .then(size)
+            .end();
+          return [textOf(text, [build(size, "<=", which.bytes)]), sizeOfLong.as(`${text.as}size`)];
+        });
+      }),
+    )
+    .$if(flags.size > 0, (all) =>
+      all.select(({ and }) =>
+        [...flags].map(([grant, flag]) => and([whereOf(at, grant.before, rule.params)]).as(flag)),
+      ),
+    )
+    .$if(targets.length > 0, (all) =>
+      all.select(({ and }) => targets.map(({ plain, flag }) => and([whereOf(at, plain, rule.params)]).as(flag))),
+    )
     .$if(ids !== undefined, (all) => all.where("t.id", "in", ids ?? []));
   for (const { name, table: related, relation, from } of joined) {
     // One that is hidden is not joined, so its fields are empty like those of none (rule 17).

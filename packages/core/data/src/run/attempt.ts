@@ -2,6 +2,7 @@
 import type { Database, Session } from "@unpublished/database";
 import { remove } from "../delete/delete.ts";
 import { giveOut } from "../give-out/give-out.ts";
+import { type HoldingSession, holdingOver } from "../held-writes.ts";
 import { restore } from "../restore/restore.ts";
 import {
   type At,
@@ -47,7 +48,7 @@ export function makeRecordStore(
   readonly read: ReturnType<typeof readFrom>;
 } {
   const begin = savesOf(options, { remove, restore, giveOut, historyOf });
-  const attemptOf = (session: Session): Attempt => ({
+  const attemptOf = (session: HoldingSession): Attempt => ({
     at: atOf(session),
     begin: (head) => begin(session, head),
     claimKey: (key, inputHash) => claimKey(session, key, inputHash),
@@ -64,7 +65,8 @@ export function makeRecordStore(
     attempt: (workspaceId, work, signal) =>
       database.transaction(
         workspaceId,
-        async (session) => {
+        async (plain) => {
+          const session = holdingOver(plain);
           // Whatever the code of an action made of it, a transaction that can only end saved nothing (rule 31).
           const answer = await work(attemptOf(session)).catch((error: unknown) => {
             throw endOf(session) ?? error;
@@ -73,6 +75,7 @@ export function makeRecordStore(
           if (end !== undefined) {
             throw end;
           }
+          await session.settle();
           return answer;
         },
         { signal },

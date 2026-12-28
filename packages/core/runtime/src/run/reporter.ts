@@ -366,9 +366,11 @@ const manyConnectionsEntry = ({ together, allowed }: ConnectionsFound) => ({
 
 function namesOffInWords(): string {
   const message =
-    "The database did not keep the name of a statement, as behind PgBouncer if it keeps none. The app goes on without names.";
+    "The database did not keep a prepared statement, as behind PgBouncer if it keeps none, or if MariaDB has too many. " +
+    "The app goes on without.";
   const fix =
-    "set max_prepared_statements of PgBouncer to 100 or more, and start the app again. Without it all works too, only a little slower.";
+    "set max_prepared_statements of PgBouncer to 100 or more, or max_prepared_stmt_count of MariaDB to 100 for each " +
+    "connection that it allows. Then start the app again. Without it all works too, only a little slower.";
   return inWords({ code: "database.names_off", message, where: ['settings["core"]'], fix });
 }
 

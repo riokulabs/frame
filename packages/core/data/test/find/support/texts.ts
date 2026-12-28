@@ -34,7 +34,7 @@ const model: Model = {
 export const names = ["subject", "code", "customer", "backup", "keeper"];
 const everything = [readsOf("ticket", names), readsOf("customer", ["name", "rank"]), readsOf("core.member", ["name"])];
 export const asker = [member("agent")];
-const key = await crypto.subtle.importKey("raw", new Uint8Array(32).fill(7), "HKDF", false, ["deriveKey"]);
+const key = await crypto.subtle.importKey("raw", new Uint8Array(32).fill(7), "HKDF", false, ["deriveBits"]);
 
 type Texts = Readonly<Record<string, string | null>>;
 const idsOf: Readonly<Record<string, Pick<Collection, "owner" | "id">>> = {

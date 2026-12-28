@@ -136,6 +136,10 @@ Your app can run behind it. `migrate expand` and `migrate contract` cannot: give
 
 **On MariaDB, a program in between has to keep one connection to the server for each connection of the app.** MaxScale does that as long as `idle_session_pool_time` is not set.
 
+**The app looks whether it talks to the server itself.** It asks for the number of its connection, and a program in between shows itself by another number. Only without one does the app keep its settings and prepared statements on a connection, which makes it faster. A program that answers this question itself, with a number of its own, must not be used. We have tried PgBouncer and ProxySQL, and not MaxScale.
+
+**On MariaDB, an app keeps up to 100 prepared statements for each connection.** The server takes 16,382 in all if you say nothing else, and 151 connections, so there is room. If you raise `max_connections`, raise `max_prepared_stmt_count` too. If the server is full, the app goes on without, and the log says `database.names_off`.
+
 ## Errors
 
 | `code`                           | When                                                    | What to do                       |

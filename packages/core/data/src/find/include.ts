@@ -4,10 +4,13 @@ import type { Part } from "@unpublished/conditions";
 import type { FoundRecord, Page, Ref } from "@unpublished/contracts";
 import { type Session, type Table, tryAgain } from "@unpublished/database";
 import { collectionIn, type Model, placeIn, pointsToSeveral } from "@unpublished/schema";
+import type { Guess } from "../who/who.ts";
 import { AnswerSize, type CountedRecords, type TimesInAnswer } from "./answer-size.ts";
 import { placeOf } from "./expected.ts";
 import { most, mostAtFirst } from "./limits.ts";
+import { noteLong, wasLong } from "./long-before.ts";
 import type { LastRecord } from "./mark.ts";
+import { orderOf } from "./order.ts";
 import { pageOf } from "./page.ts";
 import type { Included, ReadQuestion } from "./read-question.ts";
 import { withIds, withLists } from "./several-links.ts";
@@ -33,6 +36,8 @@ export interface Place {
 type Asked = Pick<ReadQuestion, "collection" | "where" | "select" | "sort" | "include" | "limit" | "offset"> & {
   /** The last record of the page before. */
   readonly mark?: LastRecord;
+  /** The first statement says whether it is right. */
+  readonly guess?: Guess;
   /**
    * What a field with several links gives without an `include`. "ids" is for a record that somebody asked for alone. "rights"
    * gives nothing, and names the field under `restricted` if it may not be read. Absent: the answer does not have it.
@@ -53,14 +58,20 @@ interface Level {
 }
 
 export async function listOf(session: Session, place: Place, asked: Asked, ids?: readonly string[]): Promise<Found> {
-  const { include, limit, offset = 0, mark, several, loop } = asked;
+  const { include, limit, offset = 0, mark, several, loop, guess } = asked;
   const size = new AnswerSize(loop);
-  const listed = { ...listedOf(place, asked), ...(ids && { ids }), ...(mark && { after: mark }) };
+  const listed = {
+    ...{ ...listedOf(place, asked), ...(guess && { guess }) },
+    ...{ ...(ids && { ids }), ...(mark && { after: mark }) },
+  };
   const about = { place: collectionIn(place.model, asked.collection).name, timesOf: () => 1, isFirstFree: true };
   const taken = ({ wanted, rows }: Read) => ({ ...about, wanted, ...pageOf(wanted, rows, limit ?? rows.length) });
   const read = await readFitting(session, size, listed, { most: limit, taken }, (some, rows) =>
     readRows(session, { ...some, offset, limit: limit ?? rows - 1 }),
   );
+  if (textsIn(listed).length > 0) {
+    noteLong(place.model, aboutTexts(session.workspaceId, listed, limit), read.hadLong === true);
+  }
   const page = taken(read);
   const times = size.add(page);
   const brought = await withIncluded(session, place, include, page.records, { size, at: "", times });
@@ -71,6 +82,33 @@ export async function listOf(session: Session, place: Place, asked: Asked, ids?:
       : await Promise.all(brought.map((record) => withIds(session, place, alone, record)));
   return { records, more: page.more, ...(read.last === undefined ? {} : { last: read.last }) };
 }
+
+/**
+ * Whether one statement gives the whole answer (RFC 81 rule 16). It is certain but for very long texts: if there are some, the
+ * second statement makes all of it run in a transaction.
+ */
+export function isOneStatement(
+  place: Place,
+  asked: Asked & Pick<ReadQuestion, "count" | "strong">,
+  workspaceId: string,
+): boolean {
+  const { include, limit, offset, mark, several, count, strong } = asked;
+  if (limit === undefined || include.length > 0 || count !== undefined || strong) {
+    return false;
+  }
+  const listed = { ...listedOf(place, asked), ...(mark && { after: mark }) };
+  const mayBeLong = textsIn(listed).length > 0 && wasLong(place.model, aboutTexts(workspaceId, listed, limit));
+  return (
+    !mayBeLong &&
+    (several !== "ids" || idsIn(place, asked).fields.length === 0) &&
+    orderOf({ ...listed, isFirst: (offset ?? 0) === 0 }).halves.length === 1
+  );
+}
+
+const aboutTexts = (workspaceId: string, listed: Unlimited, limit: number | undefined) => ({
+  ...{ workspaceId, collection: listed.collection, limit },
+  texts: textsIn(listed).map((part) => JSON.stringify(part)),
+});
 
 /** The fields with several links that this record gives as IDs: those that were asked for, and that no `include` brings along. */
 function idsIn({ model }: Pick<Place, "model">, { collection: ref, select, include }: Asked) {
@@ -250,7 +288,7 @@ async function readFitting<R extends Read>(
   listed: Unlimited,
   { most: atMost, taken, others = 0 }: HowMany,
   read: (listed: Unlimited, rows: number) => Promise<R>,
-): Promise<R> {
+): Promise<R & { readonly hadLong?: true }> {
   const rows = size.left + others + 1;
   const texts = textsIn(listed);
   if (texts.length === 0) {
@@ -279,12 +317,12 @@ async function readFitting<R extends Read>(
   if (ids.length === 0) {
     return sized;
   }
-  const { where: _where, after: _after, ...rest } = listed;
+  const { where: _where, after: _after, guess: _guess, ...rest } = listed;
   const long = await readRows(session, {
     ...{ ...rest, ids, select: texts, links: [], sort: [], offset: 0, limit: ids.length },
     texts: { only: "long", bytes: found.bytes },
   });
-  return { ...sized, rows: withLongTexts(sized, long, new Set(ids)) };
+  return { ...sized, rows: withLongTexts(sized, long, new Set(ids)), hadLong: true };
 }
 
 /** In the place of a long text stands its size. */

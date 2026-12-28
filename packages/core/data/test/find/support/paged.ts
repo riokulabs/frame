@@ -34,7 +34,7 @@ export const model: Model = {
 };
 export const everything = [readsOf("ticket", names), readsOf("customer", ["number", "name"])];
 export const asker = [member("agent")];
-const key = await crypto.subtle.importKey("raw", new Uint8Array(32).fill(7), "HKDF", false, ["deriveKey"]);
+const key = await crypto.subtle.importKey("raw", new Uint8Array(32).fill(7), "HKDF", false, ["deriveBits"]);
 const markKeys = [{ mark: "0a1b2c3d", key }];
 export const deskFor = (t: TestContext, roles: Parameters<typeof desk>[1] = { agent: everything }) =>
   desk(t, roles, { model, markKeys });

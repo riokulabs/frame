@@ -82,6 +82,15 @@ export function readingOn({ read }: Pick<Calls, "read">, signal?: AbortSignal): 
       throw new TypeError("This request has its answer already, so nothing can be asked for it any more.");
     }
   };
+  /** Whether the transaction that is there is one for this question. */
+  const goesOn = (workspaceId: string, statementMs: number) =>
+    held?.workspaceId === workspaceId && held.statementMs === statementMs && age() < longestMs;
+  const asQuestion = <T>(run: (session: Session) => Promise<T>, session: Session): Promise<T> => {
+    const question = { isOpen: true };
+    return questions.run(question, run, session).finally(() => {
+      question.isOpen = false;
+    });
+  };
   const ask = async <T>(
     workspaceId: string,
     run: (session: Session) => Promise<T>,
@@ -90,16 +99,13 @@ export function readingOn({ read }: Pick<Calls, "read">, signal?: AbortSignal): 
   ) => {
     refuseLate();
     clearTimeout(idle);
-    if (held?.workspaceId !== workspaceId || held.statementMs !== statementMs || age() >= longestMs) {
+    if (!goesOn(workspaceId, statementMs)) {
       letGo();
     }
     held ??= hold(read, workspaceId, { statementMs, withoutNames: !hasNames, ...(signal && { signal }) });
     try {
       const { session, inside } = await held.ready;
-      const question = { isOpen: true };
-      const value = await inside(() => questions.run(question, run, session)).finally(() => {
-        question.isOpen = false;
-      });
+      const value = await inside(() => asQuestion(run, session));
       idle = setTimeout(letGo, Math.max(0, Math.min(idleMs, longestMs - age()))).unref();
       return { value };
     } catch (error) {
@@ -114,13 +120,24 @@ export function readingOn({ read }: Pick<Calls, "read">, signal?: AbortSignal): 
     }
   };
   return {
-    async read(workspaceId, run, { statementMs = usualMs } = {}) {
+    async read(workspaceId, run, { statementMs = usualMs, alone } = {}) {
       refuseLate();
       if (questions.getStore()?.isOpen) {
         // It would wait for the question in which it stands.
         throw new TypeError("A question stands inside another one of the same request. Use the session of that one.");
       }
-      const answer = last.then(() => repeat((hasNames) => ask(workspaceId, run, statementMs, hasNames), signal));
+      const answer = last.then(() => {
+        if (alone !== undefined && !goesOn(workspaceId, statementMs)) {
+          refuseLate();
+          letGo();
+          return read(workspaceId, (session) => asQuestion(run, session), {
+            statementMs,
+            alone,
+            ...(signal && { signal }),
+          });
+        }
+        return repeat((hasNames) => ask(workspaceId, run, statementMs, hasNames), signal);
+      });
       last = answer.catch(() => {});
       return answer;
     },

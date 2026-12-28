@@ -2,7 +2,7 @@
 // so the port, the account, the password and TLS are always given (RFC 16, rule 42).
 import type { Socket } from "node:net";
 import { getCACertificates } from "node:tls";
-import type { QueryResult } from "pg";
+import type { Query, QueryResult } from "pg";
 import type { ColumnType, Refusal } from "../transaction/transaction.ts";
 import type { Answer, DatabaseOptions, Line } from "./connect.ts";
 
@@ -36,6 +36,13 @@ const cleaning =
   "CLOSE ALL; SET SESSION AUTHORIZATION DEFAULT; RESET ALL; UNLISTEN *; SELECT pg_catalog.pg_advisory_unlock_all(); " +
   "DISCARD TEMP; DISCARD SEQUENCES";
 
+const withBehind = (text: string, behind: string | undefined) => (behind === undefined ? text : `${text}; ${behind}`);
+
+/** The driver calls this for each statement of a message. Its types leave it out. */
+interface AnsweredQuery extends Query {
+  handleCommandComplete?: (answer: { readonly text: string }, connection: unknown) => unknown;
+}
+
 /** What the server said, without its text. Nothing when the error is of the driver. */
 export function refusalInPostgres(error: unknown): Refusal | undefined {
   if (pg === undefined || !(error instanceof pg.DatabaseError) || error.code === undefined) {
@@ -53,7 +60,7 @@ function answerOf({ rows, rowCount, fields }: QueryResult): Answer {
 export async function openPostgres(options: DatabaseOptions, socket: Socket): Promise<Line> {
   const { host, port = 5432, name, user, password, tls } = options;
   pg ??= (await import("pg")).default;
-  const { Client, Query, types: parsers } = pg;
+  const { Client, Query: DriverQuery, types: parsers } = pg;
   // Somebody can have given up while the driver was loaded, and connecting would open the socket again.
   if (socket.destroyed) {
     throw new Error("The connection was given up.");
@@ -75,6 +82,12 @@ export async function openPostgres(options: DatabaseOptions, socket: Socket): Pr
   // any more, but the server may close the line only later. connect.ts looks at the socket.
   client.on("error", () => socket.destroy());
   await client.connect();
+  /** Unlike DISCARD ALL, the cleaning goes through in an open transaction. The next caller would save what stands in it. */
+  const refuseIfOpen = () => {
+    if (client.getTransactionStatus() !== "I") {
+      throw new Error("A transaction was left open.");
+    }
+  };
   return {
     async query(text, values) {
       // A text of several statements has an answer for each, and the last one counts. The types of the driver leave that out.
@@ -89,16 +102,31 @@ export async function openPostgres(options: DatabaseOptions, socket: Socket): Pr
     named: async (name, text, values) =>
       answerOf(
         await new Promise<QueryResult>((resolve, reject) => {
-          const query = new Query(text, [...values], (error, result) => (error ? reject(error) : resolve(result)));
+          const query = new DriverQuery(text, [...values], (error, result) =>
+            error ? reject(error) : resolve(result),
+          );
           client.query(Object.assign(query, { name }));
         }),
       ),
-    async clean() {
-      await client.query(cleaning);
-      // Unlike DISCARD ALL, this goes through in an open transaction. The next caller would save what stands in it.
-      if (client.getTransactionStatus() !== "I") {
-        throw new Error("A transaction was left open.");
-      }
+    async clean(behind) {
+      await client.query(withBehind(cleaning, behind));
+      refuseIfOpen();
+    },
+    async finish(how, onAnswer, { cleans, settings }) {
+      // The driver has one error for the whole message, also when only the cleaning failed. So the answers are read as they come.
+      await new Promise<void>((resolve, reject) => {
+        const query: AnsweredQuery = new DriverQuery(
+          cleans ? withBehind(`${how}; ${cleaning}`, settings) : how,
+          (error) => (error ? reject(error) : resolve()),
+        );
+        const { handleCommandComplete } = query;
+        query.handleCommandComplete = function (answer, connection) {
+          onAnswer(answer.text);
+          return handleCommandComplete?.call(this, answer, connection);
+        };
+        client.query(query);
+      });
+      refuseIfOpen();
     },
     isInTransaction: () => client.getTransactionStatus() !== "I",
     // The types of the driver leave it out.

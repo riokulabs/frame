@@ -39,6 +39,8 @@ export interface Session {
   emptyLowest(descending: boolean): (order: OrderByItemBuilder) => OrderByItemBuilder;
   /** For a selection: how many bytes the JSON in this column takes as a text. PostgreSQL knows that only of a text. */
   jsonSize(column: string): AliasableExpression<number>;
+  /** For a selection: the values of this column in their order, as one list. Read it with the form `json`. */
+  listOf(column: string): AliasableExpression<string | null>;
   rows<const S extends Shape>(query: Compilable<unknown>, shape: S): Promise<readonly Row<S>[]>;
   /** Gives the number of rows that the condition found. */
   run(query: Compilable<unknown>): Promise<number>;
@@ -119,6 +121,12 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
     jsonSize: (column) => {
       const { fn, cast, ref } = expressionBuilder<Record<string, Record<string, unknown>>, string>();
       return fn<number>("octet_length", [engine === "postgres" ? cast<string>(ref(column), "text") : ref(column)]);
+    },
+    listOf: (column) => {
+      const { fn, ref } = expressionBuilder<Record<string, Record<string, unknown>>, string>();
+      return fn
+        .agg<string | null>(engine === "postgres" ? "json_agg" : "json_arrayagg", [ref(column)])
+        .orderBy(ref(column));
     },
     rows: (statement, shape) =>
       send(

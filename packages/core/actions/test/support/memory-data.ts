@@ -278,7 +278,7 @@ function saveIn(
       if (refusal !== undefined) {
         throw refusal;
       }
-      await follow?.(options.happened ?? []);
+      await follow?.(options.happened ?? [], async () => {});
       enqueued.push(...jobs);
     },
   };

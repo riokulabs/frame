@@ -54,6 +54,7 @@ export async function findTokens(
   }
   const rows = await lookUp(database.engine, poolOf(database), {
     kind: "token",
+    key: "secret",
     statement: { postgres: inPostgres, mariadb: (own) => inMariadb(own, placesFor(secrets)) },
     values: { postgres: [workspaceId, secrets], mariadb: [workspaceId, ...secrets] },
   });

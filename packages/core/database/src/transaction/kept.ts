@@ -27,9 +27,10 @@ const mostForms = 1000;
 
 /** One for each database that is opened, so two apps in one process share nothing. `onBuilt` is for tests. */
 export function checkFor(engine: Engine, keeping: Keeping = "compared", onBuilt: () => void = () => {}): Check {
+  const isCompared = keeping === "compared";
   const forms = new Map<string, Slotted>();
   const kept: Check = (query, workspaceId) => {
-    const found = formOf(treeOf(query), engine, workspaceId);
+    const found = formOf(treeOf(query), engine, workspaceId, isCompared);
     const known = found && forms.get(found.key);
     if (found === undefined || known === undefined) {
       return first(query, workspaceId);

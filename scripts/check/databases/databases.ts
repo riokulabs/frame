@@ -38,6 +38,8 @@ export interface Settings {
   seconds: number;
   /** A file that needs more on one server is named at the end. Nothing fails by it. */
   secondsToWarn: number;
+  /** How long the list of times says that a file takes. A file that needs far more is named at the end too. */
+  secondsListed: (file: string) => number;
   /** For a server to answer. */
   secondsToStart: number;
   cases: DatabaseCase[];
@@ -167,7 +169,7 @@ async function runCase(settings: Settings, servers: Running[], known: DatabaseCa
 
 /** The file counts only when tests ran and passed on every server. `slow` gets a line for each server that it is slow on. */
 async function runTests(settings: Settings, servers: Running[], file: string, slow: string[]): Promise<boolean> {
-  const { root, seconds, secondsToWarn, report } = settings;
+  const { root, seconds, secondsToWarn, secondsListed, report } = settings;
   const one = { root, file, seconds };
   const runs = file.endsWith(comparing)
     ? [{ engine: "both", ...(await runWith(settings, servers, one, asAuthor)) }]
@@ -183,6 +185,14 @@ async function runTests(settings: Settings, servers: Running[], file: string, sl
   }
   for (const { engine, took } of runs.filter((one) => one.took > secondsToWarn)) {
     slow.push(`SLOW   ${file}: ${took.toFixed(1)} seconds on ${engine}, and after ${seconds} it is stopped`);
+  }
+  // The machines of GitHub differ by about a half, and that alone says nothing.
+  const [longest, listed] = [Math.max(...runs.map(({ took }) => took)), secondsListed(file)];
+  if (longest > 2 * listed + 10) {
+    report(
+      `OLD    ${file}: ${Math.round(longest)} seconds, and the list says ${listed}. So the parts are uneven. ` +
+        "Write the times anew: node scripts/check/databases/write-seconds.ts",
+    );
   }
   return wrong.length === 0;
 }

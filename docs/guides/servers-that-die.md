@@ -30,6 +30,8 @@ A new record can also have an ID that the program has chosen itself, as `id` in 
 
 In front of the servers stands a program that shares the requests between them. It has to ask `/.ready` every few seconds, and must not send a change again by itself: only whoever has the key can do that safely.
 
+**Let it give up after one second if it cannot open a connection to a server.** Where a computer or a container is gone, nobody says no. So without such a limit, everybody whose request still goes there waits until their browser gives up. The limit is for opening the connection alone: an answer can take up to 30 seconds. The trial below does the same, and counts everybody who has to wait for longer than 5 seconds.
+
 ## See it for yourself
 
 This starts three servers of the example app [invoicing](../../examples/invoicing/README.md), lets people use them, and kills one every two minutes. It needs a clone of this repository, Podman, 6 processors and 4 GB of memory:
