@@ -5,7 +5,7 @@ import type { Engine } from "../../connect/connect.ts";
 import { type MigrationProblem, storedCollections } from "../../plan/plan.ts";
 import { quoted } from "../../tables/tables.ts";
 import type { Finished, Walk } from "../carry-out.ts";
-import type { CodeTask, RecordWork } from "../fill.ts";
+import type { CodeRecord, CodeTask, RecordWork } from "../fill.ts";
 import { RunStopped } from "../lease.ts";
 import { walkPages } from "../pages.ts";
 import { type ClosedCode, type CodeChange, openCode, type WorkedOut } from "./closed-process.ts";
@@ -41,6 +41,10 @@ class Tally {
 
   constructor(collection: string) {
     this.collection = collection;
+  }
+
+  count(hasValue: boolean, hadSomething: boolean): void {
+    this[hasValue ? "value" : hadSomething ? "empty" : "nothing"] += 1;
   }
 
   leave(why: string, place: Place): void {
@@ -157,50 +161,65 @@ interface PageOf extends Pick<About, "work"> {
   readonly signal: AbortSignal | undefined;
 }
 
-async function workPage(
-  { work, task, tally, index, code, turn, signal }: PageOf,
-  { workspaceId, ids, isInTrash }: { readonly workspaceId: string; readonly ids: readonly string[]; readonly isInTrash: boolean },
-): Promise<void> {
+interface Page {
+  readonly workspaceId: string;
+  readonly ids: readonly string[];
+  readonly isInTrash: boolean;
+}
+
+async function workPage(given: PageOf, { ids, ...where }: Page): Promise<void> {
+  const { work, task, signal, tally } = given;
   let left = ids;
   /** Restored since the trash was read. */
   const live: string[] = [];
   while (left.length > 0) {
     signal?.throwIfAborted();
-    const read = await work.readForCode({ ...task, workspaceId, isInTrash }, left);
-    left = read.rest;
-    live.push(...read.away);
+    const read = await work.readForCode({ ...task, ...where }, left);
     tally.kept += read.kept;
-    const worked = await code.work(index, workspaceId, read.records.map(({ values }) => values));
-    if (!worked.ok) {
-      throw stopped(worked.problems);
-    }
-    const done = read.records.flatMap(({ id, seen }, at) => {
-      const result = worked.results[at] ?? { left: "no answer" };
-      if ("left" in result) {
-        tally.leave(whyOf(result), { workspaceId, id, isInTrash });
-        return [];
-      }
-      return [{ id, seen, values: result.values }];
-    });
-    // The code can work for long, so this asks for the lease once more.
-    await turn(async () => {});
-    const saved = await work.saveWorkedOut({ ...task, workspaceId, isInTrash }, done);
-    for (const { id, field } of saved.refused) {
-      const why = field === undefined ? "`change` gave other fields than those in `to`" : `a value that ${safeText(field)} does not take`;
-      tally.leave(why, { workspaceId, id, isInTrash });
-    }
-    const readOf = new Map(read.records.map((record) => [record.id, record.values]));
-    for (const { id, hasValue } of saved.done) {
-      const hadNothing = Object.values(readOf.get(id) ?? {}).every((value) => value === null);
-      tally[hasValue ? "value" : hadNothing ? "nothing" : "empty"] += 1;
-    }
-    live.push(...saved.away);
-    left = [...saved.again, ...left];
+    const saved = await workGroup(given, where, read.records);
+    live.push(...read.away, ...saved.away);
+    left = [...saved.again, ...read.rest];
   }
-  if (isInTrash && live.length > 0) {
-    await workPage({ work, task, tally, index, code, turn, signal }, { workspaceId, ids: live, isInTrash: false });
+  if (where.isInTrash && live.length > 0) {
+    await workPage(given, { ...where, ids: live, isInTrash: false });
   }
 }
+
+/** Works out these records, and saves them in one transaction. */
+async function workGroup(
+  { work, task, tally, index, code, turn }: PageOf,
+  where: Omit<Page, "ids">,
+  records: readonly CodeRecord[],
+): Promise<{ readonly again: readonly string[]; readonly away: readonly string[] }> {
+  if (records.length === 0) {
+    return { again: [], away: [] };
+  }
+  const given = records.map(({ values }) => values);
+  const worked = await code.work(index, where.workspaceId, given);
+  if (!worked.ok) {
+    throw stopped(worked.problems);
+  }
+  const done = records.flatMap(({ id, seen }, at) => {
+    const result = worked.results[at] ?? { left: "no answer" };
+    if ("left" in result) {
+      tally.leave(whyOf(result), { ...where, id });
+      return [];
+    }
+    return [{ id, seen, values: result.values }];
+  });
+  // The code can work for long, so this asks for the lease once more.
+  await turn(async () => {});
+  const saved = await work.saveWorkedOut({ ...task, ...where }, done);
+  for (const { id, field } of saved.refused) {
+    tally.leave(field === undefined ? otherFields : `a value that ${safeText(field)} does not take`, { ...where, id });
+  }
+  const readOf = new Map(records.map(({ id, values }) => [id, Object.values(values)]));
+  for (const { id, hasValue } of saved.done) {
+    tally.count(hasValue, readOf.get(id)?.some((value) => value !== null) === true);
+  }
+  return saved;
+}
+const otherFields = "`change` gave other fields than those in `to`";
 
 function refuseLeft({ name }: Finished[number], { collection, left }: Tally, hasPrinted: boolean): void {
   if (left.size === 0) {

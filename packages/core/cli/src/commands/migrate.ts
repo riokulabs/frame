@@ -250,13 +250,13 @@ type Expanded = {
 
 /** With the account for migrations, if there is one. Then that of the app gets its rights. */
 /** How it went for the records that the code of a migration worked out. */
-interface WorkedOutResult {
+type WorkedOutResult = {
   collection: string;
   value: number;
   empty: number;
   nothing: number;
   kept: number;
-}
+};
 const countInWords = ({ collection, value, empty, nothing, kept }: WorkedOutResult): string =>
   `Worked out for ${collection}: ${value} got a value, ${empty} are empty now, ${nothing} had nothing to read, ${kept} kept what was entered.`;
 

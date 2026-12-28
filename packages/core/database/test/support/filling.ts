@@ -27,6 +27,8 @@ export function fillingIn(
     },
     takeAnew: async () => assert.fail("Nothing is taken here."),
     givenOutTwice: async () => assert.fail("Nothing is given out here."),
+    readForCode: async () => assert.fail("No code is run here."),
+    saveWorkedOut: async () => assert.fail("No code is run here."),
   };
   return { work, given };
 }
