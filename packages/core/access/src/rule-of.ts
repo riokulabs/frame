@@ -73,13 +73,13 @@ export function rulesOf({ roles, pluginRoles, restrictions, shown, readingOf }: 
   readonly ruleOf: RuleOf;
   readonly pastOf: PastOf;
 } {
-  const grantsOf = ({ roles: names, isSystem = false }: Asker, right: string) =>
-    [...new Set(names)]
+  const grantsOf = ({ roles: names, isSystem = false }: SideRoles, right: string) =>
+    names
       .flatMap((role) => roles.get(role) ?? (isSystem ? pluginRoles.get(role) : undefined) ?? [])
       .filter((grant) => grant.right === right);
   const restricted = Map.groupBy(restrictions, ({ right }) => right);
   /** The rule for reading, as one side has it. What it follows itself is not written out yet (rule 14). */
-  const readingFor = (asker: Asker) => (collection: Ref) => {
+  const readingFor = (asker: SideRoles) => (collection: Ref) => {
     const right = readingOf(collection);
     const all = (restricted.get(right) ?? []).map(({ must }) => must.condition);
     return { and: [{ or: grantsOf(asker, right).map(({ before }) => before.condition) }, ...all] };
@@ -89,7 +89,7 @@ export function rulesOf({ roles, pluginRoles, restrictions, shown, readingOf }: 
     frozen(JSON.parse(JSON.stringify(plainOf({ kind: "access", condition }, shown))) as Plain);
   // Once for all requests, unless it depends on the roles of whoever asks.
   const ready = new Map<ReadCondition, Plain>();
-  const plainFor = (asker: Asker, one: ReadCondition): Plain => {
+  const plainFor = (asker: SideRoles, one: ReadCondition): Plain => {
     if (one.size.readable.length > 0) {
       return plainIn(writtenOut(one.condition, readingFor(asker)));
     }
@@ -97,12 +97,25 @@ export function rulesOf({ roles, pluginRoles, restrictions, shown, readingOf }: 
     ready.set(one, plain);
     return plain;
   };
-  const ruleFrom = (principals: readonly Principal[], right: string, counts: (grant: ReadGrant) => boolean): Rule => {
+  /**
+   * The names that no list has are left out, because anybody can have such a role from before. A role without a grant for the right
+   * that is asked for stays: with `isReadable()`, what it opens elsewhere counts too.
+   */
+  const isKnown = (name: string, isSystem: boolean) => roles.has(name) || (isSystem && pluginRoles.has(name));
+  const sidesOf = (principals: readonly Principal[]): readonly AskingSide[] =>
     // `Array.from` also visits a hole in the list, which is then somebody who may do nothing.
-    const asking = Array.from(principals, (principal, index) =>
-      // Each has a name of its own for its member, so that nobody passes with the ID of another one (rule 28).
-      askersOf(principal).map((asker) => ({ ...asker, param: index === 0 ? "member" : `member${index + 1}` })),
+    Array.from(principals, (principal, index) =>
+      askersOf(principal).map(({ roles: names, isSystem = false, member }) => ({
+        ...{ isSystem, member, roles: [...new Set(names)].filter((name) => isKnown(name, isSystem)) },
+        // Each has a name of its own for its member, so that nobody passes with the ID of another one (rule 28).
+        param: index === 0 ? "member" : `member${index + 1}`,
+      })),
     ).flat();
+  const shapeFrom = (
+    asking: readonly AskingSide[],
+    right: string,
+    counts: (grant: ReadGrant) => boolean,
+  ): RuleShape => {
     const sides = asking.map((asker): Side => {
       // Before those with the same condition are joined, so that no field comes from one that does not count.
       const grants = grantsOf(asker, right).filter(counts);
@@ -123,8 +136,6 @@ export function rulesOf({ roles, pluginRoles, restrictions, shown, readingOf }: 
       ...sides.map(({ parts }) => ({ or: parts.map(({ before }) => before) })),
       ...must.map((one) => one.must),
     ];
-    const members = asking.flatMap(({ param, member }) => (member === undefined ? [] : [[param, member] as const]));
-    const known = Object.fromEntries(members.map(([param]) => [param, knownParams.member]));
     const conditions = [
       ...sides.flatMap(({ parts }) => parts.flatMap(({ before, after }) => (after ? [before, after] : [before]))),
       ...must.map((one) => one.must),
@@ -132,25 +143,82 @@ export function rulesOf({ roles, pluginRoles, restrictions, shown, readingOf }: 
     return frozen({
       ...{ never, sides, must, where: never ? { or: [] } : { and: all } },
       namesMember: conditions.some(hasParam),
-      params: paramsOf(known, "access", Object.fromEntries(members)).params,
     });
   };
+  const kept = new KeptShapes();
+  /** Any other right has no grant, so there is nothing to keep. */
+  const rights = new Set([...roles.values(), ...pluginRoles.values()].flat().map(({ right }) => right));
+  const ruleFrom = (
+    principals: readonly Principal[],
+    right: string,
+    kind: "now" | "past",
+    counts: (grant: ReadGrant) => boolean,
+  ): Rule => {
+    const asking = sidesOf(principals); // Read once: the key and the rule come from the same list.
+    const make = () => shapeFrom(asking, right, counts);
+    const shape = rights.has(right) ? kept.shapeFor(asking, `${kind} ${right}`, make) : make();
+    const members = asking.flatMap(({ param, member }) => (member === undefined ? [] : [[param, member] as const]));
+    const known = Object.fromEntries(members.map(([param]) => [param, knownParams.member]));
+    // Who asks stands only here, and is never kept.
+    return Object.freeze({ ...shape, params: frozen(paramsOf(known, "access", Object.fromEntries(members)).params) });
+  };
   return {
-    ruleOf: (principals, right) => ruleFrom(principals, right, () => true),
+    ruleOf: (principals, right) => ruleFrom(principals, right, "now", () => true),
     pastOf(principals, collection) {
       const right = readingOf(collection);
       const isOpen = (restricted.get(right) ?? []).every(({ opensPast }) => opensPast);
-      return ruleFrom(principals, right, ({ opensPast }) => isOpen && opensPast);
+      return ruleFrom(principals, right, "past", ({ opensPast }) => isOpen && opensPast);
     },
   };
 }
 
+type SideRoles = Pick<Asker, "roles" | "isSystem">;
 interface Asker {
   /** Only then a role can be that of a plugin: whoever gives out roles to people must not give out its rights. */
   readonly isSystem?: boolean;
   readonly roles: readonly string[];
   readonly member?: string;
 }
+/** One side of whoever asks, as a rule sees it. */
+interface AskingSide {
+  readonly isSystem: boolean;
+  readonly member: string | undefined;
+  /** Each once, and only those that there are. */
+  readonly roles: readonly string[];
+  /** Under which name the conditions know its member. */
+  readonly param: string;
+}
+/** What follows from the roles alone. */
+type RuleShape = Omit<Rule, "params">;
+
+/** How many sets of roles are remembered. An app has as many as its people have combinations of roles. */
+const mostSets = 200;
+
+/** The rules that were worked out, by the sides of whoever asked and then by the right. The set that nobody used for longest goes first. */
+class KeptShapes {
+  readonly #bySides = new Map<string, Map<string, RuleShape>>();
+
+  /** If `make` throws, nothing is kept. */
+  shapeFor(asking: readonly AskingSide[], question: string, make: () => RuleShape): RuleShape {
+    // As JSON, so that no name of a role can look like two. The ID of the member is not in it, only whether there is one.
+    const key = JSON.stringify(
+      asking.map(({ param, isSystem, member, roles }) => [param, isSystem, member !== undefined, roles]),
+    );
+    const known = this.#bySides.get(key);
+    const found = known?.get(question);
+    const shape = found ?? make();
+    const shapes = known ?? new Map<string, RuleShape>();
+    shapes.set(question, shape);
+    this.#bySides.delete(key);
+    this.#bySides.set(key, shapes);
+    if (this.#bySides.size > mostSets) {
+      const [oldest] = this.#bySides.keys();
+      this.#bySides.delete(oldest ?? "");
+    }
+    return shape;
+  }
+}
+
 const nobody: Asker = { roles: [] };
 const longestChain = 3;
 
