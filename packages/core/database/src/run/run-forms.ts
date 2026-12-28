@@ -56,10 +56,11 @@ export async function expandControlForms(means: Means, control: Pool, known: Kno
 }
 
 /** Every step looks whether it is done, so one that was cut off can be done again. */
-export const withoutJournal = (run: Run, task: Task | LongTask): Promise<void> =>
-  "walk" in task
+export async function withoutJournal(run: Run, task: Task | LongTask): Promise<void> {
+  await ("walk" in task
     ? task.walk((work) => takeTurn(run, { name: task.name, isQuiet: true }, work), run.signal)
-    : takeTurn(run, task, task.run);
+    : takeTurn(run, task, task.run));
+}
 
 const missingFrom = ({ forms }: KnownForms, has: number) => forms.filter(({ form }) => form > has);
 

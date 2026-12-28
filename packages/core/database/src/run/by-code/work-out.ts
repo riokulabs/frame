@@ -85,7 +85,7 @@ const isSame = (one: Ref, other: Ref) => one.owner === other.owner && one.id ===
 export const workOutRecords =
   (about: About): Walk =>
   async (turn, signal) => {
-    const { engine, one, table, collection, onCount } = about;
+    const { one, collection } = about;
     const file = { file: `migrations/${one.name}.ts`, text: one.code ?? "" };
     const open = async () => {
       const opened = await openCode(file);
@@ -96,42 +96,51 @@ export const workOutRecords =
     };
     const first = await open();
     const workers = new CodeWorkers(first, open);
+    const { name } = one.migration.model.collections.find((other) => isSame(other, collection)) ?? {};
+    const changes = [...first.changes.entries()].filter(([, change]) => change.collection === name);
     let hasLeft = false;
-    const { name } = one.migration.model.collections.find((other) => isSame(other, collection)) ?? { name: "" };
     try {
-      for (const [index, change] of first.changes.entries()) {
-        if (change.collection !== name) {
-          continue;
-        }
-        const tally = new Tally(name);
-        const task = taskOf(about, change);
-        const give = (isInTrash: boolean) => (page: { readonly workspaceId: string; readonly ids: readonly string[] }) =>
-          workers.give(page.workspaceId, (code) =>
-            workPage({ ...about, task, tally, index, code, turn, signal }, { ...page, isInTrash }),
-          );
-        const rows = { from: quoted(engine, table), workspace: "workspace_id", id: "id" };
-        await walkPages(engine, rows, give(false))(turn, signal);
-        // Only now: what is deleted meanwhile is in the trash by then.
-        await workers.settle();
-        const mark = engine === "postgres" ? "$1" : "?";
-        const inTrash = {
-          ...{ from: "sys_trash", workspace: "workspace_id", id: "record" },
-          where: { text: `collection = ${mark}`, value: `${collection.owner}.${collection.id}` },
-        };
-        await walkPages(engine, inTrash, give(true))(turn, signal);
-        await workers.settle();
-        const { value, empty, nothing, kept, left } = tally;
-        hasLeft ||= left.size > 0;
-        const more = left.size > 0 ? { collection: name, reasons: left, hasPrinted: workers.hasPrinted() } : undefined;
-        onCount({ collection: name, value, empty, nothing, kept }, more);
+      for (const [index, change] of changes) {
+        const tally = await workAll(about, workers, { index, change, turn, signal });
+        hasLeft ||= tally.left.size > 0;
       }
-      return hasLeft ? "unfinished" : undefined;
     } finally {
       // What still runs would save after the end of the run.
       workers.close();
       await workers.settle().catch(() => {});
     }
+    return hasLeft ? "unfinished" : undefined;
   };
+
+interface OneChange extends Pick<PageOf, "index" | "turn" | "signal"> {
+  readonly change: CodeChange;
+}
+
+/** The records in their table, and then those in the trash. */
+async function workAll(about: About, workers: CodeWorkers, { index, change, turn, signal }: OneChange): Promise<Tally> {
+  const { engine, work, table, collection, onCount } = about;
+  const tally = new Tally(change.collection);
+  const task = taskOf(about, change);
+  const give = (isInTrash: boolean) => (page: Omit<Page, "isInTrash">) =>
+    workers.give(page.workspaceId, (code) =>
+      workPage({ work, task, tally, index, code, turn, signal }, { ...page, isInTrash }),
+    );
+  const rows = { from: quoted(engine, table), workspace: "workspace_id", id: "id" };
+  await walkPages(engine, rows, give(false))(turn, signal);
+  // Only now: what is deleted meanwhile is in the trash by then.
+  await workers.settle();
+  const mark = engine === "postgres" ? "$1" : "?";
+  const inTrash = {
+    ...{ from: "sys_trash", workspace: "workspace_id", id: "record" },
+    where: { text: `collection = ${mark}`, value: `${collection.owner}.${collection.id}` },
+  };
+  await walkPages(engine, inTrash, give(true))(turn, signal);
+  await workers.settle();
+  const { value, empty, nothing, kept, left } = tally;
+  const more = { collection: change.collection, reasons: left, hasPrinted: workers.hasPrinted() };
+  onCount({ collection: change.collection, value, empty, nothing, kept }, left.size > 0 ? more : undefined);
+  return tally;
+}
 
 const stopped = ([first]: readonly MigrationProblem[]) =>
   first === undefined ? new TypeError("The code was refused without a reason.") : new RunStopped(first);

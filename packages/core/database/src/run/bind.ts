@@ -37,8 +37,9 @@ const findFor = (steps: readonly Step[], name: string) =>
   steps.filter((step): step is Find => step.kind === "find" && step.name === name);
 
 /** Names the records. If there are none any more, somebody has corrected them, and the next run tries it again. */
-const refuse = (query: Query, one: One, finds: readonly Find[]) =>
-  findRecords(one, finds).walk((work) => work(query), undefined);
+async function refuse(query: Query, one: One, finds: readonly Find[]): Promise<void> {
+  await findRecords(one, finds).walk((work) => work(query), undefined);
+}
 
 /**
  * PostgreSQL would look at every record while nobody may write. So a check that counts only for new values comes first, then a
