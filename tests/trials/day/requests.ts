@@ -16,6 +16,8 @@ const longestMemory = 600_000;
 const inProgress = "request.in_progress";
 const noOutcome = new Set([inProgress, "system.outcome_unknown"]);
 const busy = "system.busy";
+/** Nothing was saved, and the same request can work later. */
+const canWorkLater = new Set([busy, "workspace.unavailable"]);
 const changed = "data.version_conflict";
 const allowed = "only what a fault allows goes wrong";
 
@@ -24,7 +26,7 @@ const isChange = ({ kind }: SentEntry) => kind !== "customer.read" && kind !== "
 const isExpected = ({ expectsRefusal, from }: SentEntry, { status = 500, code = "" }: EndedEntry): boolean =>
   status < 500 &&
   !noOutcome.has(code) &&
-  code !== busy &&
+  !canWorkLater.has(code) &&
   (expectsRefusal === true || (from !== undefined && code === changed));
 
 interface Attempt {
@@ -175,7 +177,7 @@ export class Requests {
     this.#judge(one, last, ended);
     this.#look(one, ended);
     // Whoever hears one of these asks again.
-    const isOver = status !== undefined && !(status >= 400 && (noOutcome.has(code) || code === busy));
+    const isOver = status !== undefined && !(status >= 400 && (noOutcome.has(code) || canWorkLater.has(code)));
     if (isOver) {
       this.#open.delete(request);
       this.#remember(request, at);

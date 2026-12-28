@@ -1,5 +1,6 @@
 // Containers of a trial, on a network of their own. Each has the name of its trial in front, and nothing else is ever touched.
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 
 export interface Ended {
   readonly code: number | null;
@@ -54,6 +55,9 @@ async function succeed(args: readonly string[]): Promise<string> {
   return output.trim();
 }
 
+/** 02 in front: given by a program and not by the maker of a card. */
+const newHardwareAddress = () => `02:${randomBytes(5).toString("hex").match(/../gu)?.join(":")}`;
+
 /** The network of one trial, and all containers on it. `close` removes them. */
 export class TrialContainers {
   readonly #trial: string;
@@ -90,6 +94,8 @@ export class TrialContainers {
       ...["--http-proxy=false", "--security-opt", "no-new-privileges"],
       ...volumes.flatMap((volume) => ["--volume", volume]),
       ...(folder === undefined ? [] : ["--workdir", folder]),
+      // With another one after the restart, the others would go on sending to the old one for up to half a minute.
+      ...(wanted.isKept ? ["--mac-address", newHardwareAddress()] : []),
       ...(boundTo === undefined ? [] : ["--entrypoint", "taskset"]),
       // Without a value, Podman takes it from its own environment. So no secret stands in the list of processes.
       ...Object.keys(environment).flatMap((key) => ["--env", key]),

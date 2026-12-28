@@ -17,7 +17,8 @@ const times = (count: number, step: Step): readonly Step[] => Array.from({ lengt
 /** For an hour, with more than twice as many cuts while saving as are needed: only there can something be done twice. */
 const ofHour: readonly Step[] = [
   ...times(24, { what: "cut", order: "saving" }),
-  ...times(10, { what: "cut", order: "asking" }),
+  ...times(8, { what: "cut", order: "writing" }),
+  ...times(4, { what: "cut", order: "asking" }),
   ...times(8, { what: "cut", order: "idle" }),
   ...times(9, { what: "database killed", forMs: 2000 }),
   ...times(4, { what: "database away", forMs: 5000 }),
@@ -27,8 +28,8 @@ const ofHour: readonly Step[] = [
 const longest: Step = { what: "database away", forMs: 10 * minute };
 /** To find a planted fault in a few minutes. */
 const ofProof: readonly Step[] = [
-  ...times(10, { what: "cut", order: "saving" }),
-  ...times(3, { what: "cut", order: "asking" }),
+  ...times(8, { what: "cut", order: "saving" }),
+  ...times(5, { what: "cut", order: "writing" }),
   ...times(2, { what: "database killed", forMs: 2000 }),
 ];
 

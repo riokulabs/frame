@@ -41,7 +41,7 @@ const rules: Readonly<Record<FaultKind, FaultRule>> = {
     jobAgainMs: jobIsFree,
   },
   // Here the app knows that nothing was saved, and has to say so.
-  "connection cut": { answers: [away], tailMs: 5_000, jobAgainMs: 0 },
+  "connection cut": { answers: [busy, away], tailMs: 5_000, jobAgainMs: 0 },
   "connection cut while saving": { answers: [unknown, inProgress], tailMs: 5_000, jobAgainMs: 0 },
   "database killed": {
     answers: [busy, away, unknown, inProgress],

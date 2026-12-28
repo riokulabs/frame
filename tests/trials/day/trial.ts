@@ -155,10 +155,10 @@ class Breaker {
   async #cut(order: CutOrder): Promise<void> {
     const heard = this.#heard.next("cut", 20_000);
     this.#line.write(order);
-    const { at, server: address, moment } = await heard;
+    const { at, server: address, moment, words } = await heard;
     const kind = moment === "unheard" || moment === "unanswered" ? "connection cut while saving" : "connection cut";
     this.cuts[moment] = (this.cuts[moment] ?? 0) + 1;
-    this.#faults.add({ kind, at, until: at, servers: [this.app.servers.nameAt(address)] });
+    this.#faults.add({ kind, at, until: at, servers: [this.app.servers.nameAt(address)], about: words ?? moment });
   }
 
   async #breakDatabase({ what, forMs }: Extract<Step, { forMs: number }>): Promise<void> {
@@ -169,7 +169,8 @@ class Breaker {
       await pause(2000);
     }
     const at = Date.now();
-    const lost = this.#heard.next("lost", 60_000);
+    // One that ends in an orderly way says goodbye first, and then the servers close the connections.
+    const lost = isKilled ? this.#heard.next("lost", 60_000) : undefined;
     this.app.order({ do: "break" });
     await containers.endKept(databaseContainer, isKilled ? "kill" : "stop");
     this.app.order({ do: "gone" });
@@ -179,11 +180,10 @@ class Breaker {
     const until = Date.now();
     this.app.order({ do: "mend" });
     this.#faults.add({ kind: what, at, until, servers: serverNames });
-    const lostAt = (await lost).at;
     if (isKilled) {
-      this.kills.push({ at: lostAt, backAt: until });
+      this.kills.push({ at: (await lost)?.at ?? at, backAt: until });
     }
-    this.#options.report(`${what}, and back after ${((until - lostAt) / 1000).toFixed(1)} seconds`);
+    this.#options.report(`${what}, and back after ${((until - at) / 1000).toFixed(1)} seconds`);
   }
 
   end(): void {

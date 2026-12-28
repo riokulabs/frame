@@ -11,7 +11,8 @@ const packet = (...content: readonly (number | string)[]) => {
 };
 const question = (text: string) =>
   Buffer.concat([Buffer.from([0x51, 0, 0, 0, text.length + 5]), Buffer.from(`${text}\0`)]);
-const [insert, commit] = [question("INSERT"), question("COMMIT")];
+const [begin, commit] = [question("BEGIN READ WRITE"), question("COMMIT")];
+const reading = question("BEGIN READ ONLY");
 /** The driver of MariaDB: the text with "do it", and from then on only the number that the server gave it. */
 const first = Buffer.concat([packet(0x16, "COMMIT"), packet(0x17, 0xff, 0xff, 0xff, 0xff, 0)]);
 const [again, other] = [packet(0x17, 7, 0, 0, 0, 0), packet(0x17, 8, 0, 0, 0, 0)];
@@ -52,17 +53,19 @@ async function heardBy(engine: Engine, answer: (data: Buffer) => Buffer, cases: 
 
 test("S-055.1 a connection is cut after the database has saved, and before it hears that it shall", async () => {
   const { heard, reached, cuts } = await heardBy("postgres", () => Buffer.from("C"), [
-    [insert, commit],
-    [insert, commit],
-    [insert, commit],
+    [begin, commit],
+    [begin, commit],
+    [begin, commit],
+    [reading, commit],
   ]);
   assert.deepEqual(heard, [
     ["answer", "answer"],
     ["answer", "cut"],
     ["answer", "cut"],
+    ["answer", "answer"], // It had nothing to save.
   ]);
   assert.deepEqual(cuts, ["unanswered", "unheard"]);
-  assert.equal(reached.filter((one) => one.equals(commit)).length, 2);
+  assert.equal(reached.filter((one) => one.equals(commit)).length, 3);
 });
 
 test("S-055.1 on MariaDB, a COMMIT that is only a number is cut too, and no other statement", async () => {

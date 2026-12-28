@@ -13,8 +13,7 @@ export interface PlantedFault {
 }
 
 const transaction = "packages/core/database/dist/transaction/transaction.js";
-const repeatKey = "packages/core/data/dist/save/request-key.js";
-const inOneWorkspace = "return inWorkspace(engine, pool, kind, workspaceId, inSession, options);";
+const runAction = "packages/core/actions/dist/run/run-action.js";
 
 export const plantedFaults: readonly PlantedFault[] = [
   {
@@ -32,21 +31,31 @@ export const plantedFaults: readonly PlantedFault[] = [
   {
     name: "a server repeats by itself what may have been saved",
     row: "each new record is there once",
+    // With the same IDs or the same key, the database would refuse the second time.
     changes: [
       {
         file: transaction,
-        from: inOneWorkspace,
-        to: `const again = (globalThis.trialAgain ??= new AsyncLocalStorage());
-        return inWorkspace(engine, pool, kind, workspaceId, inSession, options).catch(async (error) => {
-            if (error?.code !== "database.outcome_unknown") throw error;
-            await new Promise((goOn) => setTimeout(goOn, 200));
-            return again.run(true, () => inWorkspace(engine, pool, kind, workspaceId, inSession, options));
-        });`,
+        from: "function outcomeUnknown(error) {",
+        to: `function outcomeUnknown(error) {
+    const heard = globalThis.trialHeard?.getStore();
+    if (heard) heard.isUnknown = true;`,
       },
       {
-        file: repeatKey,
-        from: "const { build, rows, run, workspaceId } = session;",
-        to: 'if (globalThis.trialAgain?.getStore()) return "new";\n    const { build, rows, run, workspaceId } = session;',
+        file: runAction,
+        from: 'import { randomUUIDv7 } from "node:crypto";',
+        to: 'import { AsyncLocalStorage } from "node:async_hooks";\nimport { randomUUIDv7 } from "node:crypto";',
+      },
+      {
+        file: runAction,
+        from: "export async function runAction(world, given, { ofRoute, before } = {}) {",
+        to: `export async function runAction(world, given, rest = {}) {
+    const heard = { isUnknown: false };
+    globalThis.trialHeard ??= new AsyncLocalStorage();
+    const answer = await globalThis.trialHeard.run(heard, () => runActionOnce(world, given, rest));
+    const { ofRoute } = rest;
+    return heard.isUnknown ? runActionOnce(world, { ...given, key: undefined }, { ...(ofRoute && { ofRoute }) }) : answer;
+}
+async function runActionOnce(world, given, { ofRoute, before } = {}) {`,
       },
     ],
   },

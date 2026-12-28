@@ -3,17 +3,19 @@
 import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import { createInterface } from "node:readline";
 import type { Engine } from "./database.ts";
-import { watchSaving } from "./saving.ts";
+import { type Question, watchSaving } from "./saving.ts";
 
-/** The next connection that asks something, the next one that saves, or one that nobody uses at the moment. */
-export type CutOrder = "asking" | "saving" | "idle";
+/** The next connection that asks something, the next in the middle of a change, the next that saves, or one that nobody uses. */
+export type CutOrder = "asking" | "writing" | "saving" | "idle";
 /** `unheard`: the database never heard that it should save. `unanswered`: it has saved, and only the server does not know it. */
-export type CutMoment = "asking" | "idle" | "unheard" | "unanswered";
+export type CutMoment = "asking" | "writing" | "idle" | "unheard" | "unanswered";
 export interface Cut {
   readonly at: number;
   /** The address of the server that lost its connection. */
   readonly server: string;
   readonly moment: CutMoment;
+  /** The first words of what the server had asked, to look for the reason of an answer. */
+  readonly words?: string;
 }
 export type LineSaid =
   | { readonly said: "ready" }
@@ -33,10 +35,13 @@ export interface OpenLine {
   close(): void;
 }
 
+/** As a proxy in front of a database does. Without it, a server would wait for an answer that cannot come. */
+const longestConnectMs = 1000;
+
 class Cutter {
   readonly #options: LineOptions;
   readonly #open = new Map<Socket, { isAsking: boolean }>();
-  readonly #orders = { asking: 0, saving: 0 };
+  readonly #orders = { asking: 0, writing: 0, saving: 0 };
   #savings = 0;
 
   constructor(options: LineOptions) {
@@ -56,19 +61,23 @@ class Cutter {
     }
   }
 
-  #cut(client: Socket, moment: CutMoment): void {
+  #cut(client: Socket, moment: CutMoment, words?: string): void {
     const server = (client.remoteAddress ?? "").replace(/^::ffff:/u, "");
-    this.#options.say({ said: "cut", at: Date.now(), server, moment });
+    this.#options.say({ said: "cut", at: Date.now(), server, moment, ...(words !== undefined && { words }) });
     this.#open.delete(client);
     client.destroy();
   }
 
   /** What to do with a question: every second order to cut one that saves lets the database save first. */
-  #meets(isSaving: boolean): CutMoment | undefined {
+  #meets({ isSaving, isWriting }: Question): CutMoment | undefined {
     if (isSaving && this.#orders.saving > 0) {
       this.#orders.saving -= 1;
       this.#savings += 1;
       return this.#savings % 2 === 1 ? "unanswered" : "unheard";
+    }
+    if (isWriting && this.#orders.writing > 0) {
+      this.#orders.writing -= 1;
+      return "writing";
     }
     if (!isSaving && this.#orders.asking > 0) {
       this.#orders.asking -= 1;
@@ -80,28 +89,30 @@ class Cutter {
   take(client: Socket): void {
     const { engine, host, port, say } = this.#options;
     const database = connect(port, host);
+    const tooLong = setTimeout(() => database.destroy(), longestConnectMs);
+    database.once("connect", () => clearTimeout(tooLong));
     const watch = watchSaving(engine);
     const state = { isAsking: false };
     this.#open.set(client, state);
     let isLetThrough = false;
     client.on("data", (data: Buffer) => {
-      const isSaving = watch.asks(data);
+      const question = watch.asks(data);
       state.isAsking = true;
-      const moment = this.#meets(isSaving);
+      const moment = this.#meets(question);
       if (moment === "unheard") {
         this.#cut(client, moment);
         return;
       }
       isLetThrough ||= moment === "unanswered";
       database.write(data);
-      if (moment === "asking") {
-        this.#cut(client, moment);
+      if (moment === "asking" || moment === "writing") {
+        this.#cut(client, moment, question.words);
       }
     });
     database.on("data", (data: Buffer) => {
-      const hasSaved = watch.hasSaved(data);
+      const hasAnswered = watch.hasAnswered(data);
       state.isAsking = false;
-      if (isLetThrough && hasSaved) {
+      if (isLetThrough && hasAnswered) {
         isLetThrough = false;
         this.#cut(client, "unanswered");
       } else {
@@ -115,6 +126,7 @@ class Cutter {
     });
     database.on("error", () => {});
     database.on("close", () => {
+      clearTimeout(tooLong);
       if (this.#open.delete(client)) {
         say({ said: "lost", at: Date.now() });
         client.destroy();
