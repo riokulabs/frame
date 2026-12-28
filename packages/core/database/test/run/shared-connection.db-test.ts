@@ -17,7 +17,7 @@ import { askServer } from "../support/tables-on-server.ts";
 /** From the beginning of a transaction to its end. */
 const transactions = {
   postgres: /BEGIN ISOLATION LEVEL [\s\S]*?(?:COMMIT(?!TED)|ROLLBACK)/gu,
-  mariadb: /START TRANSACTION READ [\s\S]*?(?:COMMIT(?!TED)|ROLLBACK)/gu,
+  mariadb: /SET NAMES [^\0]* autocommit = 0[\s\S]*?(?:COMMIT(?!TED)|ROLLBACK)/gu,
 };
 /** A question about a table, the clock or the account, or a call. On MariaDB each transaction says its settings before it begins. */
 const questions = {

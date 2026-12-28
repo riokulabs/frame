@@ -322,8 +322,8 @@ const messages = {
     cookie: { nothing: 4, list: 5, change: 10, booking: 13 },
   },
   mariadb: {
-    token: { nothing: 3, list: 16, change: 20, booking: 26 },
-    cookie: { nothing: 14, list: 16, change: 31, booking: 37 },
+    token: { nothing: 3, list: 10, change: 14, booking: 20 },
+    cookie: { nothing: 8, list: 10, change: 19, booking: 25 },
   },
 }[engine];
 type Counted = keyof typeof messages.token;
