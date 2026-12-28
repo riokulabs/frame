@@ -40,7 +40,9 @@ function copied(part: unknown, by: Keyed): unknown {
 interface Comparison {
   readonly of: string | undefined;
   readonly column: unknown;
-  readonly isEqual: boolean;
+  readonly operator: unknown;
+  /** With a value, or with a column of another table. */
+  readonly isGiven: boolean;
   readonly right: unknown;
 }
 
@@ -59,8 +61,14 @@ function withInner(query: Node, by: Keyed): Node {
     if (table === undefined) {
       return false;
     }
-    const has = (column: string | undefined) =>
-      column !== undefined && compared.some((one) => one.of === name && one.column === column && one.isEqual);
+    const has = (column: string | undefined) => {
+      const own = compared.filter((one) => column !== undefined && one.of === name && one.column === column);
+      const [from, to] = [">=", "<="].map((end) => own.find(({ operator }) => operator === end));
+      // A lock with a version asks for one ID like this.
+      const id = inside(from?.right, "value");
+      const isOne = id !== undefined && id === inside(to?.right, "value");
+      return isOne || own.some(({ operator, isGiven }) => isGiven && (operator === "=" || operator === "in"));
+    };
     return (by.keysOf(table) ?? usualKeys).some(
       ({ kind, columns: [first, ...others] }) =>
         first === workspace && (kind === "pk" ? has(others[0]) : kind === "uq" && others.every(has)),
@@ -77,7 +85,7 @@ function withInner(query: Node, by: Keyed): Node {
         return { ...part, node: inner(part["node"]) };
       default: {
         const [one] = comparisonsIn(part, only);
-        const isWorkspace = one?.column === workspace && inside(one.right, "value") === by.workspaceId;
+        const isWorkspace = one?.column === workspace && one.operator === "=" && inside(one.right, "value") === by.workspaceId;
         return isWorkspace && isByKey(one.of) ? { ...part, rightOperand: selected(one.right) } : part;
       }
     }
@@ -114,12 +122,13 @@ function partsOf(condition: unknown): readonly unknown[] {
   }
 }
 
+const compares: ReadonlySet<unknown> = new Set(["=", "in", ">=", "<="]);
 const given: ReadonlySet<unknown> = new Set([...withValues, "ValueListNode", "ReferenceNode"]);
 
 /** A column of another table counts for both. */
 function comparisonsIn(part: unknown, only: string | undefined): readonly Comparison[] {
   const operator = inside(part, "operator", "operator");
-  if (inside(part, "kind") !== "BinaryOperationNode" || (operator !== "=" && operator !== "in")) {
+  if (inside(part, "kind") !== "BinaryOperationNode" || !compares.has(operator)) {
     return [];
   }
   const [left, right] = [inside(part, "leftOperand"), inside(part, "rightOperand")];
@@ -127,20 +136,20 @@ function comparisonsIn(part: unknown, only: string | undefined): readonly Compar
     of: (inside(side, "table", "table", "identifier", "name") as string | undefined) ?? only,
     column: inside(side, "column", "column", "name"),
   });
-  const isEqual = given.has(inside(right, "kind"));
+  const isGiven = given.has(inside(right, "kind"));
   if (inside(left, "kind") !== "ReferenceNode") {
     return [];
   }
   const own = columnIn(left);
   if (inside(right, "kind") !== "ReferenceNode") {
-    return [{ ...own, isEqual, right }];
+    return [{ ...own, operator, isGiven, right }];
   }
   const other = columnIn(right);
   return own.of === other.of
     ? []
     : [
-        { ...own, isEqual, right },
-        { ...other, isEqual, right: left },
+        { ...own, operator, isGiven, right },
+        { ...other, operator, isGiven, right: left },
       ];
 }
 

@@ -283,10 +283,11 @@ for (const [world, [workspace, last]] of Object.entries({
           await by("ticket", "id", [one, two]),
           await by(links, "record", [one], "target"),
           await lock("ticket", [one]),
+          await lock("ticket", [one], 1),
         ].map(({ length }) => length);
       });
       await open.close();
-      assert.deepEqual(found, [1, 2, 1, 1]);
+      assert.deepEqual(found, [1, 2, 1, 1, 1]);
       const read = (await rowsRead(database)) - before;
       assert.ok(read < 500, `${read} rows were read.`);
     },
