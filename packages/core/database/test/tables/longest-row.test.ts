@@ -19,9 +19,9 @@ const tooLong = (length: number) => ({
   code: "database.row_too_large",
   message:
     `The columns of wide are ${length} bytes long, and those of a table at most 65535. ` +
-    'A string counts 2050, whatever its "max" is, and a text 11.',
+    'A string counts 258, 514, 1026 or 2050, by its "max", and a text 11.',
   where: [{ place: "wide: fields" }],
-  fix: "Make a long string a text, or move fields to a collection of their own.",
+  fix: 'Give strings a smaller "max", make long ones a text, or move fields to a collection of their own.',
 });
 
 test("RFC 17 rule 27: the columns of a table are at most 65,535 bytes long, on both servers", () => {

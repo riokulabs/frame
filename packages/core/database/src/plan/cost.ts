@@ -1,5 +1,5 @@
 // When a change runs, and what it costs on each database (RFC 18 rule 13, RFC 19 rules 2 and 9).
-import type { Collection, Field, IndexPart, Ref } from "@unpublished/schema";
+import { type Collection, type Field, type IndexPart, type Ref, roomFor } from "@unpublished/schema";
 import type { Engine } from "../connect/connect.ts";
 import { isSeveralLinks } from "../tables/tables.ts";
 
@@ -48,6 +48,12 @@ export function unique(field: Field, isUnique: boolean, after: Collection): Work
   }
   return needsOwnIndex(field, after) ? expandAll : expandAtOnce;
 }
+
+/** A larger `max` can need a wider column. A smaller one changes nothing stored. */
+export const changedMax = (before: Field, after: Field): Work =>
+  before.type === "string" && after.type === "string" && roomFor(after.max) > roomFor(before.max)
+    ? expandAtOnce
+    : nothing;
 
 const withoutStoredDefault: readonly Field["type"][] = ["string", "text", "money", "period", "zonedDatetime"];
 

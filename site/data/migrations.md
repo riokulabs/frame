@@ -33,19 +33,19 @@ While you develop, `dev` waits until you have run `expand`, and goes on by itsel
 
 ## What is possible
 
-| You change                                                 | Today                                                                                        |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| A new collection                                           | Yes, with everything in it                                                                   |
-| A new name for a field or a collection, with the same `id` | Yes, and nothing stored changes. Your routes, roles and callers need the new name            |
-| A new field                                                | Yes. Records from before have it empty, also if it has a `default`                           |
-| A new field that is `required`                             | Yes, see [below](#a-new-required-field)                                                      |
-| Another option in an `enum`, a new `default`               | Yes                                                                                          |
-| Another `max`                                              | Yes. With a smaller one, longer texts stay until somebody changes them                       |
-| An index                                                   | Yes                                                                                          |
-| `required` taken out                                       | Yes                                                                                          |
-| A field that becomes `unique`, or a new one that is        | **No.** Only in a new collection                                                             |
-| Another `type`, or an `enum` option taken out              | **No.** Add a new field, copy the values with a [job](../core/jobs.md), then use the new one |
-| A field or a collection taken out                          | Planned and expanded, but its data stays in the database. See [below](#finish-it)            |
+| You change                                                 | Today                                                                                                                  |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| A new collection                                           | Yes, with everything in it                                                                                             |
+| A new name for a field or a collection, with the same `id` | Yes, and nothing stored changes. Your routes, roles and callers need the new name                                      |
+| A new field                                                | Yes. Records from before have it empty, also if it has a `default`                                                     |
+| A new field that is `required`                             | Yes, see [below](#a-new-required-field)                                                                                |
+| Another option in an `enum`, a new `default`               | Yes                                                                                                                    |
+| Another `max`                                              | Yes, at once. With a smaller one, longer texts stay until somebody changes them, and the column stays as wide as it is |
+| An index                                                   | Yes                                                                                                                    |
+| `required` taken out                                       | Yes                                                                                                                    |
+| A field that becomes `unique`, or a new one that is        | **No.** Only in a new collection                                                                                       |
+| Another `type`, or an `enum` option taken out              | **No.** Add a new field, copy the values with a [job](../core/jobs.md), then use the new one                           |
+| A field or a collection taken out                          | Planned and expanded, but its data stays in the database. See [below](#finish-it)                                      |
 
 What is not possible ends with `migration.unsupported_change`, before anything has changed.
 

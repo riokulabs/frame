@@ -29,7 +29,7 @@ export {
 export { type Found, problemsFrom } from "./found.ts";
 export type { PluginSchema } from "./plugins.ts";
 export { isSystemField } from "./references.ts";
-export { fieldsWeight, mostFields, mostWeight } from "./sizes.ts";
+export { fieldsWeight, indexWeight, mostFields, mostInIndex, mostWeight } from "./sizes.ts";
 
 export type MergeOutcome = { readonly warnings: readonly SchemaProblem[] } & (
   | { readonly ok: true; readonly model: Model }

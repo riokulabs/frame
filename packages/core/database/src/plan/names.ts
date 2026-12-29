@@ -61,6 +61,7 @@ function everythingIn({ finished }: Past): Map<string, KnownCollection> {
 export function storedNames(history: Past): StoredNames {
   const known = everythingIn(history);
   const firstTexts = firstTextsIn(history);
+  const raises = raisesIn(history);
   /** After the first `count` migrations. */
   const namesAfter = (count: number): StoredNames =>
     Object.assign(
@@ -70,11 +71,30 @@ export function storedNames(history: Past): StoredNames {
       },
       {
         hadText: (collection: Ref) => (firstTexts.get(refText(collection)) ?? count) < count,
+        widest: (collection: Ref, field: Ref) =>
+          raises.get(refText(collection) + refText(field))?.findLast(({ at }) => at < count)?.max,
         // One that is not in the history is what stood there before the first one.
         after: (one: object) => namesAfter(history.finished.findIndex(({ migration }) => migration === one) + 1),
       },
     );
   return namesAfter(history.finished.length);
+}
+
+/** For each `string`, the places of the migrations that gave it a larger `max` than it ever had, in their order. */
+function raisesIn({ finished }: Past): ReadonlyMap<string, readonly { readonly at: number; readonly max: number }[]> {
+  const found = new Map<string, { readonly at: number; readonly max: number }[]>();
+  for (const [at, { migration }] of finished.entries()) {
+    for (const collection of storedCollections(migration)) {
+      for (const field of collection.fields) {
+        const place = refText(collection) + refText(field);
+        const before = found.get(place) ?? [];
+        if (field.type === "string" && field.max > (before.at(-1)?.max ?? 0)) {
+          found.set(place, [...before, { at, max: field.max }]);
+        }
+      }
+    }
+  }
+  return found;
 }
 
 /** For each collection, the place of the migration that brought its first `string`. */

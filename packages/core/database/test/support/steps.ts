@@ -172,7 +172,7 @@ export const setRequired = {
     `ALTER TABLE \`ticket\` MODIFY COLUMN \`${column}\` ${type}, ALGORITHM=INPLACE, LOCK=NONE`,
   ],
 };
-export const text9 = "varchar(512) COLLATE utf8mb4_nopad_bin";
+export const text9 = "varchar(64) COLLATE utf8mb4_nopad_bin";
 
 export const columnsOfAll = (mark: string, moment: string) =>
   [

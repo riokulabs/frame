@@ -28,8 +28,8 @@ const engines = ["postgres", "mariadb"] as const;
 type Engine = (typeof engines)[number];
 /** From another program: SHA-256 of `["fold1","ticket"]`. */
 const folds = "sys_fold1_ticket_9d63f9365f";
-const subject = change(code, { ...app("fld_subject"), name: "subject", max: 200 });
-const string = { postgres: 'varchar(512) COLLATE "C"', mariadb: text9 };
+const subject = change(code, { ...app("fld_subject"), name: "subject", max: 60 });
+const string = { postgres: 'varchar(64) COLLATE "C"', mariadb: text9 };
 const options = " ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin";
 const inEngine = (engine: Engine, text: string) => (engine === "postgres" ? text.replaceAll("`", '"') : text);
 

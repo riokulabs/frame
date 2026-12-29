@@ -9,6 +9,7 @@ import {
   createStatements,
   type DatabaseProblem,
   type Key,
+  roomIn,
   type StoredNames,
   type Table,
 } from "../tables/tables.ts";
@@ -28,7 +29,9 @@ export type Step = { readonly name: string } & (
 /** What has to be there, or gone, after the step. A step without it can be done twice. */
 export type About = { readonly table: Table } & (
   | { readonly does: "make-table" }
-  | { readonly does: "add-column" | "require"; readonly name: string }
+  | { readonly does: "add-column"; readonly name: string }
+  | { readonly does: "require"; readonly name: string; readonly column?: Column }
+  | { readonly does: "allow-empty" | "widen"; readonly column: Column }
   | { readonly does: "add-index" | "drop-index" | "add-foreign-key" | "drop-foreign-key"; readonly key: Key }
 );
 export interface Fill {
@@ -105,6 +108,21 @@ const addColumns: Stage = (engine, { old, during }, table) =>
           }),
         );
 
+/** Also a column that nobody sees now: what stands in it can be as long as its text may be. */
+const widenColumns: Stage = (engine, { old, during }, table) =>
+  during
+    .filter((column) => {
+      const was = old?.columns.find(({ name }) => name === column.name);
+      return was !== undefined && (roomIn(column) ?? 0) > (roomIn(was) ?? 0);
+    })
+    .map((column) =>
+      step(`widen-column ${of(table, column)}`, sql.widenColumn(engine, table, column), {
+        does: "widen",
+        table,
+        column,
+      }),
+    );
+
 const setDefaults: Stage = (engine, { old, during }, table) =>
   old === undefined
     ? []
@@ -121,7 +139,13 @@ const setDefaults: Stage = (engine, { old, during }, table) =>
 const allowEmpty: Stage = (engine, { old, during }, table) =>
   during
     .filter(({ name, required }) => !required && old?.columns.some((was) => was.name === name && was.required))
-    .map((column) => step(`allow-empty ${of(table, column)}`, sql.allowEmpty(engine, table, column)));
+    .map((column) =>
+      step(`allow-empty ${of(table, column)}`, sql.allowEmpty(engine, table, column), {
+        does: "allow-empty",
+        table,
+        column,
+      }),
+    );
 
 const addIndexes: Stage = (engine, pair, table, migration) => {
   const lasting = pair.old === undefined ? [] : added(pair, "ix").filter((key) => !isReplacement(pair, key, migration));
@@ -192,7 +216,7 @@ const giveBack: Stage = (_engine, { collection, isFolded }, _table, migration) =
         .map((task) => ({ name: `remove-taken ${task.collection.owner}.${task.entry}`, kind: "give-back", task }));
 
 const expanding: readonly Stage[] = [
-  ...[createTable, dropForeignKeys, addColumns, setDefaults, allowEmpty],
+  ...[createTable, dropForeignKeys, addColumns, widenColumns, setDefaults, allowEmpty],
   ...[addIndexes, dropUnique, addForeignKeys, fill, take],
 ];
 
@@ -220,6 +244,7 @@ const requireColumns: Stage = (engine, pair, table) =>
       does: "require",
       table,
       name: column.name,
+      column,
     }),
   );
 
