@@ -21,7 +21,7 @@ import { type Look, lookOnce } from "./look-alone.ts";
 import { type Alone, aloneOn } from "./proven.ts";
 import { type Ending, isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
-import { settingsFor } from "./settings.ts";
+import { plansOfWrites, settingsFor } from "./settings.ts";
 import { type Ask, checkedMs, limitsOf, usualMs } from "./sharing.ts";
 import type { Keyed } from "./through-keys.ts";
 
@@ -87,7 +87,7 @@ const access = { read: "READ ONLY", transaction: "READ WRITE" };
 const beginnings = {
   // Both in one message, which saves a way to the server and back. Behind BEGIN, the settings stand inside the transaction.
   postgres: (kind: keyof Calls, statementMs: number) => [
-    `BEGIN ISOLATION LEVEL ${levels[kind]} ${access[kind]}; ${settingsFor.postgres(statementMs)}`,
+    `BEGIN ISOLATION LEVEL ${levels[kind]} ${access[kind]}; ${settingsFor.postgres(statementMs, kind === "transaction" ? plansOfWrites : {})}`,
   ],
   // All in one message too: with `autocommit = 0`, the next statement begins a transaction. The cleaning takes these settings away.
   mariadb: (kind: keyof Calls, statementMs: number) => [
@@ -97,6 +97,19 @@ const beginnings = {
     }),
   ],
 };
+
+/** In milliseconds. While there is one record, all indexes look the same, so a plan from then can be the wrong one for many. */
+const plansFor = 1000;
+const plansSince = new WeakMap<Connection, number>();
+/** Whether the server has to forget what it has kept on this connection. True counts as done. */
+function hasOldPlans(connection: Connection): boolean {
+  const now = performance.now();
+  const isOld = now - (plansSince.get(connection) ?? Number.NEGATIVE_INFINITY) >= plansFor;
+  if (isOld) {
+    plansSince.set(connection, now);
+  }
+  return isOld;
+}
 
 interface CallsOptions {
   readonly keeping?: Keeping | undefined;
@@ -119,7 +132,8 @@ export function sessionsOn(
     isInCluster,
     collectionOf: collectionOf ?? (() => undefined),
   };
-  return (workspaceId: string, query: Ask, work: Work): Session => makeSession(server, workspaceId, query, work);
+  return (workspaceId: string, query: Ask, work: Work, kind: keyof Calls): Session =>
+    makeSession(server, workspaceId, query, work, kind);
 }
 
 export function callsOf(engine: Engine, pool: Pool, options?: CallsOptions): Calls {
@@ -127,7 +141,7 @@ export function callsOf(engine: Engine, pool: Pool, options?: CallsOptions): Cal
   const call =
     (kind: keyof Calls): Calls["read"] =>
     (workspaceId, run, options) => {
-      const inSession = (query: Ask, work: Work) => run(sessionOf(workspaceId, query, work));
+      const inSession = (query: Ask, work: Work) => run(sessionOf(workspaceId, query, work, kind));
       const { alone, statementMs = usualMs, signal } = options ?? {};
       return inWorkspace(engine, pool, kind, workspaceId, inSession, {
         ...{ ...options, isOfSession: true },
@@ -318,8 +332,9 @@ async function begin(
     }
   };
   try {
+    const forgets = engine === "postgres" && kind === "transaction" && hasOldPlans(connection);
     for (const statement of statements) {
-      await ask(statement, []);
+      await ask(forgets ? `${statement}; DISCARD PLANS` : statement, []);
     }
   } catch (error) {
     connection.breakOff();

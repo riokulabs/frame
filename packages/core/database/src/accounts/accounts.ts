@@ -71,7 +71,7 @@ export function accountsOf(database: Database): Accounts {
   const sessionOf = sessionsOn(engine);
   const within = <T>(kind: keyof Calls, run: (rows: AccountRows) => Promise<T>) =>
     inTransaction(engine, pool, kind, (query, work) =>
-      run(rowsOn(sendTo(engine, query, work), (workspaceId) => sessionOf(workspaceId, query, work))),
+      run(rowsOn(sendTo(engine, query, work), (workspaceId) => sessionOf(workspaceId, query, work, kind))),
     );
   const look = (one: Look) => lookUp(engine, pool, one);
   return {

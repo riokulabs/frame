@@ -11,7 +11,7 @@ import { sessionsOn } from "../../src/transaction/transaction.ts";
 const acme = "019b0000-0000-7000-8000-00000000000a";
 const [one, two] = ["019b0000-0000-7000-8000-000000000001", "019b0000-0000-7000-8000-000000000002"];
 const nobody = async (): Promise<never> => assert.fail("Nothing is sent.");
-const buildFor = (engine: Engine) => sessionsOn(engine)(acme, nobody, nobody).build;
+const buildFor = (engine: Engine) => sessionsOn(engine)(acme, nobody, nobody, "transaction").build;
 type Build = Session["build"];
 
 const change = (build: Build, value: string) =>
@@ -74,4 +74,41 @@ test("S-055.1 what would lose a change or read an old value never goes together 
       assert.throws(() => together(engine, writes), TypeError);
     }
   }
+});
+
+test("S-055.1 in a change, only what goes by a whole key keeps its plan, or a list in a large workspace would get that of a small one", async () => {
+  const named = async (kind: "read" | "transaction", ask: (session: Session) => Promise<unknown>) => {
+    let isNamed = false;
+    const query = async (_text: string, _values: readonly unknown[], _ms?: number, isKept = false) => {
+      isNamed ||= isKept;
+      return { rows: [], columns: ["id"], types: [], count: 0 };
+    };
+    await ask(sessionsOn("postgres")(acme, query, (work) => work(), kind));
+    return isNamed;
+  };
+  const listOf = ({ build }: Session) => build.selectFrom("note").select("id").where("workspace_id", "=", acme);
+  const rename = ({ build }: Session) =>
+    build.updateTable("note").set({ title: "Tent" }).where("workspace_id", "=", acme);
+  const asks: Readonly<Record<string, (session: Session) => Promise<unknown>>> = {
+    list: (session) => session.rows(listOf(session), { id: "id" }),
+    "one by its key": (session) => session.rows(listOf(session).where("id", "=", one), { id: "id" }, { isByKey: true }),
+    lock: (session) => session.lock("note", [one]),
+    "a change of one": (session) => session.run(change(session.build, "Tent")),
+    "one more in one": (session) => {
+      const more = session.build.updateTable("note").set(({ eb }) => ({ turn: eb("turn", "+", 1) }));
+      return session.run(more.where("workspace_id", "=", acme).where("id", "=", one));
+    },
+    "a change of all": (session) => session.run(rename(session)),
+  };
+  const found = async (kind: "read" | "transaction") => {
+    const all: string[] = [];
+    for (const [what, ask] of Object.entries(asks)) {
+      if (await named(kind, ask)) {
+        all.push(what);
+      }
+    }
+    return all;
+  };
+  assert.deepEqual(await found("transaction"), ["one by its key", "lock", "a change of one", "one more in one"]);
+  assert.deepEqual(await found("read"), Object.keys(asks));
 });

@@ -35,6 +35,8 @@ export interface Listed {
   readonly sort: readonly SortPart[];
   /** Absent: every record that the rule shows. */
   readonly ids?: readonly string[];
+  /** They are found by their IDs, and nothing asks another table. */
+  readonly isByKey?: boolean;
   readonly limit: number;
   readonly offset: number;
   /** The last record of the page before. */
@@ -174,12 +176,12 @@ export async function readSeveral(session: Session, listed: Unlimited, { field, 
 
 async function rowsOf(
   session: Session,
-  { where }: Pick<Listed, "where">,
+  { where, isByKey = false }: Pick<Listed, "where" | "isByKey">,
   query: Parameters<Session["rows"]>[0],
   shape: Readonly<Record<string, keyof Forms>>,
 ): Promise<readonly Values[]> {
   try {
-    return await session.rows(query, shape);
+    return await session.rows(query, shape, { isByKey });
   } catch (error) {
     throw error instanceof TooManyValues
       ? new RaisedDataError("data.query_too_large", tooLargeWith(where?.condition))

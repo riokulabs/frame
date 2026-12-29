@@ -105,7 +105,7 @@ async function savedIn({ build, rows, workspaceId }: Session, key: RequestKey) {
     .where("action", "=", key.action)
     .where("key", "=", key.key);
   const kept = key.ofJob ? query : query.where("saved_at", ">", oldest(key));
-  const [row] = await rows(kept, { input_hash: "text", answer: "json", form: "integer" });
+  const [row] = await rows(kept, { input_hash: "text", answer: "json", form: "integer" }, { isByKey: true });
   if (row === undefined) {
     return undefined;
   }

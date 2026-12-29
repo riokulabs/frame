@@ -10,10 +10,16 @@ const inPostgres = (statementMs: number) => ({
   search_path: "public, pg_temp",
   ...{ TimeZone: "UTC", DateStyle: "ISO, MDY", extra_float_digits: "1", client_encoding: "UTF8" },
   ...{ lock_timeout: "3000", idle_in_transaction_session_timeout: "10000" },
-  // A statement with a name would else get one plan for a small and for a huge workspace, and keep it when a table has grown.
+  // A list would else get one plan for a small and for a huge workspace.
   plan_cache_mode: "force_custom_plan",
   statement_timeout: String(statementMs),
 });
+/**
+ * In a transaction that writes, only statements by a whole key have a name, and one plan is right for each of them. It can have been
+ * made while the table was small, and reading all of it would stay when it has grown. So the server takes an index wherever there is one.
+ * Where there is none, it still reads the whole table, but expects a cost at which it would compile the statement first.
+ */
+export const plansOfWrites = { plan_cache_mode: "auto", enable_seqscan: "off", jit: "off" };
 const inMariadb = (statementMs: number) => ({
   ...{ time_zone: "'+00:00'", foreign_key_checks: "1", sql_select_limit: "18446744073709551615" },
   sql_mode: "'STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,NO_ZERO_DATE,NO_ZERO_IN_DATE'",
@@ -34,7 +40,7 @@ const setInMariadb = (all: Readonly<Record<string, string>>) =>
 
 /** For one transaction. On MariaDB they stay until the connection is cleaned. */
 export const settingsFor: Readonly<Record<Engine, (statementMs: number, more?: Record<string, string>) => string>> = {
-  postgres: (statementMs) => setInPostgres(inPostgres(statementMs), true),
+  postgres: (statementMs, more = {}) => setInPostgres({ ...inPostgres(statementMs), ...more }, true),
   mariadb: (statementMs, more = {}) => setInMariadb({ ...inMariadb(statementMs), ...more }),
 };
 

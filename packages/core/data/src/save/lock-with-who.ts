@@ -1,9 +1,9 @@
 // Locks the one record of an action, and looks in the same statement who asks and whether they may see it (RFC 81 rules 19 to 22).
 import type { Principal } from "@unpublished/access";
-import type { Plain } from "@unpublished/conditions";
 import { type Engine, whereOf } from "@unpublished/database";
 import type { Collection } from "@unpublished/schema";
 import { checkGuess, type Guess, isSamePrincipal, rolesWith } from "../who/who.ts";
+import { isAboutColumns } from "./about-columns.ts";
 import { type OwnRow, shapeOf } from "./current.ts";
 import { changedBy, type Place } from "./lock.ts";
 import { isId, tableIn } from "./places.ts";
@@ -63,11 +63,3 @@ export async function lockWithWho(
 
 const isAlone = ([reader, ...others]: readonly Principal[], { principal }: Guess): boolean =>
   reader !== undefined && others.length === 0 && isSamePrincipal(reader, principal);
-
-/** Of the record itself. For related records and for folded texts, another table is asked, and that would be from before a wait. */
-function isAboutColumns(plain: Plain): boolean {
-  if ("and" in plain || "or" in plain) {
-    return ("and" in plain ? plain.and : plain.or).every(isAboutColumns);
-  }
-  return "isMissing" in plain || ("field" in plain && plain.folded !== true);
-}

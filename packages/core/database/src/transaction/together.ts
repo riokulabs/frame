@@ -61,8 +61,25 @@ export function writesTogether(
   return engine === "postgres" && isNamed ? asKept(together) : together;
 }
 
+/** Whether it writes one new row, or changes one by its ID, and reads no other table. A new value can come from the row itself. */
+export function isOfOneRow(tree: OperationNode): boolean {
+  if (UpdateQueryNode.is(tree)) {
+    const { kind: _, table: __, updates = [], where, ...others } = tree;
+    return where !== undefined && idsIn(where.where) === "one" && hasNothing(others) && !hasQuery(updates);
+  }
+  return writeIn(tree)?.isOfOneRow === true;
+}
+const hasQuery = (part: unknown): boolean =>
+  typeof part === "object" &&
+  part !== null &&
+  (("kind" in part && part.kind === "SelectQueryNode") || Object.values(part).some(hasQuery));
+
 /** On PostgreSQL no part sees what another one wrote, so none may read, and no two may write into one table. */
-function writeOf(tree: OperationNode): Write {
+const writeOf = (tree: OperationNode): Write =>
+  writeIn(tree) ??
+  refuse("Together with others goes only what writes given values: new rows, or a change of rows by their IDs");
+
+function writeIn(tree: OperationNode): Write | undefined {
   if (InsertQueryNode.is(tree)) {
     const { kind: _, into, columns: __, values, ...others } = tree;
     if (into !== undefined && values !== undefined && ValuesNode.is(values) && hasNothing(others)) {
@@ -79,7 +96,7 @@ function writeOf(tree: OperationNode): Write {
       }
     }
   }
-  return refuse("Together with others goes only what writes given values: new rows, or a change of rows by their IDs");
+  return undefined;
 }
 
 const hasNothing = (others: object): boolean => Object.values(others).every((one) => one === undefined);

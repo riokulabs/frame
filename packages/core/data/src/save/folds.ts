@@ -81,7 +81,7 @@ async function addMissing(
   }
   const { build, workspaceId } = session;
   const query = build.selectFrom(folds.name).select("id").where("workspace_id", "=", workspaceId);
-  const found = count === 0 ? [] : await session.rows(query.where("id", "in", ids), { id: "id" });
+  const found = count === 0 ? [] : await session.rows(query.where("id", "in", ids), { id: "id" }, { isByKey: true });
   const there = new Set(found.map(({ id }) => id));
   for (const id of ids.filter((one) => !there.has(one))) {
     const all = await textsOf(session, tables, { collection, id });
@@ -102,7 +102,9 @@ async function textsOf(
   });
   const shape = Object.fromEntries(texts.map(({ column }): [string, "text"] => [column, "text"]));
   const query = build.selectFrom(table.name).select(Object.keys(shape));
-  const [row] = await rows(query.where("workspace_id", "=", workspaceId).where("id", "=", id), shape);
+  const [row] = await rows(query.where("workspace_id", "=", workspaceId).where("id", "=", id), shape, {
+    isByKey: true,
+  });
   return texts.map(({ field, column }) => ({ field, value: row?.[column] ?? null }));
 }
 

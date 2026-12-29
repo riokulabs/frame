@@ -50,9 +50,8 @@ export async function lockMember(
     .select("version")
     .where("workspace_id", "=", workspaceId)
     .where("id", "=", id);
-  const [found] = await session.rows(also === "inactive" ? member : member.where("state", "=", "active"), {
-    version: "integer",
-  });
+  const query = also === "inactive" ? member : member.where("state", "=", "active");
+  const [found] = await session.rows(query, { version: "integer" }, { isByKey: true });
   return found && { id, version: Number(found.version) };
 }
 

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import type { Field, Ref } from "@unpublished/schema";
 import { type Database, openDatabase } from "../../src/connect/connect.ts";
 import { formTables } from "../../src/run/journal.ts";
 import { announce, contract, expand, fits, fitsWhole, listFits } from "../../src/run/run.ts";
 import { createStatements, quoted, tablesOf } from "../../src/tables/tables.ts";
 import { findTokens } from "../../src/tokens/tokens.ts";
+import type { Session } from "../../src/transaction/transaction.ts";
 import { app, csat } from "../fixtures/helpdesk-model.ts";
 import { realCollection, realModel } from "../fixtures/real-model.ts";
 import { answer, as } from "../support/contracting.ts";
@@ -230,10 +231,10 @@ function fill(links: string, workspace: string, from: number, to: number): reado
     each(links, "record, target", `${id}, ${own}`),
   ];
 }
-/** How many rows the server has read in all, once nobody else is there: a connection says it at its end. */
-async function rowsRead(database: Parameters<typeof askServer>[0]): Promise<number> {
+/** How many rows the server has read in all, once only so many are still there: a connection says it at its end. */
+async function rowsRead(database: Parameters<typeof askServer>[0], left = 0): Promise<number> {
   const others = "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()";
-  for (const end = Date.now() + 5000; (await askServer(database, others)).length > 0; ) {
+  for (const end = Date.now() + 5000; (await askServer(database, others)).length > left; ) {
     assert.ok(Date.now() < end, "Somebody is still there.");
   }
   const [row] = await askServer(
@@ -283,15 +284,94 @@ for (const [world, [workspace, last]] of Object.entries({
           await by("ticket", "id", [one, two]),
           await by(links, "record", [one], "target"),
           await lock("ticket", [one]),
+          await lock("ticket", [one], 1),
         ].map(({ length }) => length);
       });
       await open.close();
-      assert.deepEqual(found, [1, 2, 1, 1]);
+      assert.deepEqual(found, [1, 2, 1, 1, 1]);
       const read = (await rowsRead(database)) - before;
       assert.ok(read < 500, `${read} rows were read.`);
     },
   );
 }
+
+/** An app with so few records that the server has looked at them, and then 8,000 more from somebody else, at which it has not looked. */
+async function growing(t: TestContext, records: number) {
+  const database = await emptyDatabase(t, "postgres");
+  const history = await historyOf(t, [crowded, {}]);
+  assert.ok((await expand({ database, history })).ok);
+  const built = tablesOf("postgres", realModel(...crowded));
+  const tables = built.ok ? built.tables : assert.fail("no tables");
+  const links = tables.find((table) => table.links !== undefined)?.name ?? assert.fail("no links");
+  const filled = ["sys_member", "sys_member_role", "sys_token", "ticket"];
+  await askServer(
+    database,
+    ...filled.map((table) => `ALTER TABLE ${table} SET (autovacuum_enabled = false)`),
+    ...[...fill(links, "1", 1, records), "ANALYZE"],
+  );
+  const keysOf = (name: string) => tables.find((table) => table.name === name)?.keys;
+  const open = await openDatabase({ ...database, keysOf, max: 1 });
+  const own = "019b0000-0000-7000-8000-000000000001";
+  /** Ten, because the server makes a plan of its own for each of the first five. */
+  const tenTimes = async (work: (session: Session) => Promise<unknown>) => {
+    for (let number = 0; number < 10; number += 1) {
+      await open.transaction(own, work);
+    }
+  };
+  return {
+    ...{ own, tenTimes },
+    // One team is enough, so the first part of the filling is left out.
+    grow: () => askServer(database, ...fill(links, "1", 100_001, 108_000).slice(1)),
+    async readBy(work: () => Promise<void>) {
+      const before = await rowsRead(database, 1);
+      await work();
+      await open.close();
+      return (await rowsRead(database)) - before;
+    },
+  };
+}
+const changeOf =
+  (own: string, id: string) =>
+  async ({ build, lock, run }: Session) => {
+    await lock("ticket", [id]);
+    const change = build.updateTable("ticket").set({ version: 1 }).where("workspace_id", "=", own);
+    assert.equal(await run(change.where("id", "=", id)), 1);
+  };
+
+once("postgres: S-055.1 a change stays quick when its table was small as the server made the plan", async (t) => {
+  const { own, tenTimes, grow, readBy } = await growing(t, 5);
+  const change = changeOf(own, "019b0000-0000-7000-8000-000000000003");
+  await tenTimes(change);
+  await grow();
+  const read = await readBy(() => tenTimes(change));
+  assert.ok(read < 500, `${read} rows were read.`);
+});
+
+once("postgres: S-055.1 an app with one member goes on when thousands came in, a second later", async (t) => {
+  const { own, tenTimes, grow, readBy } = await growing(t, 1);
+  const change = changeOf(own, own);
+  const work = async (session: Session) => {
+    // As the framework asks who comes with a token.
+    const asked = session.build
+      .selectFrom("sys_member as m")
+      .leftJoin("sys_member_role as r", (join) => join.onRef("r.member_id", "=", "m.id").on("r.workspace_id", "=", own))
+      .innerJoin("sys_token as token", (join) =>
+        join.onRef("token.member_id", "=", "m.id").on("token.workspace_id", "=", own),
+      )
+      .select(["m.id as id", "r.role as role"])
+      .where("m.workspace_id", "=", own)
+      .where("token.id", "in", [own])
+      .orderBy("r.role");
+    assert.equal((await session.rows(asked, { id: "id", role: "text" }, { isByKey: true })).length, 1);
+    await change(session);
+  };
+  await tenTimes(work);
+  await grow();
+  const now = performance.now.bind(performance);
+  t.mock.method(performance, "now", () => now() + 1000);
+  const read = await readBy(() => tenTimes(work));
+  assert.ok(read < 500, `${read} rows were read.`);
+});
 
 once(
   "postgres: S-055.1 each table of ours has the hint, also a month and one of an older release, and a foreign one stays as it was",

@@ -125,7 +125,7 @@ export async function valuesOf(
   const later = (column: string, moment: string) =>
     all.where(({ or, eb }) => or([eb(column, "is", null), eb(column, ">", stored("datetime", moment))]));
   const query = endsAfter === undefined ? all : later(endsAfter.column, endsAfter.moment);
-  const found = await rows(query, { id: "id", ...forms });
+  const found = await rows(query, { id: "id", ...forms }, { isByKey: by === "id" });
   return new Map(found.map((row) => [String(row.id), valuesIn(row)]));
 }
 

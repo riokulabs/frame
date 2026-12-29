@@ -159,7 +159,7 @@ async function lockOrLate(
     if ((await locks([first], version)).length > 0) {
       return undefined;
     }
-    const [now] = await session.rows(row.where("id", "=", first.id), { version: "integer" });
+    const [now] = await session.rows(row.where("id", "=", first.id), { version: "integer" }, { isByKey: true });
     if (now?.version !== version) {
       return first.id;
     }
