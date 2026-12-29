@@ -9,10 +9,11 @@ import { test } from "node:test";
 import type { Field, IndexPart } from "@unpublished/schema";
 import { openPool } from "../../src/connect/connect.ts";
 import { finishMigration, planMigration, readHistory } from "../../src/plan/plan.ts";
-import { contract, expand, expandWithin } from "../../src/run/run.ts";
+import { contract as contractNow, expand, expandWithin } from "../../src/run/run.ts";
 import { foldTableName } from "../../src/tables/tables.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection, realModel } from "../fixtures/real-model.ts";
+import { age, day } from "../support/contracting.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { historyOf, journalOn, namesOf, outcomeOf, withSameKeys } from "../support/history.ts";
 import { recordsOf } from "../support/records.ts";
@@ -45,6 +46,11 @@ const asBefore = async (database: Database) => {
     if (n === 512) continue;
     await askServer(database, engine === "postgres" ? `ALTER TABLE ${table} ALTER COLUMN ${column} TYPE varchar(512) COLLATE "C"` : `ALTER TABLE ${table} MODIFY COLUMN ${column} varchar(512) COLLATE utf8mb4_nopad_bin ${empty ? "" : "NOT NULL"}`);
   }
+};
+/** A day later. */
+const contract = async (options: Parameters<typeof contractNow>[0] & { database: Database }) => {
+  for (const name of namesOf(options.history)) await age(options.database, day + 60, name);
+  return contractNow(options);
 };
 const smile = "\u{1F600}";
 const roomOf = (max: number) => [64, 128, 256, 512].find((room) => room >= max);
@@ -115,10 +121,19 @@ test("widths", { timeout: 540_000 }, async (t) => {
       });
     } finally { await pool.close(); }
     same(`held: it gives up`, stopped, ["migration.blocked"]);
-    same(`held: how far it came`, only(await widths(database)), held === folds ? { "fold s1": 64, s1: 256 } : { "fold s1": 64, s1: 64 });
+    same(`held: how far it came`, only(await widths(database)), held === folds && engine === "postgres" ? { "fold s1": 64, s1: 256 } : { "fold s1": 64, s1: 64 });
     same(`held: the next run goes on`, await outcomeOf(expand({ database, history })), namesOf(history).slice(1));
     same(`held: both are wide`, only(await widths(database)), { "fold s1": 256, s1: 256 });
     same(`held: what was written stands`, (await askServer(database, `SELECT s1 FROM ${held}`))[0]?.s1, "held");
+  });
+  await part("cut after the record's own table", async () => {
+    const history = await historyOf(t, [[ticket([string(1, 60, { required: true })])], {}], [[ticket([string(1, 200, { required: true })])], {}]);
+    const database = await emptyDatabase(t, engine);
+    await outcomeOf(expand({ database, history: { finished: history.finished.slice(0, 1) } }));
+    // The server has done it, and the run ended before it could write that down.
+    await askServer(database, engine === "postgres" ? 'ALTER TABLE ticket ALTER COLUMN s1 TYPE varchar(256) COLLATE "C"' : "ALTER TABLE ticket MODIFY COLUMN s1 varchar(256) COLLATE utf8mb4_nopad_bin NOT NULL");
+    same("cut: the next run goes on", await outcomeOf(expand({ database, history })), namesOf(history).slice(1));
+    same("cut: both are wide", await widths(database), { "fold s1": [256, true], s1: [256, false] });
   });
   await part("lowered, and more until the edge", async () => {
     const wide = (max: number) => numbers(1, 31).map((n) => string(n, max));
