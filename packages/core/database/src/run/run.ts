@@ -391,21 +391,25 @@ async function finish(means: Means, finished: Finished): Promise<void> {
     }
     const ours = new Set(made.map(({ name }) => name));
     for (const one of await lease.hold((query) => tablesWithoutHint(query, engine, ours))) {
-      await takeTurn(means, { name: `hint-workspaces ${one.name}` }, (query) => hintWorkspaces(query, one));
+      const task = { name: `hint-workspaces ${one.name}`, isTriedOnce: true };
+      await takeTurn(means, task, (query) => hintWorkspaces(query, one)).catch(leaveForNextRun);
     }
     const { historyDays } = means;
     const old = historyDays === undefined ? [] : await lease.hold((query) => oldMonths(query, engine, historyDays));
     for (const one of old) {
       const name = `remove-month ${one.table} ${one.month}`;
-      // One that somebody holds, such as a backup, waits for the next run. An empty month harms nobody.
+      // An empty month harms nobody.
       await takeTurn(means, { name, isTriedOnce: true }, (query, closeAfter) =>
         removeIfEmpty(query, engine, one, closeAfter),
-      ).catch((error: unknown) => {
-        if (!(error instanceof RunStopped) || error.problem.code !== "migration.blocked") {
-          throw error;
-        }
-      });
+      ).catch(leaveForNextRun);
     }
+  }
+}
+
+/** For a table that somebody holds, such as a backup. */
+function leaveForNextRun(error: unknown): void {
+  if (!(error instanceof RunStopped) || error.problem.code !== "migration.blocked") {
+    throw error;
   }
 }
 
