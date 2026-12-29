@@ -260,7 +260,7 @@ Each message costs the app and the database time, whatever stands in it. These r
 101. If the server answers `COMMIT` with `ROLLBACK`, nothing was saved, and the call gives `database.failed`.
 102. **One message begins a transaction on MariaDB:** the settings of rule 84, the isolation, whether it may write, and `autocommit = 0`, all in one `SET`, each for the session. The first statement then begins the transaction. The reset of rule 88 takes all of it away.
 103. **On MariaDB, a statement without values goes as a text,** which is one message. One with values is prepared first, which makes it two (rule 31 stays). So the beginning and the end are one each.
-104. On PostgreSQL, the server may keep the plan of a look alone on a connection that keeps its settings (RFC 81 rule 2). Rule 119 says when it has a name there. It goes by whole keys, and its workspace stands as rule 117 says, so one plan is right for everybody. On any other connection a look has no name, because nothing says there how the server plans.
+104. On PostgreSQL, the server may keep the plan of a look alone on a connection that keeps its settings (RFC 81 rule 2). Rule 119 says when it has a name there, and only a look for one secret can have one: it compares with `=`. A look for several compares with a list and never has a name, because a kept plan does not know how long the list is, and could read all tokens of a workspace. A look for one goes by whole keys, and its workspace stands as rule 117 says, so one plan is right for everybody. On any other connection a look has no name, because nothing says there how the server plans.
 
 ### Several writes in one message
 
@@ -288,7 +288,7 @@ Each message costs the app and the database time, whatever stands in it. These r
      - Otherwise the statement goes without a name, so it gets a new plan.
      - Behind the fifth one without a name within a second on this connection, `DISCARD PLANS` goes as a message of its own, while the connection is given back. Its caller has the answer already.
      - The second begins when `DISCARD PLANS` is sent, and counts only once it has succeeded. If it fails, the connection is closed, as after a cleaning that fails (rule 89).
-     - A list has no name, does not count among the five, and never sends it.
+     - A list, a look for several, and a record that can have no name do not count among the five, and never send it.
 
      So an app with few requests sends no message more. Its looks get a new plan each time, as without this rule, and cost the database about 0.1 ms more, because their text is read anew too. The message goes behind an answer and not in front of a look, but whoever comes next can still wait for it, if no other connection is free. That is one in five at most.
 
