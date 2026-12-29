@@ -280,11 +280,18 @@ for (const isShared of [false, true]) {
       await askBoth();
     }
     await askServer(options, ...add(1000, 20_999));
-    await askBoth();
+    if (!isShared) {
+      // A second later: until then, the server may go on with the plan that it has.
+      const now = performance.now.bind(performance);
+      t.mock.method(performance, "now", () => now() + 1000);
+    }
+    for (let count = 0; count < 10; count += 1) {
+      await askBoth();
+    }
     await opened.close();
     for (const table of tables) {
       const count = await rowsRead(options, table);
-      assert.ok(count > 0 && count < 1000, `${count} rows of ${table} were read to find one of them 11 times.`);
+      assert.ok(count > 0 && count < 1000, `${count} rows of ${table} were read to find one of them 20 times.`);
     }
   });
 }

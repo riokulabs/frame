@@ -2,6 +2,7 @@
 // set, and what somebody has left on the connection must not change its answer.
 import type { Answer, AppPool, Connection, Engine } from "../connect/connect.ts";
 import { failedByName, unavailable } from "./errors.ts";
+import { mayKeepPlan } from "./old-plans.ts";
 import { onAnother, proofColumns, provedBy, withoutBeginning } from "./proven.ts";
 import { type Ending, isConflict } from "./repeat.ts";
 import { type Ask, usualMs } from "./sharing.ts";
@@ -18,6 +19,11 @@ export interface Look {
   readonly kind: LookKind;
   readonly statement: Readonly<Record<Engine, (own: string) => string>>;
   readonly values: Readonly<Record<Engine, readonly unknown[]>>;
+  /**
+   * It asks for one, by the whole key. PostgreSQL does not know how long a list is when it keeps a plan, and can then read all of a
+   * workspace. So a look for several has no name.
+   */
+  readonly isOne: boolean;
   /** A column that is never empty in a row that was found. */
   readonly key: string;
 }
@@ -76,7 +82,7 @@ export interface LookOnce {
   inTransaction(query: Ask): Promise<Rows>;
 }
 
-export function lookOnce(engine: Engine, pool: AppPool, { kind, statement, values, key }: Look): LookOnce {
+export function lookOnce(engine: Engine, pool: AppPool, { kind, statement, values, key, isOne }: Look): LookOnce {
   const all = looksOn(pool);
   const text = statement[engine](pool.ownSchema);
   let wasOpen = false;
@@ -84,8 +90,9 @@ export function lookOnce(engine: Engine, pool: AppPool, { kind, statement, value
   /** The rows, and whether the connection was as it should be. */
   const ask = async (connection: Connection, hasNames: boolean) => {
     if (connection.proof?.() !== undefined) {
+      const mayHaveName = hasNames && (engine === "mariadb" || (isOne && mayKeepPlan(connection)));
       // The server itself ends what is too slow here, so any number of them can go at once.
-      const answer = await connection.query(proving(engine, text), values[engine], hasNames);
+      const answer = await connection.query(proving(engine, text), values[engine], mayHaveName);
       return { rows: answer.rows.filter((row) => row[key] !== null), found: await provedBy(connection, answer) };
     }
     // Nobody has said here how PostgreSQL plans. With a name, it would keep the plan from when the tables were small.

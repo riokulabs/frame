@@ -14,10 +14,10 @@ const add = {
 };
 // Whoever signed in lately proves with it who they are. Only the clock of the database counts, for both times. On PostgreSQL, all says
 // its schema, as in the look at a token.
-const inPostgres = (own: string) => `SELECT hash, user_id,
+const inPostgres = (own: string, isOne: boolean) => `SELECT hash, user_id,
   made_at OPERATOR(pg_catalog.>=) (pg_catalog.now() OPERATOR(pg_catalog.-) '10 minutes'::pg_catalog.interval) AS proven
 FROM ${own}.sys_sign_in
-WHERE hash OPERATOR(pg_catalog.=) ANY ($1::pg_catalog.text[]) AND ends_at OPERATOR(pg_catalog.>) pg_catalog.now()`;
+WHERE hash OPERATOR(pg_catalog.=) ${isOne ? "$1::pg_catalog.text" : "ANY ($1::pg_catalog.text[])"} AND ends_at OPERATOR(pg_catalog.>) pg_catalog.now()`;
 const inMariadb = (own: string, hashes: string) =>
   "SELECT hash, user_id, made_at >= UTC_TIMESTAMP(3) - INTERVAL 10 MINUTE AS proven " +
   `FROM ${own}.sys_sign_in WHERE hash IN (${hashes}) AND ends_at > UTC_TIMESTAMP(3)`;
@@ -47,11 +47,13 @@ export async function findSignIns(
     return [];
   }
   const hashes = secrets.map(hashOf);
+  const isOne = hashes.length === 1;
   const rows = await look({
     kind: "sign-in",
     key: "hash",
-    statement: { postgres: inPostgres, mariadb: (own) => inMariadb(own, placesFor(hashes)) },
-    values: { postgres: [hashes], mariadb: hashes },
+    isOne,
+    statement: { postgres: (own) => inPostgres(own, isOne), mariadb: (own) => inMariadb(own, placesFor(hashes)) },
+    values: { postgres: isOne ? hashes : [hashes], mariadb: hashes },
   });
   const found = new Map(
     rows.map((row) => [String(row.hash), { user: String(row.user_id), proven: Number(row.proven) === 1 }]),

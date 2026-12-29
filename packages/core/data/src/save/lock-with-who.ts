@@ -2,8 +2,8 @@
 import type { Principal } from "@unpublished/access";
 import { type Engine, whereOf } from "@unpublished/database";
 import type { Collection } from "@unpublished/schema";
+import { isAboutColumns } from "../find/find.ts";
 import { checkGuess, type Guess, isSamePrincipal, rolesWith } from "../who/who.ts";
-import { isAboutColumns } from "./about-columns.ts";
 import { type OwnRow, shapeOf } from "./current.ts";
 import { changedBy, type Place } from "./lock.ts";
 import { isId, tableIn } from "./places.ts";

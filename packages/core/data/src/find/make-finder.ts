@@ -5,6 +5,7 @@ import { type Database, DatabaseError, type Session, type Table } from "@unpubli
 import { collectionIn, entriesOf, type Model } from "@unpublished/schema";
 import { type DataError, RaisedDataError } from "../error.ts";
 import { type Guess, isAnswer } from "../who/who.ts";
+import { readsOneTable } from "./about-columns.ts";
 import { isOfRecords, markTooMany } from "./answer-size.ts";
 import { certainOf } from "./certain.ts";
 import { countOf } from "./count.ts";
@@ -66,8 +67,12 @@ export function makeFinder({ markKeys = [], questionMs = mostMs, ...place }: Opt
   ): Promise<Page | undefined> => {
     const { workspaceId } = about;
     try {
-      const { asked, list, isOne } = prepare(place, question, { ...asking, bearers: [guess.principal], ms });
-      const alone = { alone: asking.several === "ids" ? "record" : "list" } as const;
+      const { asked, list, isOne, isOfOneTable } = prepare(place, question, {
+        ...asking,
+        bearers: [guess.principal],
+        ms,
+      });
+      const alone = { alone: asking.several === "ids" && isOfOneTable() ? "record" : "list" } as const;
       const options = { statementMs: ms, ...(isOne(workspaceId) && alone) };
       return await markedPage(markKeys, about.markFor(asked), (mark) =>
         database.read(workspaceId, (session) => list(session, mark, undefined, guess), options),
@@ -175,6 +180,7 @@ export function prepare(
     asked,
     /** One statement gives the whole answer, so it needs no transaction. */
     isOne: (workspaceId: string) => isOneStatement(place, { ...asked, several }, workspaceId),
+    isOfOneTable: () => readsOneTable(listedOf(place, { ...asked, several })),
     /** With `ids`, only what fits among these records. */
     async list(whole: Session, mark?: LastRecord, ids?: readonly string[], guess?: Guess) {
       const session = within(whole);
