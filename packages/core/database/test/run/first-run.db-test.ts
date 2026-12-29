@@ -330,11 +330,13 @@ async function growing(t: TestContext, records: number) {
     },
   };
 }
-const changeOf = (own: string, id: string) => async ({ build, lock, run }: Session) => {
-  await lock("ticket", [id]);
-  const change = build.updateTable("ticket").set({ version: 1 }).where("workspace_id", "=", own);
-  assert.equal(await run(change.where("id", "=", id)), 1);
-};
+const changeOf =
+  (own: string, id: string) =>
+  async ({ build, lock, run }: Session) => {
+    await lock("ticket", [id]);
+    const change = build.updateTable("ticket").set({ version: 1 }).where("workspace_id", "=", own);
+    assert.equal(await run(change.where("id", "=", id)), 1);
+  };
 
 once("postgres: S-055.1 a change stays quick when its table was small as the server made the plan", async (t) => {
   const { own, tenTimes, grow, readBy } = await growing(t, 5);
@@ -352,9 +354,7 @@ once("postgres: S-055.1 an app with one member goes on when thousands came in, a
     // As the framework asks who comes with a token.
     const asked = session.build
       .selectFrom("sys_member as m")
-      .leftJoin("sys_member_role as r", (join) =>
-        join.onRef("r.member_id", "=", "m.id").on("r.workspace_id", "=", own),
-      )
+      .leftJoin("sys_member_role as r", (join) => join.onRef("r.member_id", "=", "m.id").on("r.workspace_id", "=", own))
       .innerJoin("sys_token as token", (join) =>
         join.onRef("token.member_id", "=", "m.id").on("token.workspace_id", "=", own),
       )
