@@ -1,8 +1,7 @@
 // Which of several records are there for those who want to read them (RFC 23 rule 12, RFC 24 rules 4 and 53).
 import { withoutMember } from "@unpublished/access";
 import type { Session } from "@unpublished/database";
-import { noted, readableBy, readRows } from "../find/find.ts";
-import { isAboutColumns } from "./about-columns.ts";
+import { isAboutColumns, noted, readableBy, readRows } from "../find/find.ts";
 import type { Place } from "./lock.ts";
 import { isId, readableIn, tableIn } from "./places.ts";
 import type { NamedRecord } from "./save.ts";

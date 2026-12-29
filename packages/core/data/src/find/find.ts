@@ -1,5 +1,6 @@
 // What the rest of this package may use from here (RFC 27).
 
+export { isAboutColumns } from "./about-columns.ts";
 export { columnsOf } from "./columns.ts";
 export {
   allThatFit,

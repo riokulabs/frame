@@ -44,9 +44,12 @@ export const settingsFor: Readonly<Record<Engine, (statementMs: number, more?: R
   mariadb: (statementMs, more = {}) => setInMariadb({ ...inMariadb(statementMs), ...more }),
 };
 
-/** What stays: also the isolation of what reads. On MariaDB, that a statement alone is saved at once and may write. */
+/**
+ * What stays: also the isolation of what reads. On PostgreSQL, that it may keep a plan: outside of a transaction, only what goes by a
+ * whole key has a name. On MariaDB, that a statement alone is saved at once and may write.
+ */
 const staying = {
-  postgres: { ...inPostgres(usualMs), default_transaction_isolation: "repeatable read" },
+  postgres: { ...inPostgres(usualMs), plan_cache_mode: "auto", default_transaction_isolation: "repeatable read" },
   mariadb: {
     ...inMariadb(usualMs),
     ...{ transaction_isolation: "'REPEATABLE-READ'", transaction_read_only: "0", autocommit: "1" },

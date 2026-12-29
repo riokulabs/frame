@@ -280,6 +280,11 @@ for (const isShared of [false, true]) {
       await askBoth();
     }
     await askServer(options, ...add(1000, 20_999));
+    if (!isShared) {
+      // A second later: until then, the server may go on with the plan that it has.
+      const now = performance.now.bind(performance);
+      t.mock.method(performance, "now", () => now() + 1000);
+    }
     await askBoth();
     await opened.close();
     for (const table of tables) {

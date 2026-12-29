@@ -21,6 +21,7 @@ export interface FoundToken {
  */
 const inPostgres = (
   own: string,
+  isOne: boolean,
 ) => `SELECT s.id AS secret, s.hash AS hash, t.id AS token, t.member_id AS member, t.scope AS scope,
   CASE WHEN m.state OPERATOR(pg_catalog.=) 'active' THEN 'yes' ELSE 'no' END AS active,
   CASE WHEN t.stopped_at IS NULL AND t.ends_at OPERATOR(pg_catalog.>) pg_catalog.now()
@@ -28,7 +29,7 @@ const inPostgres = (
 FROM ${own}.sys_token_secret s
 JOIN ${own}.sys_token t ON t.workspace_id OPERATOR(pg_catalog.=) s.workspace_id AND t.id OPERATOR(pg_catalog.=) s.token_id
 JOIN ${own}.sys_member m ON m.workspace_id OPERATOR(pg_catalog.=) t.workspace_id AND m.id OPERATOR(pg_catalog.=) t.member_id
-WHERE s.workspace_id OPERATOR(pg_catalog.=) (SELECT $1::pg_catalog.uuid) AND s.id OPERATOR(pg_catalog.=) ANY ($2::pg_catalog.uuid[])`;
+WHERE s.workspace_id OPERATOR(pg_catalog.=) (SELECT $1::pg_catalog.uuid) AND s.id OPERATOR(pg_catalog.=) ${isOne ? "$2::pg_catalog.uuid" : "ANY ($2::pg_catalog.uuid[])"}`;
 const inMariadb = (
   own: string,
   secrets: string,
@@ -53,11 +54,13 @@ export async function findTokens(
   if (secrets.length === 0) {
     return new Map();
   }
+  const isOne = secrets.length === 1;
   const rows = await lookUp(database.engine, poolOf(database), {
     kind: "token",
     key: "secret",
-    statement: { postgres: inPostgres, mariadb: (own) => inMariadb(own, placesFor(secrets)) },
-    values: { postgres: [workspaceId, secrets], mariadb: [workspaceId, ...secrets] },
+    isOne,
+    statement: { postgres: (own) => inPostgres(own, isOne), mariadb: (own) => inMariadb(own, placesFor(secrets)) },
+    values: { postgres: [workspaceId, isOne ? secrets[0] : secrets], mariadb: [workspaceId, ...secrets] },
   });
   return new Map(
     rows.map((row) => [
