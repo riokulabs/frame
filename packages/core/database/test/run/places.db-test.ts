@@ -75,7 +75,7 @@ test("places", { timeout: 55_000 }, async (t) => {
     same("unique: the same tables as a new one", [one.ticket, one[folds]], [two.ticket, two[folds]]);
   });
   await part("a text of a plugin in a collection of the app", async () => {
-    const of = (max: number) => ({ ...string(1, max), ...csat("fld_cs_mood"), name: "csat.mood" }) as Field;
+    const of = (max: number) => ({ ...string(1, max), ...csat("fld_cs_mood"), name: "csat_mood" }) as Field;
     const own = string(1, 60);
     const packages = { csat: "csat" };
     const history = await historyOf(t, [[ticket([own, of(60)])], packages], [[ticket([own, of(200)])], packages], [[ticket([own])], {}], [[ticket([string(1, 100)])], {}], [[ticket([string(1, 100), of(500)])], packages]);
