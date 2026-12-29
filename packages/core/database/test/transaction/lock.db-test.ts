@@ -105,11 +105,12 @@ for (const engine of engines) {
   test(`${engine}: (S) S-055.1 a row that does not fit is not locked, and nobody waits for it`, async (t) => {
     await using db = await desk(t, engine);
     const [mine, others] = [await db.side(patient), await db.side(hasty)];
-    const shape = { votes: "integer", messages: "integer" } as const;
+    const shape = { votes: "integer", tickets: "integer" } as const;
     const lockWith = (session: Session, votes: number, version?: number) => {
       const { build } = session;
-      const all = build.selectFrom("message as m").select(({ fn }) => fn.countAll().as("count"));
-      const beside = all.where("m.workspace_id", "=", acme).as("messages");
+      // The same table once more, as for a member who changes a member.
+      const all = build.selectFrom("ticket as t").select(({ fn }) => fn.countAll().as("count"));
+      const beside = all.where("t.workspace_id", "=", acme).as("tickets");
       const fits = expressionBuilder<Record<string, Record<string, unknown>>, string>()("ticket.votes", "=", votes);
       return session.lockRow("ticket", one, shape, version, { fits, beside });
     };
@@ -126,7 +127,7 @@ for (const engine of engines) {
         return votesOf(session, one);
       });
       const found = await mine.transaction(acme, (session) => lockWith(session, Number(votes), version));
-      assert.deepEqual(found?.row, { votes, messages: 0 });
+      assert.deepEqual(found?.row, { votes, tickets: 10 });
     }
   });
 

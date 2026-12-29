@@ -40,11 +40,18 @@ export function lockStatement(
     // Without the index, MariaDB reads the whole of a small table, and waits for rows that are not in the list.
     sql: {
       postgres: () => `${sql} for no key update${end}`,
-      mariadb: () => `${sql.replace(` from \`${table}\``, (from) => `${from} force index (primary)`)} for update${end}`,
+      mariadb: () => `${byKey(sql, table)} for update${end}`,
     }[engine](),
     parameters,
   };
   return isKept(checked) ? asKept(locking) : locking;
+}
+
+/** What stands beside the row can ask the same table, and comes before it. So the last one is the table that is locked. */
+function byKey(sql: string, table: string): string {
+  const from = ` from \`${table}\``;
+  const end = sql.lastIndexOf(from) + from.length;
+  return `${sql.slice(0, end)} force index (primary)${sql.slice(end)}`;
 }
 
 /**

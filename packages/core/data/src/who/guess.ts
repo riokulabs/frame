@@ -52,7 +52,7 @@ export const isSamePrincipal = (one: Principal, other: Principal): boolean =>
   JSON.stringify(one) === JSON.stringify(other);
 
 /** It is somebody else than the statement was written for, or nobody who may ask. */
-export class WrongGuess extends Error {}
+class WrongGuess extends Error {}
 
 /** Call it with what the database says of the roles before anything else is read out of its answer. */
 export function checkGuess({ asker, principal }: Guess, roles: unknown): void {
