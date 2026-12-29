@@ -98,6 +98,19 @@ const beginnings = {
   ],
 };
 
+/** In milliseconds. While there is one record, all indexes look the same, so a plan from then can be the wrong one for many. */
+const plansFor = 1000;
+const plansSince = new WeakMap<Connection, number>();
+/** Whether the server has to forget what it has kept on this connection. True counts as done. */
+function hasOldPlans(connection: Connection): boolean {
+  const now = performance.now();
+  const isOld = now - (plansSince.get(connection) ?? Number.NEGATIVE_INFINITY) >= plansFor;
+  if (isOld) {
+    plansSince.set(connection, now);
+  }
+  return isOld;
+}
+
 interface CallsOptions {
   readonly keeping?: Keeping | undefined;
   readonly isInCluster?: () => boolean;
@@ -319,8 +332,9 @@ async function begin(
     }
   };
   try {
+    const forgets = engine === "postgres" && kind === "transaction" && hasOldPlans(connection);
     for (const statement of statements) {
-      await ask(statement, []);
+      await ask(forgets ? `${statement}; DISCARD PLANS` : statement, []);
     }
   } catch (error) {
     connection.breakOff();
