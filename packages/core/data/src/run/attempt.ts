@@ -20,7 +20,7 @@ import {
   secretCounts,
   writeJobs,
 } from "../save/save.ts";
-import { type Guess, guessesOn, isAnswer, principalsOf, WrongGuess } from "../who/who.ts";
+import { type Guess, guessesOn, isAnswer, principalsOf } from "../who/who.ts";
 import { historyOf } from "./history-of.ts";
 import { missingFrom, missingIn } from "./missing.ts";
 import { readFrom } from "./read-access.ts";
@@ -50,17 +50,18 @@ interface FirstTry {
   failed?: { readonly guess: Guess; readonly error: unknown };
 }
 
-/** Whether all of it has to run once more, because somebody else asks than the statement was written for. */
+/** Whether all of it has to run once more, because the statement was written for the roles of last time. An abort is the answer at once. */
 async function isOfGuess(
   database: Database,
   workspaceId: string,
   { guess, error }: NonNullable<FirstTry["failed"]>,
+  signal: AbortSignal,
 ): Promise<boolean> {
-  if (error instanceof WrongGuess) {
-    return true;
+  if (signal.aborted) {
+    return false;
   }
   const whoNow = () => database.read(workspaceId, (session) => principalsOf(session, guess.asker));
-  if (!(error instanceof DatabaseError) || (await isAnswer(error, guess, whoNow))) {
+  if (error instanceof DatabaseError && (await isAnswer(error, guess, whoNow))) {
     return false;
   }
   guess.forget();
@@ -143,7 +144,8 @@ export function makeRecordStore(
       return run().catch(async (error: unknown) => {
         // The error of a later try, or of a later statement, has nothing to do with the roles of last time.
         const { failed } = first;
-        if (failed === undefined || failed.error !== error || !(await isOfGuess(database, workspaceId, failed))) {
+        const isOfFirst = failed !== undefined && failed.error === error;
+        if (!isOfFirst || !(await isOfGuess(database, workspaceId, failed, signal))) {
           throw error;
         }
         return run();

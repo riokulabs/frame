@@ -78,7 +78,6 @@ With a cookie, a request goes on as today. Before the arrow stands what [RFC 16]
 21. If a row comes, who is compared first (rule 12). If it is another one, the transaction ends, the lock with it, and the action begins again without a guess. Otherwise the row is what was read behind the lock, and **the rights are decided from it in memory as today,** to read and to act. The condition in the statement decides only whether it is locked. Rule 15 holds for this statement too: after `database.conflict` or `database.unavailable` the answer comes at once and the guess is forgotten. And when the transaction is tried again, it begins without a guess. So on PostgreSQL, somebody without a version whose role was just taken away can wait once for a record that only the old role could see, and not several times. They hear nothing of it.
 22. **If no row comes, nobody knows why:** it is hidden, it is not there, it has another version, somebody holds it, or nobody may ask. Then the guess is forgotten, and in the same transaction all goes on as without one: who, the look for the record, the lock. The answer comes from there alone. That the version is another one is said only after this look has found the record. Neither the log nor a trace says that no row came first.
 23. On PostgreSQL, a statement that has waited looks at the condition once more with the new row. Who is from before the wait. That is no older than today, where the roles are asked before the lock.
-24. For every other action, the look for the records that its input names brings who along, if it is the first statement of its transaction, and if nothing would be refused before it for the roles of the guess. If it is another one than the guess, all that was decided is thrown away, and the action begins again with the roles that came. Nothing is locked or written by then.
 
 ## Errors
 
@@ -99,6 +98,7 @@ None are new.
 - **To bring the look at the token along too.** One message less. But the code of an edge would run for somebody whom nobody has checked.
 - **To bring who along for a cookie as well.** The look at a cookie says who the user is, and not whether they are a member. Code of the app would run for somebody who was suspended, and could send a mail before its first question. If the look can say it, for accounts in the same database, that is a step of its own.
 - **To let the first question of a route go without a transaction.** Nobody knows whether a second one follows, and both have to see the same moment.
+- **To bring who along in every other action,** with the look for the records that its input names. One message less, but in a trial a booking took about 0.08 ms less of the app's time, and the way back after a wrong guess would take some of that.
 - **To work out the rights in the database.** Then no guess is needed, but there would be a second place that decides what somebody may see.
 
 ## How to test it
