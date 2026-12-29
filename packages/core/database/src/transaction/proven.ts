@@ -1,7 +1,7 @@
 // A statement without a transaction, on a connection that keeps its settings. Its answer proves them (RFC 81 rules 1 to 5 and 16).
 import type { Answer, Connection, Engine } from "../connect/connect.ts";
 import { DatabaseError, isAway, isFull, notBegun, unavailable } from "./errors.ts";
-import { forgetOldPlans } from "./old-plans.ts";
+import { mayKeepPlan } from "./old-plans.ts";
 import { type Ending, runOnce, tryAgain, type Work } from "./repeat.ts";
 import { proofOfSettings } from "./settings.ts";
 import { type Ask, usualMs } from "./sharing.ts";
@@ -95,13 +95,9 @@ export function aloneOn<T>(
       }
       const proving = `select ${proofColumns[engine]}, ${text.slice("select ".length)}`;
       // PostgreSQL keeps the plan of what has a name. For a list, one for a small and a huge workspace would be the worst.
-      const mayHaveName = isKept && hasNames && (engine === "mariadb" || kind === "record");
-      const answer = await withoutBeginning(connection, async () => {
-        if (mayHaveName && engine === "postgres") {
-          await forgetOldPlans(connection);
-        }
-        return connection.query(proving, values, mayHaveName);
-      });
+      const mayHaveName =
+        isKept && hasNames && (engine === "mariadb" || (kind === "record" && mayKeepPlan(connection)));
+      const answer = await withoutBeginning(connection, () => connection.query(proving, values, mayHaveName));
       if (answer.rows.length > 0) {
         await prove(answer);
       }

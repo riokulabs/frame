@@ -285,11 +285,13 @@ for (const isShared of [false, true]) {
       const now = performance.now.bind(performance);
       t.mock.method(performance, "now", () => now() + 1000);
     }
-    await askBoth();
+    for (let count = 0; count < 10; count += 1) {
+      await askBoth();
+    }
     await opened.close();
     for (const table of tables) {
       const count = await rowsRead(options, table);
-      assert.ok(count > 0 && count < 1000, `${count} rows of ${table} were read to find one of them 11 times.`);
+      assert.ok(count > 0 && count < 1000, `${count} rows of ${table} were read to find one of them 20 times.`);
     }
   });
 }

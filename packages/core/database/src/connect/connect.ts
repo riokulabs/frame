@@ -11,11 +11,14 @@ import {
   callsOf,
   DatabaseError,
   faultIn,
+  forget,
+  hasForgotten,
   isTogether,
   type Keeping,
   type Keyed,
   markNamed,
   numberOf,
+  paysToForget,
   proofOfSettings,
   refused,
   settingsThatStay,
@@ -335,6 +338,17 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
   const breakOff = () => {
     socket.destroy();
   };
+  const reset = async (opened: Line) => {
+    const settings = behind();
+    uses += 1;
+    // On MariaDB the reset would throw away what was prepared, and then each statement is prepared again.
+    if (settings !== undefined && hasLeftNothing && mayStay() && options.names.areKept()) {
+      await opened.query(settings, []);
+      return;
+    }
+    uses = 0;
+    await opened.clean(settings);
+  };
   const connection: Connection = {
     ...{ query, finish, breakOff },
     works: () => !socket.destroyed,
@@ -348,22 +362,22 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
     proof: () => proof,
 
     async clean() {
-      if (isClean) {
+      const forgets = paysToForget(connection);
+      if (isClean && !forgets) {
         return;
       }
       const limit = setTimeout(breakOff, cleanMs);
       // The MariaDB driver sends a statement in two steps, and would clean between them.
       const cleaned = Promise.allSettled(running).then(async () => {
         const opened = await line;
-        const settings = behind();
-        uses += 1;
-        // On MariaDB the reset would throw away what was prepared, and then each statement is prepared again.
-        if (settings !== undefined && hasLeftNothing && mayStay() && options.names.areKept()) {
-          await opened.query(settings, []);
-          return;
+        if (!isClean) {
+          await reset(opened);
         }
-        uses = 0;
-        await opened.clean(settings);
+        if (forgets) {
+          const sent = performance.now();
+          await opened.query(forget, []);
+          hasForgotten(connection, sent);
+        }
       });
       await unlessBroken(cleaned).catch(breakOff);
       clearTimeout(limit);
