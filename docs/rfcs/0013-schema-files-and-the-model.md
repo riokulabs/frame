@@ -119,8 +119,8 @@ error schema.duplicate_id
 
 ### Merging: sizes
 
-51. A collection has at most 250 fields, and its fields weigh at most 65,000: a `string` 2,050, an `enum` or `state` 258, a `zonedDatetime` 300, any other 24. More gives `schema.collection_too_large`.
-52. An index weighs at most 2,600: a `string` 2,052, an `enum` or `state` 260, any other entry 24. More gives `schema.index_too_large`.
+51. A collection has at most 250 fields, and its fields weigh at most 65,000: a `string` 258, 514, 1,026 or 2,050, because its column has room for 64, 128, 256 or 512 characters, by its `max` ([RFC 17](./0017-from-the-model-to-tables.md) rule 30); an `enum` or `state` 258, a `zonedDatetime` 300, any other 24. More gives `schema.collection_too_large`. For the weight, the message names the ways out: a smaller `max`, a `text`, or a second collection. For the number of fields it names only the last.
+52. An index weighs at most 2,600: a `string` 260, 516, 1,028 or 2,052 by the same four widths, an `enum` or `state` 260, any other entry 24. More gives `schema.index_too_large`.
 53. A `state` field with more than 30 states gives the warning `schema.many_states`. A file in which a field has no `personal` gives one warning `schema.personal_not_set`, which names each such field, but none of the types `state` and `number`. Without the mark, these count as personal in the model too (rule 65).
 54. Warnings are given with a model and with problems, in the order of rule 55.
 
@@ -379,12 +379,12 @@ A list in a message shows at most 20 entries, then "and N more". A value is show
 
 ## What we did not choose, and why
 
-| Alternative                                   | Why not                                                                       |
-| --------------------------------------------- | ----------------------------------------------------------------------------- |
-| Names in the model instead of IDs             | Each rename would change every place that points there                        |
-| A limit on the number of `string` fields only | `enum` fields fill a row too: 250 of them nearly do                           |
-| A column as wide as `max`                     | More strings would fit in an index, but changing `max` would change the table |
-| `customerURL` as `customer_url`               | Nicer, but `customerUrl` would get the same column                            |
+| Alternative                                   | Why not                                                            |
+| --------------------------------------------- | ------------------------------------------------------------------ |
+| Names in the model instead of IDs             | Each rename would change every place that points there             |
+| A limit on the number of `string` fields only | `enum` fields fill a row too: 250 of them nearly do                |
+| A column exactly as wide as `max`             | Each change of `max` would change the table. Four widths rarely do |
+| `customerURL` as `customer_url`               | Nicer, but `customerUrl` would get the same column                 |
 
 ## How to test it
 

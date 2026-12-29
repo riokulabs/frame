@@ -59,7 +59,7 @@ await finishMigration("/srv/helpdesk", { slug: "due-dates" }); // migrations/202
 21. A new `number` field in a collection that exists gives `migration.unsupported_change`: nobody has said in which order the old records get their numbers.
     An entry of `takes` that is new or gone is a change too. One that names other fields than before gives `migration.unsupported_change` (RFC 40 rule 29).
 
-22. Until contracting, the old columns and indexes stand beside the new ones. If the two together pass the sizes of RFC 13 rules 51 and 52, or the 63 indexes or the weight or the declared length of RFC 17 rules 15 and 27, planning gives `migration.too_large`.
+22. Until contracting, the old columns and indexes stand beside the new ones. If the two together pass the sizes of RFC 13 rules 51 and 52, or the 63 indexes or the weight or the declared length of RFC 17 rules 15 and 27, planning gives `migration.too_large`. A `string` counts with the width that its column has after this migration (RFC 17 rule 31), and not with that of today's `max`. That holds for the fields that stay as well, also when nothing is removed. An index that this migration removes counts with these widths too, because it stands on the wider columns until contracting. If all would fit by today's `max`, the message says so: it names the fields whose columns stay wide, says that a smaller `max` changes nothing for them, and gives as ways out a smaller `max` or a `text` for what this migration adds or makes wider, or a second collection.
 
 ### Finishing and checking
 
@@ -162,7 +162,7 @@ packages/core/database/src/
 | Code                           | When                    | What the person can do                                                                |
 | ------------------------------ | ----------------------- | ------------------------------------------------------------------------------------- |
 | `migration.unsupported_change` | Rules 12 and 21         | Take the change back, or add a new field                                              |
-| `migration.too_large`          | Rule 22, RFC 19 rule 28 | Contract first. Or remove now, and add in a later migration                           |
+| `migration.too_large`          | Rule 22, RFC 19 rule 28 | Contract first. If old columns are too wide: what rule 22 says                        |
 | `migration.name_in_use`        | Rule 14                 | Choose another name. It says who had it                                               |
 | `migration.confirm_loss`       | Rule 23                 | Say yes to this change, or take it back                                               |
 | `migration.unknown_change`     | Rule 25                 | Say yes to one of the changes that it lists                                           |

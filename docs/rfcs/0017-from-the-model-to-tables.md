@@ -40,7 +40,7 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
 
    | Field                         | PostgreSQL                                      | MariaDB                                     |
    | ----------------------------- | ----------------------------------------------- | ------------------------------------------- |
-   | `string`                      | `varchar(512)`                                  | `varchar(512)`                              |
+   | `string`                      | `varchar(64)`, `(128)`, `(256)` or `(512)`      | as on PostgreSQL (rule 30)                  |
    | `text`                        | `text`                                          | `mediumtext`                                |
    | `enum`, `state`               | `varchar(64)`                                   | `varchar(64)`                               |
    | `integer`, `bigint`, `number` | `bigint`                                        | `bigint`                                    |
@@ -87,9 +87,12 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
 26. On MariaDB each table is created with `ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin`. With another engine as the server's default, the foreign keys of rule 17 would be ignored without an error.
 27. The columns of a table weigh at most 7,900: a `string`, `text`, `enum` or `state` 41, a `zonedDatetime` 56, any other field 24. More gives `database.row_too_large`, on both databases. Otherwise MariaDB creates the table and later refuses some of its records. That
     leaves room for 192 fields with text.
-    The declared length of the columns together is at most 65,535 bytes, which is the limit of MariaDB: a `string` counts 2,050, an `enum` or `state` 258, a `zonedDatetime` 274, a `text` 11, any other field 24, and so does each of the eight columns of rule 4. More gives the same error, on both databases. So a collection has at most 31 fields of the type `string`, and `text` has room for the others.
+    The declared length of the columns together is at most 65,535 bytes, which is the limit of MariaDB: a `string` counts four bytes for each character of its column and two more (rule 30), an `enum` or `state` 258, a `zonedDatetime` 274, a `text` 11, any other field 24, and so does each of the eight columns of rule 4. More gives the same error, on both databases. So a collection has at most 192 fields of the type `string` with a `max` of 64, 126 with 128, 63 with 256, and 31 without one, as long as their `max` was never larger. `text` has room for the others.
 28. **On PostgreSQL, `workspace_id` of each table whose keys begin with it gets `n_distinct = -0.01`,** also those of the framework, and each month of the history when it is made. A split table gets `n_distinct_inherited` with the same value too, because the server counts all its parts together by that one. It tells the server to count on at least about 100 rows for a workspace that it does not look up. Without it, with few rows in each of many workspaces, every index that begins with `workspace_id` looks as good to it as the whole key. The hint counts only together with rule 117 of [RFC 16](./0016-connections-and-transactions.md): by itself it leaves some cases as they were, and makes one worse.
 29. `migrate expand` sets it on each table that has no value for `n_distinct`, also on those that are there already, and then has the server look at this one column (`ANALYZE`), because it counts only from the next look on. A value that an operator has set stays. Neither keeps anybody from reading or writing. A table that somebody else holds at that moment is left for the next `expand`. An older release notices nothing. The account of the app cannot change it.
+30. **The column of a `string` has room for 64, 128, 256 or 512 characters:** the smallest of these that holds its `max`. Never less than 64, because MariaDB keeps a column of up to 255 bytes whole in the row, and then it would count more than 41 in rule 27. PostgreSQL knows no such limit, but the same widths hold there, so that an app and a plugin fit on both. `sys_member` stays as it is.
+31. The width goes by the largest `max` that the field had in the migrations, up to and with the one whose tables are meant, also if that is still a plan. So a column gets wider in the migration that raises the `max`, also when later ones are finished already. A smaller `max` changes no column, because making one narrower would copy the table. A database that is made new has the widths of one that grew by the same files. The folded form (RFC 28) has the width of its text.
+32. **On the server, a column can have more room than rule 31 says:** before there were four widths, each had 512. So no step makes a column narrower. One that is to widen a column looks at the server first, and does nothing if there is room.
 
 ## Tables and types
 
@@ -156,11 +159,11 @@ packages/core/database/src/
 
 ## Errors
 
-| Code                              | When                                | What the caller can do                                                     |
-| --------------------------------- | ----------------------------------- | -------------------------------------------------------------------------- |
-| `database.unsupported_collection` | Rule 2                              | Give the collection the scope `workspace`, or wait with the field          |
-| `database.too_many_indexes`       | Rule 15, with the number of indexes | Remove relations or indexes, or split the collection                       |
-| `database.row_too_large`          | Rule 27, with the weight or length  | Make a long `string` a `text`, or move fields to a collection of their own |
+| Code                              | When                                | What the caller can do                                                                     |
+| --------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------ |
+| `database.unsupported_collection` | Rule 2                              | Give the collection the scope `workspace`, or wait with the field                          |
+| `database.too_many_indexes`       | Rule 15, with the number of indexes | Remove relations or indexes, or split the collection                                       |
+| `database.row_too_large`          | Rule 27, with the weight or length  | For the length, a smaller `max` for new fields, or a `text`. For both, a second collection |
 
 ## Security and tenancy
 
@@ -180,18 +183,19 @@ packages/core/database/src/
 
 Expected tables are written by hand and compared whole. Rules 12, 15 to 17 and 21 also run on both databases.
 
-| Rules    | Test                                                                                                                                                                                                                            |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 11  | `ticket` and `csat__survey` of RFC 2, and one collection with every type, each with a default where it may have one, created on both databases. The column of a `string` has none. A renamed state: the same column and default |
-| 12 to 16 | `["team"]` beside `["team", "id"]`. 63 indexes, created on MariaDB, and 64. A list sorted by an optional field reads its index, up and down                                                                                     |
-| 17       | A message of one workspace that points to a ticket of another, written past the framework: refused                                                                                                                              |
-| 18, 19   | Collections named `order` and like an index, and one of 63 characters. Generated: two different indexes never share a name                                                                                                      |
-| 21       | Two collections that point to each other, and one that points to itself                                                                                                                                                         |
-| 22, 23   | One key of each kind, `PRIMARY` with its table, and a name that nobody knows                                                                                                                                                    |
-| 26       | On a MariaDB server started with `default_storage_engine=Aria`, `innodb_default_row_format=compact`, an empty `sql_mode` and `foreign_key_checks=0`: a message that points to nobody is refused, and a `string` has its index   |
-| 27       | 192 fields with text, and 109 beside 141 others: a record with 40 bytes in each is saved on both databases. 193 are refused                                                                                                     |
-| 24, 25   | Defaults of an `enum` with `\`, `'`, `\'`, and one that tries to add a column, on both databases: the table has its columns and no more, and a new record gets the text as it was                                               |
-| 28, 29   | (PostgreSQL) Each table that `expand` makes, and each new month, has it: asked of the server for all at once. A database of the last release has it after `expand`                                                              |
+| Rules    | Test                                                                                                                                                                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1 to 11  | `ticket` and `csat__survey` of RFC 2, and one collection with every type, each with a default where it may have one, created on both databases. The column of a `string` has none. A renamed state: the same column and default                                    |
+| 12 to 16 | `["team"]` beside `["team", "id"]`. 63 indexes, created on MariaDB, and 64. A list sorted by an optional field reads its index, up and down                                                                                                                        |
+| 17       | A message of one workspace that points to a ticket of another, written past the framework: refused                                                                                                                                                                 |
+| 18, 19   | Collections named `order` and like an index, and one of 63 characters. Generated: two different indexes never share a name                                                                                                                                         |
+| 21       | Two collections that point to each other, and one that points to itself                                                                                                                                                                                            |
+| 22, 23   | One key of each kind, `PRIMARY` with its table, and a name that nobody knows                                                                                                                                                                                       |
+| 26       | On a MariaDB server started with `default_storage_engine=Aria`, `innodb_default_row_format=compact`, an empty `sql_mode` and `foreign_key_checks=0`: a message that points to nobody is refused, and a `string` has its index                                      |
+| 27       | 192 fields with text, and 109 beside 141 others: a record with 40 bytes in each is saved on both databases. 193 are refused                                                                                                                                        |
+| 24, 25   | Defaults of an `enum` with `\`, `'`, `\'`, and one that tries to add a column, on both databases: the table has its columns and no more, and a new record gets the text as it was                                                                                  |
+| 28, 29   | (PostgreSQL) Each table that `expand` makes, and each new month, has it: asked of the server for all at once. A database of the last release has it after `expand`                                                                                                 |
+| 30 to 32 | 126 texts with a `max` of 128 and 192 with 64, each filled with characters of four bytes: saved and changed on both. Three migrations, of which the second raises a `max`, on a database that has the first. A column of 512 whose `max` goes from 60 to 100 stays |
 
 **Tried so far,** on small tables: the statements for tables, names, the order of IDs and foreign keys on PostgreSQL 16 and MariaDB 11.8, rule 16 on PostgreSQL, rules 15, 26 and 27 on MariaDB, and rule 24 on MariaDB and on PostgreSQL's build for Node.js.
 

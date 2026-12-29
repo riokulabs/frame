@@ -113,7 +113,7 @@ fold(task: { readonly workspaceId: string; readonly collection: Ref; readonly id
 
 ## Changes to other RFCs
 
-- **RFC 17:** the tables of rules 4 to 8. They count neither towards the 63 indexes nor towards the weight of the collection. RFC 13 rule 51 allows at most 31 texts, which fit here as well.
+- **RFC 17:** the tables of rules 4 to 8. They count neither towards the 63 indexes nor towards the weight of the collection. What fits there by RFC 13 rule 51 fits here as well.
 - **RFC 18 and 19:** adding, removing and renaming a `string` does the same here, in the same step. A rename keeps the first name. `work.fold` for rule 15.
 - **RFC 21:** the three operators of rule 18.
 - **RFC 24 and 25:** saving, restoring and removing for good write both tables (rule 11).
@@ -122,14 +122,14 @@ fold(task: { readonly workspaceId: string; readonly collection: Ref; readonly id
 
 ## What we did not choose, and why
 
-| Alternative                                    | Why not                                                                                                                                                                    |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A second column in the table of the collection | No join, and an index on `status` and `subject` together would help a sorted list. But MariaDB counts 2,050 of its 65,535 bytes for each: 15 texts in a collection, not 31 |
-| Only for fields that the schema marks          | Less to store. But S-050 promises it for each text, and a list would change its order with a mark that nobody thinks of                                                    |
-| The collations of the databases                | Nothing to store. But both differ, and an upgrade of the server changes the order under an index                                                                           |
-| `toLowerCase` and `normalize` at run time      | No file. But two versions of Node.js in one release could differ, and `Σ` at the end of a word gets another small letter than inside it                                    |
-| A `fold` of its own, beside that of RFC 40     | Lists could ignore more than things that are given out once. But then two texts are the same in one place and not in the other                                             |
-| Removing every accent sign of Unicode          | One short rule. But `हिन्दी` would become `हनद`                                                                                                                             |
+| Alternative                                    | Why not                                                                                                                                                            |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A second column in the table of the collection | No join, and an index on `status` and `subject` together would help a sorted list. But MariaDB counts each in its 65,535 bytes: half as many texts in a collection |
+| Only for fields that the schema marks          | Less to store. But S-050 promises it for each text, and a list would change its order with a mark that nobody thinks of                                            |
+| The collations of the databases                | Nothing to store. But both differ, and an upgrade of the server changes the order under an index                                                                   |
+| `toLowerCase` and `normalize` at run time      | No file. But two versions of Node.js in one release could differ, and `Σ` at the end of a word gets another small letter than inside it                            |
+| A `fold` of its own, beside that of RFC 40     | Lists could ignore more than things that are given out once. But then two texts are the same in one place and not in the other                                     |
+| Removing every accent sign of Unicode          | One short rule. But `हिन्दी` would become `हनद`                                                                                                                     |
 
 ## Left out
 
